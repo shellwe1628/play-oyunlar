@@ -8,7 +8,7 @@ import UIKit
 /// JS side: packages/core/src/online/online.ts.
 ///
 /// Nothing here runs on its own. GKLocalPlayer's authenticateHandler (which is what starts Game
-/// Center's sign-in) is set only from init(), and the game calls init() only when the player
+/// Center's sign-in) is set only from setup(), and the game calls setup() only when the player
 /// taps Sign in in the online panel (or at launch once they have signed in on this install). There
 /// is no age question of our own on iOS: Game Center applies Apple's rules to every account,
 /// children's included (packages/core/src/online/online.ts, asksAge).
@@ -21,7 +21,7 @@ public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin, GKGameCenterControll
     public let jsName = "GameCenter"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "available", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "init", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setup", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "signIn", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "submitScore", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showBoard", returnType: CAPPluginReturnPromise),
@@ -68,7 +68,12 @@ public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin, GKGameCenterControll
     /// Sets the authenticate handler (first call only): Game Center signs a returning player in
     /// silently, or hands us its sign-in screen, which is shown right away (the player has just
     /// opened online ranking). Resolves with the first answer.
-    @objc func `init`(_ call: CAPPluginCall) {
+    ///
+    /// Not named "init": Capacitor calls a method through the selector "<name>:", and a selector
+    /// that starts with "init" is in Objective-C's init family, whose callee consumes self. The
+    /// extra release freed the plugin on the first call, the [weak self] in the handler was then
+    /// nil and the sign-in never answered (App Store 1.0.0: online ranking did nothing).
+    @objc func setup(_ call: CAPPluginCall) {
         if initialised {
             call.resolve(status())
             return
@@ -99,7 +104,7 @@ public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin, GKGameCenterControll
             return
         }
         if !initialised {
-            self.`init`(call)
+            self.setup(call)
             return
         }
         call.resolve(status())

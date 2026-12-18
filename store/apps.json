@@ -32,7 +32,7 @@
         }
       },
       "ios": {
-        "version": "1.0.0",
+        "version": "1.0.1",
         "gameCenter": {
           "boards": {
             "score": "com.playoyunlar.fossilodds.score"
@@ -121,7 +121,7 @@
         }
       },
       "ios": {
-        "version": "1.0.0",
+        "version": "1.0.1",
         "gameCenter": {
           "boards": {
             "wave": "com.playoyunlar.noodlearchers.wave"

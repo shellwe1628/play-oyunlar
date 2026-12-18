@@ -7,7 +7,7 @@
 // whose onCreate runs the same initialisation as PlayGamesSdk.initialize() at process start, i.e.
 // before the game's age question. Play Games could then sign the player in (or show its profile
 // prompt) for a child. Removed with tools:node="remove", the only initialisation left is
-// PlayGamesPlugin.init(), which the game calls only after an "adult" answer
+// PlayGamesPlugin.setup(), which the game calls only after an "adult" answer
 // (packages/core/src/online/online.ts). Without the provider the library logs "Please manually
 // invoke PlayGamesSdk.initialize()" and waits, which is what we want.
 //

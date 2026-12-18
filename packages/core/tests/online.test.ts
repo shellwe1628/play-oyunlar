@@ -14,7 +14,7 @@ function fakeBridge(opts: { available?: boolean; autoSignIn?: boolean; signIn?: 
   const submitted: { board: string; score: number }[] = [];
   const bridge: PlayGamesBridge = {
     available: () => Promise.resolve((calls.push('available'), { value: opts.available ?? true })),
-    init: () => Promise.resolve((calls.push('init'), { signedIn: opts.autoSignIn ?? false, name: 'Ada' })),
+    setup: () => Promise.resolve((calls.push('setup'), { signedIn: opts.autoSignIn ?? false, name: 'Ada' })),
     signIn: () => Promise.resolve((calls.push('signIn'), { signedIn: opts.signIn ?? true, name: 'Ada' })),
     submitScore: (o) => Promise.resolve((calls.push('submit'), submitted.push(o), {})),
     showBoard: () => Promise.resolve((calls.push('show'), {})),
@@ -46,7 +46,7 @@ describe('createOnline', () => {
     const o = createOnline({ bridge: f.bridge, storage: memoryStorage(), boards, scores: () => ({}) });
     await o.start();
     expect(o.state()).toBe('unavailable');
-    expect(f.calls).not.toContain('init');
+    expect(f.calls).not.toContain('setup');
   });
 
   it('never initialises Play Games before the age answer (no automatic sign-in)', async () => {
@@ -54,7 +54,7 @@ describe('createOnline', () => {
     const o = createOnline({ bridge: f.bridge, storage: memoryStorage(), boards, scores: () => ({}) });
     await o.start();
     expect(o.state()).toBe('ask-age');
-    expect(f.calls).not.toContain('init');
+    expect(f.calls).not.toContain('setup');
     expect(f.calls).not.toContain('signIn');
   });
 
@@ -66,7 +66,7 @@ describe('createOnline', () => {
     expect(o.state()).toBe('blocked');
     expect(await o.signIn()).toBe(false);
     await o.sync();
-    expect(f.calls).not.toContain('init');
+    expect(f.calls).not.toContain('setup');
     expect(f.submitted).toEqual([]);
     // a second, older answer does not change it
     expect(await o.answerAge(1990)).toBe('child');
@@ -75,7 +75,7 @@ describe('createOnline', () => {
     const again = createOnline({ bridge: f.bridge, storage, boards, scores: () => ({}) });
     await again.start();
     expect(again.state()).toBe('blocked');
-    expect(f.calls).not.toContain('init');
+    expect(f.calls).not.toContain('setup');
   });
 
   it('an adult answer initialises, and a later start signs in automatically and syncs', async () => {
@@ -153,7 +153,7 @@ describe('the age question is Play Games only', () => {
     const o = createOnline({ service: 'gamecenter', bridge: f.bridge, storage, boards, scores: () => ({ best: 9 }) });
     await o.start();
     expect(o.state()).toBe('signed-out');
-    expect(f.calls).not.toContain('init'); // no Apple sheet at launch
+    expect(f.calls).not.toContain('setup'); // no Apple sheet at launch
     expect(await o.signIn()).toBe(true);
     expect(o.state()).toBe('signed-in');
     expect(f.submitted).toEqual([{ board: 'best', score: 9 }]);

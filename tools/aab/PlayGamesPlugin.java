@@ -19,7 +19,7 @@ import com.google.android.gms.tasks.Task;
  * not edit the generated copy under build/aab/. JS side: packages/core/src/online/online.ts.
  *
  * Nothing here runs on its own. PlayGamesSdk.initialize (which is what makes Play Games try the
- * automatic sign-in) is called only from init(), and the game calls init() only after the
+ * automatic sign-in) is called only from setup(), and the game calls setup() only after the
  * player's age answer says 13 or older. Children are never initialised, signed in or scored.
  * The library's own PlayGamesInitProvider (which would run the same initialisation at app launch)
  * is removed from the merged manifest by tools/aab/playgames.mjs, and tools/aab.mjs fails the
@@ -91,7 +91,7 @@ public class PlayGamesPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void init(PluginCall call) {
+    public void setup(PluginCall call) {
         if (str("pgs_app_id") == null || getActivity() == null) {
             call.reject("Play Games is not configured");
             return;

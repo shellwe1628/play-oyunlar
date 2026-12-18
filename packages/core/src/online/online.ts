@@ -29,8 +29,11 @@ import type { StorageAdapter } from '../storage';
 export interface PlayGamesBridge {
   /** Play Games is wired in this build (APP_ID and the plugin present). Does not initialise. */
   available(): Promise<{ value: boolean }>;
-  /** Initialise the SDK (first call only) and report the automatic sign-in result. */
-  init(): Promise<SignInResult>;
+  /**
+   * Initialise the SDK (first call only) and report the automatic sign-in result. Never "init":
+   * on iOS that selector is in the init family and over-releases the plugin (GameCenterPlugin.swift).
+   */
+  setup(): Promise<SignInResult>;
   /** Interactive sign-in (the Play Games sheet). */
   signIn(): Promise<SignInResult>;
   submitScore(options: { board: string; score: number }): Promise<unknown>;
@@ -196,7 +199,7 @@ export function createOnline(opts: OnlineOptions): Online {
     if (initialised || !(await isWired()) || !allowed()) return;
     initialised = true;
     try {
-      apply(await bridge!.init());
+      apply(await bridge!.setup());
     } catch {
       apply(undefined);
     }

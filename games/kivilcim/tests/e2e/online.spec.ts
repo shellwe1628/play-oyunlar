@@ -16,7 +16,7 @@ async function fakePlayGames(page: Page, platform: 'android' | 'ios' = 'android'
     (window as unknown as { __pgs: string[] }).__pgs = calls;
     const plugin = {
       available: () => Promise.resolve({ value: true }),
-      init: () => (calls.push('init'), Promise.resolve({ signedIn: false })),
+      setup: () => (calls.push('setup'), Promise.resolve({ signedIn: false })),
       signIn: () => (calls.push('signIn'), Promise.resolve({ signedIn: true, name: 'Test Player' })),
       submitScore: (o: { board: string; score: number }) => (calls.push(`submit:${o.board}:${o.score}`), Promise.resolve({})),
       showBoard: (o: { board: string }) => (calls.push(`show:${o.board}`), Promise.resolve({})),
@@ -53,7 +53,7 @@ test('online: age question first, an adult signs in and the bests go up', async 
   await page.getByTestId('online-year').selectOption('1990');
   await page.getByTestId('online-age-next').click();
   await expect(panel).toHaveAttribute('data-state', 'signed-out');
-  expect(await calls(page)).toEqual(['init']);
+  expect(await calls(page)).toEqual(['setup']);
   await shot(page, gameDir, 'online-signin');
 
   await page.getByTestId('online-signin').click();
@@ -103,7 +103,7 @@ test('online on iOS: no age question, Game Center sign-in straight away', async 
   expect(await calls(page)).toEqual([]); // nothing started before the tap
   await page.getByTestId('online-signin').click();
   await expect(panel).toHaveAttribute('data-state', 'signed-in');
-  expect(await calls(page)).toContain('init');
+  expect(await calls(page)).toContain('setup');
   expect(errors).toEqual([]);
 });
 

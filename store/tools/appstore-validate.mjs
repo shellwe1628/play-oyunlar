@@ -21,6 +21,8 @@ const META = join(AS, 'metadata');
 /** App Store Connect locale codes (Turkish is plain "tr" there). */
 const LOCALES = ['en-US', 'tr'];
 const SHOT = { w: 1320, h: 2868, min: 3, max: 10 };
+/** Developer website on every listing: its host serves app-ads.txt (docs/app-ads.txt; carsihani.me has the same lines). */
+const MARKETING_URL = 'https://oyunlar.carsihani.me/';
 
 const rows = [];
 const add = (check, where, value, limit, ok) => rows.push({ check, where, value: String(value), limit: String(limit), ok: Boolean(ok) });
@@ -95,6 +97,12 @@ for (const locale of LOCALES) {
   add('privacy_url.txt', locale, privacy ?? 'missing', privacyWant, privacy === privacyWant);
   const support = read(join(dir, 'support_url.txt'));
   add('support_url.txt', locale, support ?? 'missing', 'https URL', support !== null && /^https:\/\/[^\s]+$/.test(support));
+  // AdMob verifies an iOS app through app-ads.txt on the host of the listing's Marketing URL
+  // ("Developer Website"); without it the app stays unverified and gets limited ad serving.
+  if (app.admob) {
+    const marketing = read(join(dir, 'marketing_url.txt'));
+    add('marketing_url.txt', locale, marketing ?? 'missing', MARKETING_URL, marketing === MARKETING_URL);
+  }
 
   // screenshots
   const sdir = join(AS, 'screenshots', locale);

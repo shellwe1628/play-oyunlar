@@ -176,7 +176,8 @@ export function createCards(ui: Ui, parent: HTMLElement, onOpen: () => void, onS
       const name = el('div', 'ok-card-name', text);
       name.textContent = t(`card.${id}.name`);
       const desc = el('div', 'ok-card-desc', text);
-      desc.textContent = t(`card.${id}.desc`);
+      // the mastery card says what it does for the weapon in hand
+      desc.textContent = id === 'mastery' ? t(`mastery.${w.stats.weapon}`) : t(`card.${id}.desc`);
       if (syn) {
         const s = el('div', 'ok-card-syn', desc);
         s.textContent = t('cards.synergy', { s: t(`syn.${syn}`) });

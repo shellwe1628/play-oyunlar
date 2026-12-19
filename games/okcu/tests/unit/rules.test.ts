@@ -1,6 +1,6 @@
 import { createRng } from '@oyun/core/pure';
 import { describe, expect, it } from 'vitest';
-import { CARD_IDS, CARDS, drawOffer, statsFor, synergyFor, type CardId } from '../../src/sim/cards';
+import { CARD_IDS, CARDS, HARD_ONLY_CARDS, drawOffer, statsFor, synergyFor, type CardId } from '../../src/sim/cards';
 import { HELMET_HEAD_MUL, resolveHit } from '../../src/sim/combat';
 import { applyRunResult, bankDaily, bankProgress, bankStart, buyUpgrade, COSMETICS, dailyKey, freshSave, newBank, NO_META, runOutcome, unlockedCosmetics, UPGRADE_IDS, upgradeCost } from '../../src/sim/meta';
 import { CHAPTER_DEFS, ENDLESS_WAVE, levelOf, stageDef, stageEnemies, stageOf } from '../../src/sim/chapters';
@@ -52,10 +52,11 @@ describe('cards', () => {
   const base = statsFor([], NO_META);
   const one = (id: CardId, n = 1) => statsFor(Array<CardId>(n).fill(id), NO_META);
   it('there are twenty cards (six change how you play, two new arrow heads)', () => {
-    expect(CARD_IDS.length).toBe(20);
+    expect(CARD_IDS.length).toBe(21);
   });
   it('every card changes something and stacks', () => {
     for (const id of CARD_IDS) {
+      if (HARD_ONLY_CARDS.includes(id)) continue; // weapon mastery only counts in the 3D game
       const a = JSON.stringify(one(id, 1));
       expect(a, id).not.toBe(JSON.stringify(base));
       if (CARDS[id].max > 1) expect(JSON.stringify(one(id, 2)), id).not.toBe(a);
@@ -320,7 +321,7 @@ describe('exact values (so a changed number fails a test)', () => {
     const one = (id: CardId, n = 1) => statsFor(Array<CardId>(n).fill(id), NO_META);
     expect(Object.fromEntries(CARD_IDS.map((id) => [id, CARDS[id].max]))).toEqual({
       heavy: 5, double: 2, split: 2, fire: 4, bounce: 3, pierce: 3, quick: 4, vitality: 6, magnet: 2, shield: 2, longsight: 2, vampire: 3,
-      seeker: 2, overdraw: 2, chain: 3, keen: 3, zen: 2, boom: 2, frost: 2, blast: 2,
+      seeker: 2, overdraw: 2, chain: 3, keen: 3, zen: 2, boom: 2, frost: 2, blast: 2, mastery: 2,
     });
     expect(one('seeker').seek).toBeCloseTo(2.8);
     expect(one('overdraw').overdraw).toBeCloseTo(1.55);

@@ -196,6 +196,24 @@ export function drawCardIcon(g: G, id: CardId, x: number, y: number): void {
       g.fillStyle(PALETTE.fireCore, 1).fillCircle(cx, cy, 7);
       break;
     }
+    case 'mastery': {
+      // a crest: a shield with a five-point star, the weapon's own signature made stronger
+      const shield = (r: number, c: number): void => {
+        g.fillStyle(c, 1).fillRoundedRect(x - r, y - r * 0.9, r * 2, r, Math.min(10, r * 0.3));
+        g.fillStyle(c, 1).fillTriangle(x - r, y, x + r, y, x, y + r * 1.05);
+      };
+      shield(42, INK);
+      shield(34, PALETTE.hp);
+      g.fillStyle(INK, 1).fillCircle(x, y - 4, 25);
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        const l = a - Math.PI / 5;
+        const r = a + Math.PI / 5;
+        g.fillStyle(PALETTE.gold, 1).fillTriangle(x + Math.cos(a) * 22, y - 4 + Math.sin(a) * 22, x + Math.cos(l) * 9, y - 4 + Math.sin(l) * 9, x + Math.cos(r) * 9, y - 4 + Math.sin(r) * 9);
+      }
+      g.fillStyle(PALETTE.gold, 1).fillCircle(x, y - 4, 9);
+      break;
+    }
   }
 }
 

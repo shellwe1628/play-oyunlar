@@ -32,7 +32,7 @@ import { centreIn, flyTo, knock, pop, shineLoop, sparkle } from './juice';
 import { todayKey } from './save';
 import { featLine } from './progress';
 import type { Ui } from './screens';
-import { drawShard, drawWeaponIcon, WEAPON_TINT } from './weapons';
+import { drawShard, drawWeaponIcon, traitName, traitText, WEAPON_TINT } from './weapons';
 
 export type ShopView = 'offers' | 'looks';
 
@@ -84,6 +84,7 @@ const STYLE = `
 .ok-sh-plate{position:relative;width:100%;flex:1;min-height:0;border-radius:18px;box-shadow:inset 0 0 0 4px ${rgba(INK, 0.45)},inset 0 -8px 0 rgba(0,0,0,.16);overflow:hidden}
 .ok-sh-plate>canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 .ok-sh-name{font-size:24px;line-height:1;color:${css(PALETTE.cream)};white-space:nowrap}
+.ok-sh-trait{font-size:17px;line-height:1;color:${css(PALETTE.gold)};white-space:nowrap;opacity:.95}
 .ok-sh-shards{display:flex;align-items:center;gap:4px;font-size:25px;line-height:1;color:${css(mix(SHARD, 0xffffff, 0.45))};white-space:nowrap}
 .ok-sh-tag{position:absolute;right:8px;top:8px;height:30px;padding:0 10px;border-radius:15px;background:${css(PALETTE.danger)};border:3px solid ${css(INK)};color:#fff;font-size:18px;line-height:24px;white-space:nowrap}
 .ok-sh-off.done .ok-sh-plate{filter:saturate(.3) brightness(.6)}
@@ -247,10 +248,15 @@ export function createShopPane(ui: Ui, pane: HTMLElement, top: number, bot: numb
       const plate = el('div', 'ok-sh-plate', c);
       const tint = WEAPON_TINT[o.weapon];
       plate.style.background = `radial-gradient(circle at 34% 28%, ${css(mix(tint, 0xffffff, 0.45))}, ${css(tint)} 62%, ${css(mix(tint, INK, 0.3))})`;
-      const ph = offerH - 150;
+      const ph = offerH - 176;
       iconCanvas(plate, 190, ph, (g) => drawWeaponIcon(g, o.weapon, 95, ph / 2 + 2, Math.min(0.92, ph / 104), { level: w.owned ? w.level : 1 }));
       if (!w.owned) el('div', 'ok-sh-tag', plate).textContent = o.weapon === 'sling' ? `${Math.min(w.shards, SLING_UNLOCK_SHARDS)}/${SLING_UNLOCK_SHARDS}` : t('shop.newTag');
       fitText(el('div', 'ok-sh-name', c), t(`weapon.${o.weapon}`), 24, 190);
+      // the weapon's signature, so a shard offer says what the weapon does differently
+      const sig = el('div', 'ok-sh-trait', c);
+      sig.title = traitText(o.weapon, t);
+      sig.dataset.testid = `shop-trait-${i}`;
+      fitText(sig, `★ ${traitName(o.weapon, t)}`, 17, 184);
       const sh = el('div', 'ok-sh-shards', c);
       iconCanvas(sh, 22, 28, (g) => drawShard(g, 11, 14, 0.85));
       el('span', '', sh).textContent = t('shop.shards', { n: o.shards });

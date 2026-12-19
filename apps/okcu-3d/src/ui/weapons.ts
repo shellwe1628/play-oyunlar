@@ -29,7 +29,7 @@ import { HARD_BOW_POW } from '@sim/cards';
 import { SLING_UNLOCK_SHARDS } from '@sim/chests';
 import { buyUpgrade, cosmeticById, UPGRADE_IDS, UPGRADES, upgradeCost as shopCost, type SaveData, type UpgradeId } from '@sim/meta';
 import { unlockFeats } from '@sim/progress';
-import { WEAPON_IDS, WEAPON_MAX, WEAPONS, weaponDamage, weaponPerks, type WeaponId } from '@sim/weapons';
+import { TRAIT, traitStats, WEAPON_IDS, WEAPON_MAX, WEAPONS, weaponDamage, weaponPerks, type WeaponId } from '@sim/weapons';
 import { BOSS_KINDS } from '@sim/world';
 import { calmMotion, EASE, el, fitText, iconCanvas, mix, pressable, TAB_BAR_H } from './dom';
 import { css, Gfx, rgba } from './gfx';
@@ -114,6 +114,14 @@ const STYLE = `
 .ok-w-stat .tr>i.nx{background:${rgba(PALETTE.heal, 0.55)}}
 .ok-w-stat span{width:72px;text-align:right;font-size:19px;color:#fff;white-space:nowrap;flex:none}
 .ok-w-perks{display:flex;flex-wrap:wrap;gap:6px;flex:none}
+.ok-w-trait{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 12px;border-radius:14px;background:${rgba(PALETTE.focus, 0.14)};box-shadow:inset 0 0 0 2px ${rgba(PALETTE.focus, 0.6)};color:${css(PALETTE.focus)};font-size:19px;line-height:1.15;flex:none}
+.ok-w-trait b{flex:none;height:26px;padding:0 9px;border-radius:13px;background:${css(PALETTE.focus)};color:${css(INK)};font-size:16px;line-height:26px;white-space:nowrap}
+.ok-w-sts{display:flex;flex-wrap:wrap;gap:6px;flex:none}
+.ok-w-st{height:30px;padding:0 10px;border-radius:12px;font-size:17px;line-height:30px;white-space:nowrap;background:${rgba(0xffffff, 0.08)};color:${css(PALETTE.cream)}}
+.ok-w-st span{color:#fff;margin-left:6px}
+.ok-w-st.hi{background:${rgba(PALETTE.heal, 0.16)};color:${css(PALETTE.heal)}}
+.ok-w-st.hi span{color:${css(PALETTE.heal)}}
+.ok-w-st.lo{opacity:.6}
 .ok-w-perk{height:32px;padding:0 10px;border-radius:12px;font-size:18px;line-height:32px;white-space:nowrap;background:${rgba(0xffffff, 0.07)};color:${css(PALETTE.locked)}}
 .ok-w-perk.got{background:${rgba(PALETTE.gold, 0.22)};color:${css(PALETTE.gold)}}
 .ok-w-perk.nx{background:${rgba(PALETTE.heal, 0.16)};color:${css(PALETTE.heal)};box-shadow:inset 0 0 0 2px ${rgba(PALETTE.heal, 0.7)}}
@@ -162,6 +170,36 @@ const levelDamage = (level: number): number => weaponDamage(level) ** HARD_BOW_P
 const hitOf = (id: WeaponId, level: number): number => WEAPONS[id].dmgMul * levelDamage(level);
 const dmgBar = (v: number): number => Math.max(0.06, Math.sqrt(v / (2.4 * levelDamage(WEAPON_MAX))));
 
+/** The signature line of a weapon (en/tr `trait.*`), with its number. */
+export function traitText(id: WeaponId, t: Ui['t']): string {
+  const tr = traitStats(id, 0);
+  const n = { twin: tr.twinEvery, headhunter: TRAIT.crossbowHead.toFixed(1), skewer: WEAPONS[id].pierce, return: 0, daze: tr.daze.toFixed(1), blaze: 0 }[WEAPONS[id].trait];
+  return t(`trait.${WEAPONS[id].trait}`, { n });
+}
+
+/** Just the signature's name (the part before the colon), for small spots like the shop card. */
+export function traitName(id: WeaponId, t: Ui['t']): string {
+  return traitText(id, t).split(':')[0]!.trim();
+}
+
+/**
+ * The detail card's chips: pierce, bounces, knockback, head bonus and wind for a weapon at a level.
+ * `hi` = better than the bow, `lo` = worse; pierce and bounce only when it has some.
+ */
+export function statChips(id: WeaponId, level: number, t: Ui['t']): { name: string; value: string; tone: '' | 'hi' | 'lo' }[] {
+  const d = WEAPONS[id];
+  const p = weaponPerks(id, level);
+  const tone = (v: number, base: number, more = true): '' | 'hi' | 'lo' => (Math.abs(v - base) < 1e-6 ? '' : (v > base) === more ? 'hi' : 'lo');
+  const out: { name: string; value: string; tone: '' | 'hi' | 'lo' }[] = [];
+  if (p.pierce > 0) out.push({ name: t('weapons.stat.pierce'), value: `${p.pierce}`, tone: 'hi' });
+  if (p.bounces > 0) out.push({ name: t('weapons.stat.bounce'), value: `${p.bounces}`, tone: 'hi' });
+  out.push({ name: t('weapons.stat.push'), value: `×${d.impulseMul.toFixed(1)}`, tone: tone(d.impulseMul, 1) });
+  out.push({ name: t('weapons.stat.head'), value: `×${d.headMul.toFixed(2)}`, tone: tone(d.headMul, 1) });
+  out.push({ name: t('weapons.stat.wind'), value: `×${d.windMul.toFixed(1)}`, tone: tone(d.windMul, 1, false) });
+  if (d.trait === 'return' || d.trait === 'blaze') out.push({ name: t('weapons.stat.area'), value: t(d.trait === 'return' ? 'weapons.area.both' : 'weapons.area.burst'), tone: 'hi' });
+  return out;
+}
+
 /** The perk steps (levels 5, 10, 15, 20) that change something for this weapon, with their text. */
 export function perkSteps(id: WeaponId, t: Ui['t']): { level: number; text: string }[] {
   const out: { level: number; text: string }[] = [];
@@ -191,7 +229,7 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
   const y1 = bot - TAB_BAR_H - 22;
   const avail = y1 - y0;
   // the detail card keeps at least DET_MIN; the archer card and the grid take the rest (taller on tall phones)
-  const DET_MIN = 468;
+  const DET_MIN = 556;
   const cardH = Math.round(Math.max(168, Math.min(214, (avail - 124 - DET_MIN - 2 * 14 - 18) / 2)));
   const gap = Math.max(14, Math.min(26, Math.round((avail - 124 - DET_MIN - 2 * cardH - 18) / 3)));
   const wrap = el('div', 'ok-w', pane);
@@ -343,6 +381,11 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
     }
     const desc = el('div', 'ok-w-desc', detail);
     desc.textContent = t(`weapon.desc.${id}`);
+    // the signature: the one thing only this weapon does (sim/weapons.ts WeaponDef.trait)
+    const trait = el('div', 'ok-w-trait', detail);
+    trait.dataset.testid = 'weapon-trait';
+    el('b', '', trait).textContent = t('weapons.trait');
+    el('span', '', trait).textContent = traitText(id, t);
 
     // stats as bars: damage a hit, flight speed, shots a second (the next level's gain in green)
     const stats = el('div', 'ok-w-stats', detail);
@@ -354,6 +397,14 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
     const rate = 1 / (def.reloadMul * perks.reloadMul);
     const rateNext = cost ? 1 / (def.reloadMul * weaponPerks(id, lv + 1).reloadMul) : 0;
     stat(stats, t('weapons.stat.rate'), rate, rateNext > rate ? rateNext : 0, `×${rate.toFixed(2)}`, tint);
+
+    // the rest of the sheet as chips: what sets this weapon apart is lit, a weakness is dimmed
+    const chips = el('div', 'ok-w-sts', detail);
+    for (const c of statChips(id, lv, t)) {
+      const chip = el('div', `ok-w-st${c.tone ? ` ${c.tone}` : ''}`, chips);
+      chip.textContent = c.name;
+      el('span', '', chip).textContent = c.value;
+    }
 
     // the level perks: reached ones in gold, the next one in green
     const steps = perkSteps(id, t);

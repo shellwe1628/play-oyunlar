@@ -36,6 +36,7 @@ import { createTracker } from './progress';
 import { createCards, createResult, type T, type Ui } from './screens';
 import { APP_STRINGS } from './strings';
 import { createTitle } from './title';
+import { createStageTrack } from './track';
 
 const CX = 360;
 
@@ -94,9 +95,11 @@ export function createHud(stage: Stage, game: Game): Module {
   // ---- HUD texts (GameScene.buildHud, L.top = 0)
   const top = HUD.top;
   const waveText = new Label(hudGroup, CX, top + 78, '', { size: 38, stroke: 10 });
-  const objText = new Label(hudGroup, CX, top + 124, '', { size: 28, color: PALETTE.cream, stroke: 8 });
+  // the chapter's stage track and the danger rating (track.ts), between the wave line and the objective
+  const track = createStageTrack(hudGroup, CX, top + 118, t('hud.danger'));
+  const objText = new Label(hudGroup, CX, top + 158, '', { size: 28, color: PALETTE.cream, stroke: 8 });
   const bowText = new Label(hudGroup, 24, top + 46, '', { size: 24, color: PALETTE.cream, stroke: 7, originX: 0 });
-  const bonusText = new Label(hudGroup, CX, top + 170, '', { size: 40, color: PALETTE.gold, stroke: 10 });
+  const bonusText = new Label(hudGroup, CX, top + 200, '', { size: 40, color: PALETTE.gold, stroke: 10 });
   // Blitz (sim/modes.ts): the clock in the wave line's place (red and beating in its last ten
   // seconds; never a shake) and the score under it
   const clockText = new Label(hudGroup, CX, top + 74, '', { size: 62, color: PALETTE.cream, stroke: 14 });
@@ -636,7 +639,9 @@ export function createHud(stage: Stage, game: Game): Module {
       showBanner(chapterName(e.chapter), t('hud.chapterNo', { n: e.chapter + 1 }));
     } else {
       audio.playPreset(SFX.drum);
-      if (wave > 1 || w.startChapter > 0) showBanner(e.elite ? t('hud.elite') : waveLabel(w), intro ?? obj);
+      // an elite says what it brings this chapter (chapters.ts eliteAffixes): swift, tough, mending
+      const affix = e.elite && e.affixes?.length ? e.affixes.map((a) => t(`hud.affix.${a}`)).join(' · ') : null;
+      if (wave > 1 || w.startChapter > 0) showBanner(e.elite ? (affix ? `${t('hud.elite')} ${affix}` : t('hud.elite')) : waveLabel(w), intro ?? obj);
     }
     // landing thumps for archers dropping in (not for ones already standing: a run's first wave
     // and a rush's first boss stood at the title)
@@ -982,6 +987,7 @@ export function createHud(stage: Stage, game: Game): Module {
     const showWave = w.phase !== 'title' && w.phase !== 'cards' && w.phase !== 'bonus';
     const bannerUp = painter.t < bannerUntil;
     waveText.setText(showWave ? waveLabel(w) : '').setVisible(!bannerUp);
+    track.sync(w, showWave && !bannerUp && w.phase !== 'over' && w.phase !== 'dying');
     objText.setText(w.objective && showWave ? objectiveText(w.objective.kind, w.objective.limit) : '').setVisible(!bannerUp);
     // Blitz: the clock (whole seconds) and the score; the clock stays up under a banner
     const bz = w.blitz;

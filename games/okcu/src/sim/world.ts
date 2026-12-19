@@ -15,7 +15,7 @@ import { createRng, type Rng } from '@oyun/core/pure';
 import { flyArrow, hitParts, sweepCapsule } from './arrow';
 import { addVelocity, createBody, stepBody, translateBody, type Body, type Ledge } from './body';
 import { draftPick, drawOffer, statsFor, type CardId, type PlayerStats } from './cards';
-import { bonusAfter, CHAPTERS, chapterStart, ENDLESS_WAVE, fieldSpan, fieldTop, growLayout, levelOf, objectiveFor, RECOMMENDED_POWER, STAGES, stageDef, stageEnemies, stageOf, type BonusKind, type BossKind, type LedgeDef, type ObjectiveKind, type StageMod } from './chapters';
+import { AFFIX, bonusAfter, CHAPTERS, chapterStart, eliteAffixes, ENDLESS_WAVE, fieldSpan, fieldTop, growLayout, levelOf, objectiveFor, RECOMMENDED_POWER, STAGES, stageDef, stageEnemies, stageOf, type BonusKind, type BossKind, type EliteAffix, type LedgeDef, type ObjectiveKind, type StageMod } from './chapters';
 import { armourShare, ENEMY_DAMAGE, resolveHit, type EnemyType, type HitPart } from './combat';
 import { clamp, solveLaunchAngle, sweepAabb } from './geom';
 import { NO_META, type MetaLevels, type RunBank } from './meta';
@@ -108,6 +108,8 @@ export interface Archer {
   blinkCd: number;
   /** fog stage: seconds until it comes out of the fog (0 = seen); unseen, it cannot be hit and keeps still */
   veil: number;
+  /** hard: an elite's affixes (chapters.ts eliteAffixes): swift draws and rests sooner, tough has more health, regen mends */
+  affixes: readonly EliteAffix[];
 }
 
 export interface Arrow {
@@ -263,7 +265,9 @@ export interface Objective {
 }
 
 export type GameEvent =
-  | { t: 'shot'; x: number; y: number; angle: number; power: number; arrows: number; over: boolean }
+  | { t: 'shot'; x: number; y: number; angle: number; power: number; arrows: number; over: boolean; twin?: boolean }
+  /** hard, sling: a pebble knocked an archer's draw out of it (it cannot draw again for a moment) */
+  | { t: 'daze'; id: number; x: number; y: number }
   | { t: 'enemyDraw'; id: number }
   | { t: 'enemyShot'; id: number; kind: 'arrow' | 'bomb' | 'orb'; x: number; y: number }
   /** a wizard that was hit vanishes from one ledge and appears on another */
@@ -286,7 +290,7 @@ export type GameEvent =
   | { t: 'apple'; x: number; y: number; heal: number }
   | { t: 'burn'; id: number; x: number; y: number; dmg: number }
   | { t: 'heal'; amount: number }
-  | { t: 'waveStart'; wave: number; chapter: number; stage: number; boss: BossKind | null; elite: boolean; wind: number; objective: ObjectiveKind | null; limit: number }
+  | { t: 'waveStart'; wave: number; chapter: number; stage: number; boss: BossKind | null; elite: boolean; wind: number; objective: ObjectiveKind | null; limit: number; affixes?: readonly EliteAffix[] }
   | { t: 'waveClear'; wave: number; coins: number }
   | { t: 'objective'; kind: ObjectiveKind; ok: boolean; coins: number }
   | { t: 'caught'; id: number; x: number; y: number }
@@ -610,6 +614,7 @@ function makeArcher(w: World, type: ArcherType, x: number, ledgeTop: number, fac
     aimPenalty: 0,
     steady: false,
     stagger: 0,
+    affixes: [],
     wobble: 0,
     burn: 0,
     burnDps: 0,
@@ -785,11 +790,12 @@ export function createWorld(opts: WorldOptions): World {
   } as unknown as World;
   w.layoutRot = w.waveRng.int(0, 2);
   if (w.stats.starterCard) {
-    const [card] = drawOffer(w.cardRng, [], 1, Infinity, w.stats.weapon);
+    const [card] = drawOffer(w.cardRng, [], 1, Infinity, w.stats.weapon, w.difficulty === 'hard');
     if (card) w.cards.push(card);
   }
   if (w.mod === 'fire') w.cards.push('fire');
-  // chapter select: a fair hand for the chapters skipped, drafted from real offers
+  // chapter select: a fair hand for the chapters skipped, drafted from real offers (the shared
+  // pool only: weapon mastery is earned in play, and the skipped chapters' hand stays as it was)
   for (let i = 0; i < w.startChapter * DRAFT_PER_CHAPTER; i++) {
     const offer = drawOffer(w.cardRng, w.cards, 3, Math.floor(i / DRAFT_PER_CHAPTER), w.stats.weapon);
     if (offer.length === 0) break;
@@ -941,6 +947,10 @@ function spawnWave(w: World, wave: number, instant: boolean): void {
     const L = w.ledges[i + 1]!;
     const e = makeArcher(w, type, L.x + L.w / 2, L.y, -1, i + 1);
     e.helmet = type === 'elite' || (type !== 'boss' && w.waveRng.chance(helmetChance(w.level)));
+    if (type === 'elite') {
+      e.affixes = eliteAffixes(wave, w.difficulty);
+      if (e.affixes.includes('tough')) e.hp = e.maxHp = Math.round(e.maxHp * AFFIX.tough);
+    }
     e.brain = 'wait';
     e.timer = waveGrace(w.level, w.difficulty) + i * graceStep(w.level, w.difficulty) + w.brainRng.range(0, 0.4);
     if (type === 'boss') {
@@ -1010,6 +1020,7 @@ function pushWaveStart(w: World): void {
     stage: w.stage,
     boss: boss?.bossKind ?? null,
     elite: w.enemies.some((e) => e.type === 'elite'),
+    affixes: w.enemies.find((e) => e.type === 'elite')?.affixes ?? [],
     wind: w.wind,
     objective: w.objective?.kind ?? null,
     limit: w.objective?.limit ?? 0,
@@ -1242,12 +1253,15 @@ export function shoot(w: World, angle: number, power: number): boolean {
   w.player.aim = a;
   w.player.draw = 0;
   fireVolley(w, a, power, true);
-  w.volleyQueue = w.stats.volleys - 1;
+  // hard, the bow's signature: every n-th shot a twin arrow follows the first (a double volley's share);
+  // the chapters only, so the modes' bands stay as tuned
+  const twin = !w.mode && w.stats.twinEvery > 0 && w.run.shots % w.stats.twinEvery === 0;
+  w.volleyQueue = w.stats.volleys - 1 + (twin ? 1 : 0);
   w.volleyT = 0.12;
   w.volleyAngle = a;
   w.volleyPower = power;
   const o = playerOrigin(w, a);
-  w.events.push({ t: 'shot', x: o.x, y: o.y, angle: a, power, arrows: w.difficulty === 'hard' ? w.stats.volleys + 2 * w.stats.splitPairs : w.stats.volleys * (1 + 2 * w.stats.splitPairs), over: power >= OVERDRAW_POWER && w.stats.overdraw > 1 });
+  w.events.push({ t: 'shot', x: o.x, y: o.y, angle: a, power, arrows: w.difficulty === 'hard' ? w.stats.volleys + (twin ? 1 : 0) + 2 * w.stats.splitPairs : w.stats.volleys * (1 + 2 * w.stats.splitPairs), over: power >= OVERDRAW_POWER && w.stats.overdraw > 1, twin });
   return true;
 }
 
@@ -1387,14 +1401,14 @@ export function pickCard(w: World, index: number): boolean {
 export function reroll(w: World): boolean {
   if (w.phase !== 'cards' || w.rerollsLeft <= 0) return false;
   w.rerollsLeft -= 1;
-  w.offer = drawOffer(w.cardRng, w.cards, w.offer.length, pickChapter(w), w.stats.weapon);
+  w.offer = drawOffer(w.cardRng, w.cards, w.offer.length, pickChapter(w), w.stats.weapon, w.difficulty === 'hard');
   return true;
 }
 
 /** Rewarded: one more card to choose from (once per pick). */
 export function addExtraCard(w: World): boolean {
   if (w.phase !== 'cards' || w.offerExtra) return false;
-  const more = drawOffer(w.cardRng, [...w.cards, ...w.offer.flatMap((c) => Array<CardId>(9).fill(c))], 1, pickChapter(w), w.stats.weapon);
+  const more = drawOffer(w.cardRng, [...w.cards, ...w.offer.flatMap((c) => Array<CardId>(9).fill(c))], 1, pickChapter(w), w.stats.weapon, w.difficulty === 'hard');
   if (more.length === 0) return false;
   w.offer.push(more[0]!);
   w.offerExtra = true;
@@ -1577,7 +1591,7 @@ function openCards(w: World): void {
   w.bonus = null;
   for (const t of w.targets) t.active = false;
   w.offerExtra = false;
-  w.offer = drawOffer(w.cardRng, w.cards, n, pickChapter(w), w.stats.weapon);
+  w.offer = drawOffer(w.cardRng, w.cards, n, pickChapter(w), w.stats.weapon, w.difficulty === 'hard');
   if (w.offer.length === 0) {
     // every card is maxed out: straight on to the next wave
     w.phase = 'play';
@@ -2100,6 +2114,8 @@ function brain(w: World, a: Archer): void {
     return;
   }
   if (a.type === 'boss') bossSpecial(w, a);
+  // a mending elite knits back up while it is not burning
+  if (a.burn <= 0 && a.hurt >= AFFIX.regenDelay && a.hp < a.maxHp && a.affixes.includes('regen')) a.hp = Math.min(a.maxHp, a.hp + a.maxHp * AFFIX.regen * DT);
   if (a.veil > 0) {
     // fog: an unseen archer keeps still, then gets a beat before its first draw
     a.veil = Math.max(0, a.veil - DT);
@@ -2151,7 +2167,7 @@ function brain(w: World, a: Archer): void {
         a.steady = false;
         a.brain = 'cool';
         // (Blitz: its archers rest a little longer between shots; up to four shoot at once)
-        a.timer = timing.cool + w.brainRng.range(0, 0.6) + (w.blitz ? BLITZ.rest : 0);
+        a.timer = (timing.cool + w.brainRng.range(0, 0.6)) * (a.affixes.includes('swift') ? AFFIX.swift : 1) + (w.blitz ? BLITZ.rest : 0);
       }
       break;
     }
@@ -2164,6 +2180,10 @@ function brain(w: World, a: Archer): void {
 const FOG_BEAT = 0.6;
 
 function drawTimeOf(a: Archer, draw: number): number {
+  return baseDrawTime(a, draw) * (a.affixes.includes('swift') ? AFFIX.swift : 1);
+}
+
+function baseDrawTime(a: Archer, draw: number): number {
   switch (a.type) {
     case 'boss':
       return draw * 1.15;
@@ -2272,7 +2292,8 @@ function burst(w: World, a: Arrow, x: number, y: number, struck: Archer | null):
   const rocket = a.kind === 'rocket';
   const r = rocket ? rocketRadius(w) : w.stats.blastRadius;
   const dmg = ENEMY_DAMAGE.body * a.dmgMul * (rocket ? ROCKET.share : w.stats.blastShare);
-  w.events.push({ t: 'blast', x, y, r, fire: false, rocket });
+  w.events.push({ t: 'blast', x, y, r, fire: rocket && w.stats.blazeDps > 0, rocket });
+  if (rocket && struck && struck.alive) blaze(w, struck);
   for (const e of w.enemies) {
     if (!e.alive || e === struck || e.brain === 'spawn' || e.veil > 0) continue;
     const t = targetPoint(e, 'chest');
@@ -2280,8 +2301,18 @@ function burst(w: World, a: Arrow, x: number, y: number, struck: Archer | null):
     // plate armour shrugs off a blast arrow's burst, not a rocket's
     damageEnemy(w, e, dmg * (e.type === 'boss' ? 0.5 : 1) * armourShare(e.type, rocket ? 'rocket' : 'arrow'), 'blast');
     if (rocket) a.scored = true;
+    if (rocket) blaze(w, e);
     if (w.stats.shatter) chillEnemy(w, e, w.stats.frostTime);
   }
+}
+
+/** hard, the firework's signature: its burst sets an archer alight (a boss burns for less under power). */
+function blaze(w: World, e: Archer): void {
+  if (w.stats.blazeDps <= 0 || !e.alive) return;
+  const dps = w.stats.blazeDps * w.stats.dmgMul * (e.type === 'boss' ? 0.5 * underPower(w) : 1);
+  if (e.burn <= 0) e.burnTick = 0.5;
+  e.burn = Math.max(e.burn, w.stats.blazeTime);
+  e.burnDps = Math.max(e.burnDps, dps);
 }
 
 /** Boss mechanics that are not just "more health". */
@@ -2784,7 +2815,7 @@ function flyBoomerang(w: World, a: Arrow): boolean {
   let dy = o.y - a.y;
   let d = Math.hypot(dx, dy);
   if (d < BOOM.catchR) return endBoomerang(w, a);
-  const mul = w.difficulty === 'hard' ? weaponPerks('boomerang', w.meta.wlevel).returnSpeedMul : 1;
+  const mul = w.difficulty === 'hard' ? weaponPerks('boomerang', w.meta.wlevel).returnSpeedMul * w.stats.returnMul : 1;
   const sp = Math.min(BOOM.returnMax, BOOM.returnAcc * (a.age - a.turnT)) * mul;
   const dir = Math.atan2(dy, dx) + BOOM.curl * clamp((d - BOOM.catchR) / 500, 0, 1);
   a.vx = Math.cos(dir) * sp + wind * BOOM.driftT;
@@ -2822,7 +2853,7 @@ export const ROCKET = { fuse: 0.48, radius: 145, share: 1, topEdge: 0 } as const
 
 /** A firework rocket's burst radius in this world (px): ROCKET.radius × the level's perk (hard). */
 export function rocketRadius(w: World): number {
-  return ROCKET.radius * (w.difficulty === 'hard' ? weaponPerks('firework', w.meta.wlevel).blastRadiusMul : 1);
+  return ROCKET.radius * (w.difficulty === 'hard' ? weaponPerks('firework', w.meta.wlevel).blastRadiusMul * w.stats.blastMul : 1);
 }
 
 const boomReturning = (a: Arrow): boolean => a.kind === 'boomerang' && a.age >= a.turnT;
@@ -3161,6 +3192,16 @@ function hitEnemy(w: World, a: Arrow, e: Archer, part: Part, hx: number, hy: num
     e.timer = 0.6;
     e.draw = 0;
     if (hard) e.steady = true;
+  }
+  // hard, the sling's signature: a pebble knocks the draw out of anyone but a boss (elites too,
+  // and a draw already broken once) and keeps it from drawing for a moment
+  if (hard && w.stats.daze > 0 && a.kind === 'pebble' && a.owner === 'player' && e.type !== 'boss' && e.brain !== 'jump' && e.brain !== 'spawn') {
+    if (e.brain === 'draw') {
+      e.brain = 'cool';
+      e.draw = 0;
+    }
+    e.timer = Math.max(e.timer, w.stats.daze);
+    w.events.push({ t: 'daze', id: e.id, x: e.body.x[PT.head]!, y: e.body.y[PT.head]! });
   }
   // shove the stance; off the edge means a fall
   const shove = ((out.shove + (part.kind === 'body' ? 0.35 : 0) * (a.impulseMul > 1.2 ? 1 : 0)) * TUNING.legShove * a.impulseMul) / weight;

@@ -248,6 +248,8 @@ export function createFx(stage: Stage): FxView {
     const theme = themeOf(w);
     switch (e.t) {
       case 'shot': {
+        // the bow's signature: a twin arrow follows this one
+        if (e.twin) text.word(-1, e.x + 60, e.y - 70, t('hud.twin'), PALETTE.gold, 40);
         if (w.stats.weapon !== 'bow') {
           shotOf(e, w);
           break;
@@ -588,6 +590,12 @@ export function createFx(stage: Stage): FxView {
         fx.ring(e.x1, e.y1, PALETTE.hex, 1.6, 0.35);
         fx.sparks(e.x1, e.y1, 8, PALETTE.hex, 220);
         fx.flash(e.x1, e.y1, PALETTE.hex, 170, 0.22, 0.6);
+        break;
+      case 'daze':
+        // the sling's signature: stars round the head and a word
+        fx.ring(e.x, e.y, PALETTE.gold, 0.9, 0.22);
+        fx.sparks(e.x, e.y, 7, PALETTE.gold, 160);
+        text.word(e.id, e.x, e.y - 40, t('hud.daze'), PALETTE.gold, 46);
         break;
       case 'chill':
         fx.ring(e.x, e.y, PALETTE.frost, 1.1, 0.25);

@@ -1,7 +1,7 @@
 /** In-run upgrade cards, their synergies and the stats they produce (pure). */
 import type { Rng } from '@oyun/core/pure';
 import { bowDamage } from './bow';
-import { WEAPONS, weaponDamage, weaponPerks, type Projectile, type WeaponId } from './weapons';
+import { MASTERY_MAX, traitStats, WEAPONS, weaponDamage, weaponPerks, type Projectile, type WeaponId } from './weapons';
 import { UPGRADE_EFFECT, type MetaLevels } from './meta';
 import { TUNING } from './tuning';
 import type { Difficulty } from './waves';
@@ -29,6 +29,8 @@ export const CARD_IDS = [
   // new arrow heads, offered once the run reaches their chapter (see CARDS[id].from)
   'frost',
   'blast',
+  // hard only (the 3D build): deepens the selected weapon's signature (weapons.ts traitStats)
+  'mastery',
 ] as const;
 export type CardId = (typeof CARD_IDS)[number];
 
@@ -55,7 +57,12 @@ export const CARDS: Record<CardId, { max: number; weight: number; from?: number 
   // frost arrows arrive with the snow (chapter 2), blast arrows with the desert walls (chapter 3)
   frost: { max: 2, weight: 6, from: 1 },
   blast: { max: 2, weight: 6, from: 2 },
+  // offered from the second chapter, in hard only (see HARD_ONLY_CARDS)
+  mastery: { max: MASTERY_MAX, weight: 7, from: 1 },
 };
+
+/** cards only the 3D build ('hard') ever offers: classic's draws stay exactly as they were */
+export const HARD_ONLY_CARDS: readonly CardId[] = ['mastery'];
 
 /**
  * Cards limited to some weapons (absent = every weapon); a card fits a weapon only if it changes
@@ -173,6 +180,13 @@ export interface PlayerStats {
   blastRadius: number;
   /** shatter: the burst chills what it hits */
   shatter: boolean;
+  /** hard: the weapon's signature (weapons.ts traitStats), with the mastery cards held */
+  twinEvery: number;
+  returnMul: number;
+  daze: number;
+  blazeDps: number;
+  blazeTime: number;
+  blastMul: number;
 }
 
 export function countCards(cards: readonly CardId[], id: CardId): number {
@@ -202,20 +216,22 @@ export function statsFor(held: readonly CardId[], meta: MetaLevels, d: Difficult
   const hawk = syn.includes('hawk');
   const wd = WEAPONS[weapon];
   const perks = hard ? weaponPerks(weapon, meta.wlevel) : weaponPerks('bow', 1);
+  // classic has no signatures: the bow there is the 2D game's plain bow
+  const tr = traitStats(weapon, hard ? n('mastery') : 0);
   return {
     weapon: wd.id,
     projectile: wd.projectile,
     gravityMul: wd.gravityMul,
     speedMul: wd.speedMul,
-    headMul: wd.headMul,
-    dmgMul: hard ? (1 + 0.2 * n('heavy')) * weaponDamage(meta.wlevel) ** HARD_BOW_POW * wd.dmgMul : 1.3 ** n('heavy') * bowDamage(meta.bow),
-    impulseMul: hard ? 1 + 0.22 * n('heavy') : 1.35 ** n('heavy'),
+    headMul: wd.headMul * (hard ? tr.headMul : 1),
+    dmgMul: hard ? (1 + 0.2 * n('heavy')) * weaponDamage(meta.wlevel) ** HARD_BOW_POW * wd.dmgMul * tr.dmgMul : 1.3 ** n('heavy') * bowDamage(meta.bow),
+    impulseMul: hard ? (1 + 0.22 * n('heavy')) * tr.impulseMul : 1.35 ** n('heavy'),
     volleys: 1 + n('double'),
     splitPairs: n('split'),
     fireDps: fire > 0 ? 8 + 6 * fire : 0,
     fireTime: fire > 0 ? 2.5 + 0.5 * fire : 0,
     bounces: n('bounce') + (hard ? perks.bounces : 0),
-    pierce: n('pierce') + (hard ? perks.pierce : 0),
+    pierce: n('pierce') + (hard ? perks.pierce + tr.pierce : 0),
     reload: TUNING.reload * 0.72 ** n('quick') * (hard ? wd.reloadMul * perks.reloadMul : 1),
     maxHp: TUNING.playerMaxHp + 25 * n('vitality') + UPGRADE_EFFECT.hp * meta.hp,
     appleHealMul: 1 + 0.6 * n('magnet'),
@@ -243,6 +259,12 @@ export function statsFor(held: readonly CardId[], meta: MetaLevels, d: Difficult
     blastShare: n('blast') > 0 ? 0.25 + 0.15 * n('blast') : 0,
     blastRadius: n('blast') > 0 ? 70 + 15 * n('blast') : 0,
     shatter: syn.includes('shatter'),
+    twinEvery: hard ? tr.twinEvery : 0,
+    returnMul: hard ? tr.returnMul : 1,
+    daze: hard ? tr.daze : 0,
+    blazeDps: hard ? tr.blazeDps : 0,
+    blazeTime: hard ? tr.blazeTime : 0,
+    blastMul: hard ? tr.blastMul : 1,
   };
 }
 
@@ -257,8 +279,8 @@ export function cardOpen(id: CardId, chapter: number): boolean {
  * with `weapon` (the bow fits every card, so its draws are unchanged). New cards sit at the end
  * of CARD_IDS, so the first chapter's offers are the same draws as before they existed.
  */
-export function drawOffer(rng: Rng, held: readonly CardId[], n: number, chapter = Infinity, weapon: WeaponId = 'bow'): CardId[] {
-  const pool = CARD_IDS.filter((id) => countCards(held, id) < CARDS[id].max && cardOpen(id, chapter) && cardFits(id, weapon));
+export function drawOffer(rng: Rng, held: readonly CardId[], n: number, chapter = Infinity, weapon: WeaponId = 'bow', hard = false): CardId[] {
+  const pool = CARD_IDS.filter((id) => countCards(held, id) < CARDS[id].max && cardOpen(id, chapter) && cardFits(id, weapon) && (hard || !HARD_ONLY_CARDS.includes(id)));
   const out: CardId[] = [];
   while (out.length < n && pool.length > 0) {
     let total = 0;
@@ -279,7 +301,7 @@ export function drawOffer(rng: Rng, held: readonly CardId[], n: number, chapter 
 }
 
 /** Card priority for a starting hand drafted automatically (chapter select). */
-export const DRAFT_ORDER: readonly CardId[] = ['vitality', 'heavy', 'quick', 'double', 'shield', 'split', 'keen', 'vampire', 'pierce', 'fire', 'frost', 'chain', 'blast', 'zen', 'seeker', 'overdraw', 'boom', 'bounce', 'magnet', 'longsight'];
+export const DRAFT_ORDER: readonly CardId[] = ['vitality', 'heavy', 'quick', 'double', 'shield', 'split', 'keen', 'vampire', 'pierce', 'fire', 'frost', 'chain', 'blast', 'zen', 'seeker', 'overdraw', 'boom', 'bounce', 'magnet', 'longsight', 'mastery'];
 
 export function draftPick(offer: readonly CardId[]): number {
   for (const c of DRAFT_ORDER) {

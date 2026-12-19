@@ -9,7 +9,7 @@ import { CHAPTERS, chapterStart, ENDLESS_WAVE, STAGES, stageDef, stageEnemies } 
 import { velX } from '../../src/sim/body';
 import { PLAYER_LEDGE, PLAYER_X, TUNING } from '../../src/sim/tuning';
 import { arrowSpeed, BOOM, createWorld, FX, playerOrigin, ROCKET, rocketRadius, shoot, advance, jumpToWave, takeEvents, targetPoint, type Archer, type World } from '../../src/sim/world';
-import { WEAPON_IDS, WEAPONS, bowEquivalent, levelForBow, weaponDamage, weaponPerks } from '../../src/sim/weapons';
+import { TRAIT, WEAPON_IDS, WEAPONS, bowEquivalent, levelForBow, weaponDamage, weaponPerks } from '../../src/sim/weapons';
 
 describe('weapons', () => {
   it('weapon damage runs 1.00 → 3.30 over levels 1…20, monotonic', () => {
@@ -30,7 +30,7 @@ describe('weapons', () => {
   });
   it('sling head hit equals a chest hit under the hard rules; others keep the head bonus', () => {
     expect(WEAPONS.sling.headMul * ENEMY_DAMAGE.head * HARD_HEAD_MUL).toBeCloseTo(ENEMY_DAMAGE.body, 9);
-    for (const id of WEAPON_IDS) if (id !== 'sling') expect(WEAPONS[id].headMul).toBe(1);
+    for (const id of WEAPON_IDS) if (id !== 'sling') expect(WEAPONS[id].headMul).toBe(id === 'crossbow' ? TRAIT.crossbowHead : 1);
     expect(WEAPONS.crossbow.windMul).toBe(0.4);
   });
   it('perks are neutral at level 1 and never decrease', () => {
@@ -893,8 +893,8 @@ describe('cards per weapon', () => {
       for (let seed = 1; seed <= 500; seed++) {
         const rng = createRng(seed);
         // a hand of a few random cards, then a treasure-sized offer
-        const held = drawOffer(rng, [], seed % 5, Infinity, weapon);
-        const offer = drawOffer(rng, held, 4, Infinity, weapon);
+        const held = drawOffer(rng, [], seed % 5, Infinity, weapon, true);
+        const offer = drawOffer(rng, held, 4, Infinity, weapon, true);
         expect(offer.length).toBe(4);
         for (const c of [...held, ...offer]) {
           expect(cardFits(c, weapon), `${c} offered for ${weapon}`).toBe(true);

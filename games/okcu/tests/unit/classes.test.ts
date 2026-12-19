@@ -145,7 +145,7 @@ describe('new arrow cards', () => {
   const one = (id: CardId, n = 1) => statsFor(Array<CardId>(n).fill(id), NO_META);
 
   it('frost and blast are offered from their chapters on (snow and desert), never in the first', () => {
-    expect(CARD_IDS.slice(-2)).toEqual(['frost', 'blast']);
+    expect(CARD_IDS.slice(-3, -1)).toEqual(['frost', 'blast']);
     expect(cardOpen('frost', 0)).toBe(false);
     expect(cardOpen('frost', 1)).toBe(true);
     expect(cardOpen('blast', 1)).toBe(false);

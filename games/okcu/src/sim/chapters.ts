@@ -317,6 +317,41 @@ export const HARD_MEADOW_STEP = 0.31;
 export const HARD_EXTRA_UNTIL_CHAPTER = 2;
 /** hard: in the meadow the extra archer joins from this stage (after the elite; the opening stages stay a warm-up) */
 export const HARD_EXTRA_FROM_STAGE = 5;
+/**
+ * hard: from this chapter (index) on, the stage before the boss brings reinforcements: one more
+ * archer while a ledge is free. Each chapter so ends on a crowd before its boss.
+ */
+export const HARD_SURGE_FROM_CHAPTER = 2;
+export const HARD_SURGE_STAGE = STAGES - 1;
+
+/**
+ * Elite affixes (hard only): the chapter elite (stage 4) arrives with one trait that grows the
+ * threat step by step through the run. Meadow: none (it teaches the elite); snow: swift (draws and
+ * rests ×AFFIX.swift); desert: tough (×AFFIX.tough health); night: mending (heals AFFIX.regen of
+ * its health a second once AFFIX.regenDelay s pass without a hit, and never while burning); caldera and citadel two at once. Endless laps cycle them.
+ */
+export type EliteAffix = 'swift' | 'tough' | 'regen';
+export const ELITE_AFFIXES: readonly (readonly EliteAffix[])[] = [[], ['swift'], ['tough'], ['regen'], ['swift', 'tough'], ['tough', 'regen']];
+export const AFFIX = { swift: 0.72, tough: 1.35, regen: 0.025, regenDelay: 2 } as const;
+const ENDLESS_AFFIXES: readonly (readonly EliteAffix[])[] = [['swift', 'tough'], ['tough', 'regen'], ['swift', 'regen'], ['swift', 'tough', 'regen']];
+
+/** The affixes a wave's elite carries (none in classic, none on non-elite stages is the caller's matter). */
+export function eliteAffixes(wave: number, d: Difficulty = 'classic'): readonly EliteAffix[] {
+  if (d !== 'hard') return [];
+  const p = stageOf(wave);
+  if (!p.endless) return ELITE_AFFIXES[p.chapter] ?? [];
+  const lap = Math.floor((wave - ENDLESS_WAVE) / STAGES);
+  return ENDLESS_AFFIXES[Math.min(ENDLESS_AFFIXES.length - 1, lap)]!;
+}
+
+/**
+ * Danger rating of a wave, 1 … 5, for the HUD's stage track: the difficulty level read on a
+ * fixed ladder, so it climbs a notch every chapter or so and never drops within a run.
+ */
+export function dangerOf(wave: number, d: Difficulty = 'classic'): number {
+  const L = levelOf(wave, d);
+  return L < 4 ? 1 : L < 11 ? 2 : L < 18 ? 3 : L < 26 ? 4 : 5;
+}
 /** endless: the level after the last chapter, +1 per wave */
 export const ENDLESS_LEVEL = 32.5;
 
@@ -526,6 +561,8 @@ export function growLayout(base: readonly LedgeDef[], span: number, extra = true
  */
 export function stageEnemies(wave: number, def: StageDef, ledges: number, d: Difficulty = 'classic'): EnemyType[] {
   const p = stageOf(wave);
-  const extra = d === 'hard' && !p.endless && (p.chapter > 0 || p.stage >= HARD_EXTRA_FROM_STAGE) && p.chapter < HARD_EXTRA_UNTIL_CHAPTER && !def.elite && !def.boss && def.enemies.length < ledges;
-  return extra ? [...def.enemies, 'archer'] : [...def.enemies];
+  const regular = d === 'hard' && !p.endless && !def.elite && !def.boss && def.enemies.length < ledges;
+  const extra = regular && (p.chapter > 0 || p.stage >= HARD_EXTRA_FROM_STAGE) && p.chapter < HARD_EXTRA_UNTIL_CHAPTER;
+  const surge = regular && p.chapter >= HARD_SURGE_FROM_CHAPTER && p.stage === HARD_SURGE_STAGE;
+  return extra || surge ? [...def.enemies, 'archer'] : [...def.enemies];
 }

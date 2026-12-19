@@ -114,12 +114,13 @@ export class SkinsScene extends OyunScene {
     this.trail.reset(this.px, 0);
     this.nameText = bigText(this, L.cx, L.top + 392, '', 44).setDepth(3);
     this.tierText = bigText(this, L.cx, L.top + 432, '', 28).setDepth(3);
-    this.actBtn = button(this, L.cx - 140, L.top + 505, '', () => this.act(), { width: 260, height: 76, fontSize: 32 });
-    this.tryBtn = button(this, L.cx + 140, L.top + 505, this.t('shop.try'), () => this.tryIt(), { width: 260, height: 76, fontSize: 30, variant: 'secondary' });
+    // y 496, height 68: clear of the tier line above and the tabs below (their top edge is at 556)
+    this.actBtn = button(this, L.cx - 140, L.top + 496, '', () => this.act(), { width: 260, height: 68, fontSize: 32 });
+    this.tryBtn = button(this, L.cx + 140, L.top + 496, this.t('shop.try'), () => this.tryIt(), { width: 260, height: 68, fontSize: 30, variant: 'secondary' });
     this.actBtn.setDepth(3);
     this.tryBtn.setDepth(3);
     // An equipped item shows a gold tick instead of a greyed-out button.
-    this.onLabel = bigText(this, L.cx, L.top + 505, `✓ ${this.t('skins.equipped')}`, 40, PALETTE.gold).setDepth(3).setVisible(false);
+    this.onLabel = bigText(this, L.cx, L.top + 496, `✓ ${this.t('skins.equipped')}`, 40, PALETTE.gold).setDepth(3).setVisible(false);
     fitText(this.onLabel, 520, 40);
 
     // Tabs.
@@ -258,7 +259,10 @@ export class SkinsScene extends OyunScene {
     this.actBtn.setEnabled(!on && (owned || (!earned && d.gems >= price)));
     this.actBtn.setVisible(!(earned && !owned) && !on);
     this.onLabel.setVisible(on);
-    this.tryBtn.setVisible(isTrail && !owned);
+    const tryable = isTrail && !owned;
+    this.tryBtn.setVisible(tryable);
+    // alone, the buy/equip button sits under the preview's centre instead of off to the left
+    this.actBtn.setX(tryable ? this.layout.cx - 140 : this.layout.cx);
     const frameCol = this.tierColor();
     const fx = this.layout.cx - 300;
     this.stageFrame.clear();

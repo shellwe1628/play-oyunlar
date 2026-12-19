@@ -14,13 +14,15 @@
 import { defineStrings, type Lang } from '../i18n';
 import { cssColor, DEFAULT_THEME, type Theme } from '../ui/theme';
 import { externalLink } from '../link';
-import type { BoardEntry, Online } from './online';
+import { onlineService, type BoardEntry, type Online } from './online';
 
 export const ONLINE_STRINGS = defineStrings({
   en: {
     title: 'Online ranking',
     close: 'Close',
     unavailable: 'Online ranking is part of the mobile app version of the game.',
+    unavailableNative: 'Online ranking cannot be reached right now. Check the connection and try again.',
+    retry: 'Try again',
     ageQuestion: 'What year were you born?',
     agePick: 'Choose a year',
     ageWhy: 'We ask once, before anything goes online. Only the answer’s category is kept on this device.',
@@ -44,6 +46,8 @@ export const ONLINE_STRINGS = defineStrings({
     title: 'Online sıralama',
     close: 'Kapat',
     unavailable: 'Online sıralama oyunun mobil uygulama sürümünde var.',
+    unavailableNative: 'Online sıralamaya şu an ulaşılamıyor. Bağlantını kontrol edip tekrar dene.',
+    retry: 'Tekrar dene',
     ageQuestion: 'Hangi yıl doğdun?',
     agePick: 'Yıl seç',
     ageWhy: 'Bir şey internete gitmeden önce bir kez soruyoruz. Bu cihazda yalnızca cevabın kategorisi saklanır.',
@@ -116,6 +120,7 @@ function css(t: Theme): string {
 .oyun-online .row .nums{font-size:15px;color:${c(t.colors.textDim)};line-height:1.35}
 .oyun-online .row .nums b{color:${c(t.colors.text)}}
 .oyun-online .row .rank{color:${c(t.colors.primary)};font-weight:900}
+.oyun-online .diag{margin:10px 0 0;font:600 12px/1.3 ui-monospace,Menlo,monospace;color:${c(t.colors.textDim)};opacity:.7;word-break:break-all}
 .oyun-online .priv{display:block;margin-top:14px;text-align:center;font-size:14px;font-weight:800;color:${c(t.colors.textDim)};text-decoration:underline}
 `;
 }
@@ -272,12 +277,35 @@ export function openOnlinePanel(online: Online, opts: PanelOptions): OnlinePanel
     }
   }
 
+  /** In a browser: ranking lives in the apps. Inside an app: not reachable, a retry and a code. */
+  function unavailable(): void {
+    if (!onlineService()) {
+      body.replaceChildren(el('p', 'lead', s('unavailable')));
+      return;
+    }
+    const retry = el('button', 'btn', s('retry'));
+    retry.dataset.testid = 'online-retry';
+    retry.disabled = busy;
+    retry.addEventListener('click', () => {
+      if (busy) return;
+      busy = true;
+      retry.disabled = true;
+      void online.start().finally(() => {
+        busy = false;
+        void render();
+      });
+    });
+    const diag = el('p', 'diag', online.diagnosis());
+    diag.dataset.testid = 'online-diag';
+    body.replaceChildren(el('p', 'lead', s('unavailableNative')), retry, diag);
+  }
+
   async function render(): Promise<void> {
     if (closed) return;
     const id = ++renderId;
     const state = online.state();
     root.dataset.state = state;
-    if (state === 'unavailable') body.replaceChildren(el('p', 'lead', s('unavailable')));
+    if (state === 'unavailable') unavailable();
     else if (state === 'ask-age') {
       if (!busy) askAge();
     } else if (state === 'blocked') body.replaceChildren(el('p', 'lead', s('blocked')), el('p', undefined, s('blockedRest')));

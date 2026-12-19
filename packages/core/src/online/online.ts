@@ -74,6 +74,8 @@ export interface Online {
   readonly service: OnlineService;
   state(): OnlineState;
   playerName(): string | undefined;
+  /** short code saying why ranking is unavailable (bridgeDiagnosis), for the panel */
+  diagnosis(): string;
   /**
    * Call once at boot. Play Games: initialises only for an adult answer already on file. Game
    * Center: only once the player has signed in before (a first launch shows no Apple sheet).
@@ -110,6 +112,31 @@ const AGE_KEY = 'oyun.online.age';
 const SENT_PREFIX = 'oyun.online.sent.';
 /** Game Center: '1' once the player signed in on this install (start() then signs in silently). */
 const JOINED_KEY = 'oyun.online.joined';
+/** how long available() may take before the bridge counts as not answering (asked again later) */
+const WIRED_TIMEOUT_MS = 5000;
+const TIMEOUT = Symbol('timeout');
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | typeof TIMEOUT> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve(TIMEOUT), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e: unknown) => {
+        clearTimeout(t);
+        reject(e instanceof Error ? e : new Error(errorText(e)));
+      },
+    );
+  });
+}
+
+function errorText(err: unknown): string {
+  if (err && typeof err === 'object' && 'message' in err) return String(err.message) || 'error';
+  if (typeof err === 'string') return err || 'error';
+  return err === undefined || err === null ? 'error' : JSON.stringify(err);
+}
 
 /**
  * Youngest birth year that is certainly 13 or older today, whatever the birthday: someone born in
@@ -134,6 +161,9 @@ type CapacitorGlobal = {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
   Plugins?: { PlayGames?: PlayGamesBridge; GameCenter?: PlayGamesBridge };
+  /** what the native side registered (Capacitor injects it at document start) */
+  PluginHeaders?: { name: string }[];
+  nativePromise?: (plugin: string, method: string, options?: unknown) => Promise<unknown>;
 };
 const capacitor = (): CapacitorGlobal | undefined => (globalThis as { Capacitor?: CapacitorGlobal }).Capacitor;
 
@@ -152,7 +182,46 @@ export function playGamesBridge(): PlayGamesBridge | null {
   const cap = capacitor();
   const service = onlineService();
   if (!cap || !service) return null;
-  return (service === 'gamecenter' ? cap.Plugins?.GameCenter : cap.Plugins?.PlayGames) ?? null;
+  const name = service === 'gamecenter' ? 'GameCenter' : 'PlayGames';
+  const legacy = cap.Plugins?.[name];
+  if (legacy && typeof legacy.available === 'function') return legacy;
+  // Capacitor.Plugins.<name> is the bridge's legacy object. When it is missing but the native
+  // side registered the plugin (PluginHeaders), call it through nativePromise directly, which is
+  // what registerPlugin() from @capacitor/core does on a native platform.
+  const call = cap.nativePromise;
+  if (typeof call !== 'function' || !cap.PluginHeaders?.some((h) => h.name === name)) return null;
+  const m =
+    <T>(method: string) =>
+    (options?: unknown): Promise<T> =>
+      call(name, method, options) as Promise<T>;
+  return {
+    available: m('available'),
+    setup: m('setup'),
+    signIn: m('signIn'),
+    submitScore: m('submitScore'),
+    showBoard: m('showBoard'),
+    loadMine: m('loadMine'),
+  };
+}
+
+/**
+ * A short, stable code for the online panel when ranking is unavailable inside a native app, so a
+ * player's report says why: n native, s service, p plugin object, h plugin header, w wired answer,
+ * e the last bridge error. Nothing personal; shown only inside the native apps.
+ */
+export function bridgeDiagnosis(extra: { wired: boolean | null; error?: string }): string {
+  const cap = capacitor();
+  const service = onlineService();
+  const name = service === 'gamecenter' ? 'GameCenter' : 'PlayGames';
+  const parts = [
+    `n${cap?.isNativePlatform?.() ? 1 : 0}`,
+    `s:${service ?? '-'}`,
+    `p${cap?.Plugins?.[name as 'GameCenter'] ? 1 : 0}`,
+    `h${cap?.PluginHeaders?.some((h) => h.name === name) ? 1 : 0}`,
+    `w:${extra.wired === null ? '?' : extra.wired ? 1 : 0}`,
+  ];
+  if (extra.error) parts.push(`e:${extra.error.slice(0, 40)}`);
+  return parts.join(' ');
 }
 
 export function createOnline(opts: OnlineOptions): Online {
@@ -186,12 +255,27 @@ export function createOnline(opts: OnlineOptions): Online {
     name = signedIn ? r?.name : undefined;
     if (signedIn && !ageGate) opts.storage.setItem(JOINED_KEY, '1');
   };
+  /** the last bridge failure, for the panel's diagnosis line */
+  let lastError: string | undefined;
+  /**
+   * Asks the native side once whether ranking is wired. A plain "no" is final; a failure or no
+   * answer within WIRED_TIMEOUT_MS is not cached, so the next call asks again (a hung bridge call
+   * would otherwise leave the panel saying "signed out" with a Sign in button that never answers).
+   */
   const isWired = async (): Promise<boolean> => {
     if (wired !== null) return wired;
+    if (!bridge) return (wired = false);
     try {
-      wired = Boolean((await bridge!.available()).value);
-    } catch {
-      wired = false;
+      const r = await withTimeout(bridge.available(), WIRED_TIMEOUT_MS);
+      if (r === TIMEOUT) {
+        lastError = 'available timeout';
+        return false;
+      }
+      wired = Boolean(r?.value);
+      lastError = wired ? undefined : 'not configured';
+    } catch (err) {
+      lastError = errorText(err);
+      return false;
     }
     return wired;
   };
@@ -211,7 +295,7 @@ export function createOnline(opts: OnlineOptions): Online {
     boards: opts.boards,
     service,
     state() {
-      if (!bridge || wired === false) return 'unavailable';
+      if (!bridge || wired === false || (wired === null && lastError !== undefined)) return 'unavailable';
       if (!ageGate) return signedIn ? 'signed-in' : 'signed-out';
       const a = age();
       if (a === null) return 'ask-age';
@@ -219,6 +303,7 @@ export function createOnline(opts: OnlineOptions): Online {
       return signedIn ? 'signed-in' : 'signed-out';
     },
     playerName: () => name,
+    diagnosis: () => bridgeDiagnosis({ wired, error: lastError }),
     async start() {
       if (!(await isWired())) {
         emit();

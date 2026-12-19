@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { adultFromBirthYear, asksAge, createOnline, onlineService, playGamesBridge, type PlayGamesBridge } from '../src/online/online';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { adultFromBirthYear, asksAge, bridgeDiagnosis, createOnline, onlineService, playGamesBridge, type PlayGamesBridge } from '../src/online/online';
 import { ONLINE_STRINGS } from '../src/online/panel';
 import { memoryStorage } from '../src/storage';
 
@@ -195,13 +195,67 @@ describe('native bridge selection', () => {
     expect(playGamesBridge()).toBeNull();
   });
   it('uses PlayGames on Android and GameCenter on iOS', () => {
-    const play = { tag: 'play' };
-    const gc = { tag: 'gc' };
+    const play = { tag: 'play', available: () => Promise.resolve({ value: true }) };
+    const gc = { tag: 'gc', available: () => Promise.resolve({ value: true }) };
     g.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { PlayGames: play, GameCenter: gc } };
     expect(onlineService()).toBe('play');
     expect(playGamesBridge()).toBe(play);
     g.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: { PlayGames: play, GameCenter: gc } };
     expect(onlineService()).toBe('gamecenter');
     expect(playGamesBridge()).toBe(gc);
+  });
+  it('falls back to nativePromise when the plugin object is missing but the header is there', async () => {
+    const sent: [string, string, unknown][] = [];
+    g.Capacitor = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'ios',
+      Plugins: {},
+      PluginHeaders: [{ name: 'GameCenter' }],
+      nativePromise: (p: string, m: string, o?: unknown) => (sent.push([p, m, o]), Promise.resolve({ value: true })),
+    };
+    const b = playGamesBridge();
+    expect(b).not.toBeNull();
+    expect(await b!.available()).toEqual({ value: true });
+    await b!.submitScore({ board: 'best', score: 3 });
+    expect(sent).toEqual([
+      ['GameCenter', 'available', undefined],
+      ['GameCenter', 'submitScore', { board: 'best', score: 3 }],
+    ]);
+    expect(bridgeDiagnosis({ wired: true })).toBe('n1 s:gamecenter p0 h1 w:1');
+  });
+  it('is null on a native platform with neither the plugin object nor its header', () => {
+    g.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: {}, PluginHeaders: [{ name: 'AdMob' }], nativePromise: () => Promise.resolve({}) };
+    expect(playGamesBridge()).toBeNull();
+    expect(bridgeDiagnosis({ wired: null })).toBe('n1 s:gamecenter p0 h0 w:?');
+  });
+});
+
+describe('a bridge that fails or does not answer', () => {
+  it('reports unavailable with the error, and asks again on the next start', async () => {
+    let fail = true;
+    const f = fakeBridge();
+    const bridge: PlayGamesBridge = { ...f.bridge, available: () => (fail ? Promise.reject(new Error('boom')) : Promise.resolve({ value: true })) };
+    const o = createOnline({ service: 'gamecenter', bridge, storage: memoryStorage(), boards, scores: () => ({}) });
+    await o.start();
+    expect(o.state()).toBe('unavailable');
+    expect(o.diagnosis()).toContain('e:boom');
+    fail = false;
+    await o.start();
+    expect(o.state()).toBe('signed-out');
+  });
+  it('does not wait forever for available()', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeBridge();
+      const bridge: PlayGamesBridge = { ...f.bridge, available: () => new Promise(() => {}) };
+      const o = createOnline({ service: 'gamecenter', bridge, storage: memoryStorage(), boards, scores: () => ({}) });
+      const started = o.start();
+      await vi.advanceTimersByTimeAsync(6000);
+      await started;
+      expect(o.state()).toBe('unavailable');
+      expect(o.diagnosis()).toContain('available timeout');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { type Button, button, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, STORE_BUILD } from '@oyun/core';
+import { type Button, button, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, STORE_BUILD } from '@oyun/core';
 import type { PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { badgeKey } from '../art/badges';
@@ -7,7 +7,7 @@ import { Helper } from '../fx/Helper';
 import { countTo, fillBar, Motes } from '../fx/Motion';
 import { Particles } from '../fx/Particles';
 import { initSeen } from '../fx/seen';
-import { PRIVACY_URL } from '../online';
+import { openOnline, PRIVACY_URL } from '../online';
 import { backgroundAware, session } from '../session';
 import { at, FOSSIL_BY_ID, FOSSILS, LAYERS, RANKS, TIERS, type Fossil } from '../sim/data';
 import { fossilKey, PALETTE } from '../textures';
@@ -122,6 +122,8 @@ export class MenuScene extends MenuShell {
     this.fillRanks(this.ranksButton, cardW, sim.rank, sim.score.total);
 
     muteButton(this, L.right - 76, L.top + 76).setDepth(50);
+    // online ranking one tap from the menu, not only behind the Ranks screen's corner
+    iconButton(this, L.right - 76, L.top + 186, 'globe', () => openOnline(this.oyun), 88).setDepth(50);
     linkLabel(this, L.cx, linkY, this.t('core.privacy'), PRIVACY_URL, { size: 26, color: PALETTE.sand }).setDepth(50);
     this.privacyAt = { x: Math.round(L.cx), y: Math.round(linkY) };
     this.drawMapButton(L.left + 68, L.top + 62);

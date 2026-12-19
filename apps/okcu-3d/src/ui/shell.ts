@@ -45,7 +45,8 @@ import { css, Gfx, rgba } from './gfx';
 import { centreIn, countTo, flyTo, pop, rectIn, sparkle, tag } from './juice';
 import type { Ui } from './screens';
 import { clock, createShopPane, drawChestIcon, setShopView, type ShopPane } from './shop';
-import { drawCalendarGlyph } from './title';
+import { openOnline } from './online';
+import { drawCalendarGlyph, drawGlobeGlyph } from './title';
 import { createWeaponsPane, drawWeaponIcon, type WeaponsPane } from './weapons';
 
 export type TabId = 'shop' | 'weapons' | 'home' | 'ranks' | 'events';
@@ -392,6 +393,17 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
     pressable(daily, () => root !== null, ui.unlock, () => {
       ui.audio.play('tap');
       select('events', true);
+    });
+    // online ranking, right edge on the chest's row: one tap from home, not only behind the Ranks tab
+    const onlineP = part(root, 644, sideY, 'translateX(200px)', 140, quiet);
+    const onlineSide = el('div', 'ok-s-side', onlineP);
+    onlineSide.dataset.testid = 'shell-online';
+    onlineSide.setAttribute('aria-label', t('shell.onlineAria'));
+    iconCanvas(el('div', 'ok-s-plank', onlineSide), 112, 112, (g) => drawGlobeGlyph(g, 56, 56));
+    el('span', '', el('div', 'lbl', onlineSide)).textContent = t('shell.online');
+    pressable(onlineSide, () => root !== null, ui.unlock, () => {
+      ui.audio.play('tap');
+      openOnline();
     });
     // the chest pile, right edge on the daily's row: the chests waiting in the line, with their count
     const pileP = part(root, 644, sideY + 176, 'translateX(200px)', 200, quiet);

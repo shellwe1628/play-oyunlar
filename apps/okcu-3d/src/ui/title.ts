@@ -521,6 +521,19 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
 // ---------------------------------------------------------------------------- drawings
 
 /** The daily glyph (Events tab, daily side button): a calendar page with its rings and today's mark (a cross back to normal). */
+/** A globe (online ranking): an ink-ringed blue disc with a meridian and two parallels. */
+export function drawGlobeGlyph(g: Gfx, x: number, y: number): void {
+  g.fillStyle(INK, 1).fillCircle(x, y, 32);
+  g.fillStyle(0x4fb6ff, 1).fillCircle(x, y, 26);
+  g.lineStyle(4, INK, 1).strokeCircle(x, y, 26);
+  g.lineBetween(x - 26, y, x + 26, y);
+  g.lineBetween(x, y - 26, x, y + 26);
+  g.lineBetween(x - 22, y - 13, x + 22, y - 13).lineBetween(x - 22, y + 13, x + 22, y + 13);
+  // the meridian's sides: a lens of two arcs
+  g.lineStyle(3, INK, 1).beginPath().arc(x - 18, y, 31, -0.98, 0.98).strokePath();
+  g.beginPath().arc(x + 18, y, 31, Math.PI - 0.98, Math.PI + 0.98).strokePath();
+}
+
 export function drawCalendarGlyph(g: Gfx, x: number, y: number, exit: boolean): void {
   g.fillStyle(INK, 1).fillRoundedRect(x - 28, y - 24, 56, 54, 10);
   g.fillStyle(0xffffff, 1).fillRoundedRect(x - 23, y - 19, 46, 44, 7);

@@ -289,6 +289,17 @@ function patchNative(app, work, info, sign) {
     if (!re.test(x)) fail('Main.storyboard: CAPBridgeViewController not found (Capacitor template changed)');
     return x.replace(re, 'customClass="OyunViewController" customModule="App" customModuleProvider="target"');
   });
+  // Capacitor 8's template builds the window in SceneDelegate with CAPBridgeViewController() and
+  // never loads the storyboard's scene, so the swap above alone left ours (and the GameCenter
+  // plugin it registers) unused: App Store 1.0.1 showed "online ranking is in the mobile app"
+  const sceneDelegate = join(appDir, 'SceneDelegate.swift');
+  if (existsSync(sceneDelegate)) {
+    edit(sceneDelegate, (x) => {
+      const re = /rootViewController = CAPBridgeViewController\(\)/;
+      if (!re.test(x)) fail('SceneDelegate.swift: CAPBridgeViewController() not found (Capacitor template changed)');
+      return x.replace(re, 'rootViewController = OyunViewController()');
+    });
+  }
   const sources = ['OyunViewController.swift'];
   writeFileSync(
     join(appDir, 'OyunViewController.swift'),

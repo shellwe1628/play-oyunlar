@@ -29,7 +29,7 @@ import { MechView } from '../render/MechView';
 import { TWIST_COLORS, TWIST_OUT_COLOR, TwistView } from '../render/TwistView';
 import { awardChips, countUp, isCalm, wipeIn, wipeTo } from '../render/menuFx';
 import { hue, Trail, TRAIL_LEN } from '../render/Trail';
-import { gameOnline, PRIVACY_URL } from '../online';
+import { gameOnline, openOnline, PRIVACY_URL } from '../online';
 import { gameSave } from '../save';
 import { BEAT_PX, DT, MINI_R, SHAFT_W, SPARK_R, START_X } from '../sim/constants';
 import { EdgeQueue } from '../sim/input';
@@ -365,6 +365,8 @@ export class GameScene extends OyunScene {
   /** Title menu targets, in test-hook order: levels, endless, daily, skins, ranks. */
   private titleTiles: MenuHit[] = [];
   private homeTile!: IconTile;
+  /** title only: online ranking (Game Center / Play Games), beside the sound button */
+  private onlineTile!: IconTile;
   private endlessTile!: MenuCard;
   private titleLevel!: Phaser.GameObjects.Text;
   private titleBest!: Phaser.GameObjects.Text;
@@ -821,8 +823,11 @@ export class GameScene extends OyunScene {
     c.add([ringA, ringB, sign, this.titlePlate, play, deck, this.rankChip]);
     this.muteBtn = muteButton(this, L.right - 70, L.top + 70);
     this.muteBtn.setDepth(201);
-    // the free strip between the rank chip (ends at left + 304) and the sound button (right - 114)
-    const linkX = Math.round((L.left + 24 + 280 + L.right - 114) / 2);
+    // online ranking one tap from the title, not only behind the Ranks screen's corner
+    this.onlineTile = new IconTile(this, L.right - 172, L.top + 70, 'ic-globe', null, () => this.menuGo(() => openOnline(this.oyun)), { radius: 46 });
+    this.onlineTile.setDepth(201);
+    // the free strip between the rank chip (ends at left + 304) and the online button (right - 218)
+    const linkX = Math.round((L.left + 24 + 280 + L.right - 218) / 2);
     this.privacyLink = linkLabel(this, linkX, L.top + 70, this.t('core.privacy'), PRIVACY_URL, { size: 26, color: 0xd8c8ff }).setDepth(201);
     this.homeTile = new IconTile(this, L.left + 70, L.top + 70, 'ic-back', null, () => this.goHome(), { radius: 46, color: PALETTE.ui });
     this.homeTile.setDepth(201);
@@ -1387,6 +1392,7 @@ export class GameScene extends OyunScene {
     else this.titleUi.setVisible(false);
     this.muteBtn.setVisible(p === 'title' || p === 'ready' || p === 'dead' || p === 'finished');
     this.privacyLink.setVisible(p === 'title');
+    this.onlineTile.setVisible(p === 'title');
     this.homeTile.setVisible(p === 'ready' || p === 'dead' || p === 'finished');
     this.readyUi.setVisible(p === 'ready');
     this.resumeUi.setVisible(p === 'resume');
@@ -1610,6 +1616,7 @@ export class GameScene extends OyunScene {
       // the Privacy link opens the policy; a press on it never starts a run
       const pl = this.privacyLink;
       if (pl.visible && Math.abs(x - pl.x) < pl.width / 2 && Math.abs(y - pl.y) < pl.height / 2) return true;
+      if (this.onlineTile.visible && this.onlineTile.hits(x, y)) return true;
     }
     if (this.homeTile.hits(x, y)) return true;
     if (this.muteBtn.visible && Math.abs(x - this.muteBtn.x) < 60 && Math.abs(y - this.muteBtn.y) < 60) return true;

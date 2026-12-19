@@ -29,3 +29,17 @@ describe('native plugin method names', () => {
     expect(javaNames).toEqual(swiftNames);
   });
 });
+
+/**
+ * The iOS template creates its root view controller in SceneDelegate.swift (CAPBridgeViewController())
+ * and never loads the storyboard scene. App Store 1.0.1 only swapped the storyboard class, so
+ * OyunViewController never ran, the GameCenter plugin was never registered and the panel said online
+ * ranking lives in the mobile app (on-device diagnosis "n1 s:gamecenter p0 h0").
+ */
+describe('iOS root view controller', () => {
+  it('tools/ipa.mjs swaps the template SceneDelegate to OyunViewController', () => {
+    const ipa = readFileSync(root('tools/ipa.mjs'), 'utf8');
+    expect(ipa).toContain("'SceneDelegate.swift'");
+    expect(ipa).toContain("'rootViewController = OyunViewController()'");
+  });
+});

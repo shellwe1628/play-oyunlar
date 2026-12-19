@@ -26,6 +26,7 @@ public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin, GKGameCenterControll
         CAPPluginMethod(name: "submitScore", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showBoard", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "loadMine", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "loadTop", returnType: CAPPluginReturnPromise),
     ]
 
     private var initialised = false
@@ -143,6 +144,33 @@ public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin, GKGameCenterControll
             lb.loadEntries(for: [GKLocalPlayer.local], timeScope: .allTime) { mine, _, error in
                 guard error == nil, let e = mine else { return call.resolve([:]) }
                 call.resolve(["score": e.score, "rank": e.rank, "display": e.formattedScore])
+            }
+        }
+    }
+
+    private func row(_ e: GKLeaderboard.Entry, me: String) -> [String: Any] {
+        return ["rank": e.rank, "name": e.player.displayName, "score": e.score, "display": e.formattedScore, "me": e.player.gamePlayerID == me]
+    }
+
+    /// The in-game table: {entries: [{rank, name, score, display, me}], me?, total}. scope "top"
+    /// is ranks 1...count; "around" centres the window on the player (top when not ranked yet).
+    @objc func loadTop(_ call: CAPPluginCall) {
+        guard initialised, GKLocalPlayer.local.isAuthenticated else { return call.reject("not signed in") }
+        guard let id = board(call) else { return }
+        let count = max(1, min(100, call.getInt("count") ?? 50))
+        let around = call.getString("scope") == "around"
+        let meId = GKLocalPlayer.local.gamePlayerID
+        GKLeaderboard.loadLeaderboards(IDs: [id]) { boards, error in
+            guard error == nil, let lb = boards?.first else { return call.reject(error?.localizedDescription ?? "board not found") }
+            lb.loadEntries(for: [GKLocalPlayer.local], timeScope: .allTime) { mine, _, _ in
+                var start = 1
+                if around, let m = mine, m.rank > 0 { start = max(1, m.rank - count / 2) }
+                lb.loadEntries(for: .global, timeScope: .allTime, range: NSRange(location: start, length: count)) { _, entries, total, error in
+                    if let error = error { return call.reject(error.localizedDescription) }
+                    var r: [String: Any] = ["entries": (entries ?? []).map { self.row($0, me: meId) }, "total": total]
+                    if let m = mine, m.rank > 0 { r["me"] = self.row(m, me: meId) }
+                    call.resolve(r)
+                }
             }
         }
     }

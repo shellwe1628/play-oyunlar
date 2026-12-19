@@ -1,15 +1,19 @@
 package __PACKAGE__;
 
 import android.content.Intent;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.games.AnnotatedData;
 import com.google.android.gms.games.AuthenticationResult;
+import com.google.android.gms.games.LeaderboardsClient;
 import com.google.android.gms.games.PlayGames;
 import com.google.android.gms.games.PlayGamesSdk;
 import com.google.android.gms.games.leaderboard.LeaderboardScore;
+import com.google.android.gms.games.leaderboard.LeaderboardScoreBuffer;
 import com.google.android.gms.games.leaderboard.LeaderboardVariant;
 import com.google.android.gms.tasks.Task;
 
@@ -160,5 +164,51 @@ public class PlayGamesPlugin extends Plugin {
                 }
                 call.resolve(r);
             });
+    }
+
+    /**
+     * The in-game table: {entries: [{rank, name, score, display, me}]}. scope "top" is the top of
+     * the public all-time board, "around" is centred on the player. Play Games serves 25 at most.
+     */
+    @PluginMethod
+    public void loadTop(PluginCall call) {
+        if (!ready(call)) return;
+        String id = board(call);
+        if (id == null) return;
+        int count = Math.max(1, Math.min(25, call.getInt("count", 25)));
+        boolean around = "around".equals(call.getString("scope"));
+        PlayGames.getPlayersClient(getActivity()).getCurrentPlayerId().addOnCompleteListener(pt -> {
+            String meId = pt.isSuccessful() ? pt.getResult() : null;
+            LeaderboardsClient lc = PlayGames.getLeaderboardsClient(getActivity());
+            Task<AnnotatedData<LeaderboardsClient.LeaderboardScores>> t = around
+                ? lc.loadPlayerCenteredScores(id, LeaderboardVariant.TIME_SPAN_ALL_TIME, LeaderboardVariant.COLLECTION_PUBLIC, count)
+                : lc.loadTopScores(id, LeaderboardVariant.TIME_SPAN_ALL_TIME, LeaderboardVariant.COLLECTION_PUBLIC, count);
+            t.addOnCompleteListener(st -> {
+                LeaderboardsClient.LeaderboardScores ls = st.isSuccessful() && st.getResult() != null ? st.getResult().get() : null;
+                if (ls == null) {
+                    call.reject("could not load the board");
+                    return;
+                }
+                JSArray rows = new JSArray();
+                LeaderboardScoreBuffer buf = ls.getScores();
+                try {
+                    for (LeaderboardScore s : buf) {
+                        JSObject o = new JSObject();
+                        o.put("rank", s.getRank());
+                        o.put("name", s.getScoreHolderDisplayName());
+                        o.put("score", s.getRawScore());
+                        o.put("display", s.getDisplayScore());
+                        o.put("me", meId != null && s.getScoreHolder() != null && meId.equals(s.getScoreHolder().getPlayerId()));
+                        rows.put(o);
+                    }
+                } finally {
+                    buf.release();
+                    ls.release();
+                }
+                JSObject r = new JSObject();
+                r.put("entries", rows);
+                call.resolve(r);
+            });
+        });
     }
 }

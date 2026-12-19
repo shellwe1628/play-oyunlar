@@ -136,3 +136,40 @@ test('the title screen links the privacy policy; a tap on it opens the page and 
   expect(((await state(page)).data as { phase: string }).phase).toBe('title');
   expect(errors).toEqual([]);
 });
+
+test('online: the in-game table (World / Around me, own line pinned)', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.addInitScript(() => {
+    const names = ['Nova', 'Kaan', 'Mia', 'Deniz', 'Leo', 'Ece', 'Sam', 'Yusuf', 'Zoe', 'Arda', 'Lina', 'Omar'];
+    const row = (rank: number, me = false) => ({ rank, name: me ? 'Test Player' : names[rank % names.length], score: 5000 - rank * 37, me });
+    const plugin = {
+      available: () => Promise.resolve({ value: true }),
+      setup: () => Promise.resolve({ signedIn: false }),
+      signIn: () => Promise.resolve({ signedIn: true, name: 'Test Player' }),
+      submitScore: () => Promise.resolve({}),
+      showBoard: () => Promise.resolve({}),
+      loadMine: () => Promise.resolve({ score: 5000 - 42 * 37, rank: 42 }),
+      loadTop: (o: { scope: string }) =>
+        Promise.resolve(
+          o.scope === 'around'
+            ? { entries: Array.from({ length: 11 }, (_, i) => row(37 + i, 37 + i === 42)), total: 1280 }
+            : { entries: Array.from({ length: 12 }, (_, i) => row(i + 1)), me: row(42, true), total: 1280 },
+        ),
+    };
+    (window as unknown as { Capacitor: unknown }).Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: { GameCenter: plugin } };
+  });
+  await openGame(page, { seed: 1, lang: 'tr' });
+  await openRanksPanel(page);
+  await page.getByTestId('online-signin').click();
+  const table = page.getByTestId('online-table');
+  await expect(table).toBeVisible();
+  await expect(page.getByTestId('online-row')).toHaveCount(12);
+  await expect(page.getByTestId('online-row-me')).toHaveCount(1); // pinned below the top 12
+  await expect(page.getByTestId('online-board-rank')).toBeVisible();
+  await shot(page, gameDir, 'online-table-top');
+  await page.getByTestId('online-scope-around').click();
+  await expect(page.getByTestId('online-row-me')).toContainText('Sen');
+  await expect(page.getByTestId('online-row')).toHaveCount(10);
+  await shot(page, gameDir, 'online-table-around');
+  expect(errors).toEqual([]);
+});

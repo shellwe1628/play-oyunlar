@@ -259,3 +259,58 @@ describe('a bridge that fails or does not answer', () => {
     }
   });
 });
+
+describe('in-game table', () => {
+  const gc = (loadTop?: PlayGamesBridge['loadTop']) => {
+    const f = fakeBridge({ autoSignIn: true });
+    const storage = memoryStorage();
+    storage.setItem('oyun.online.joined', '1');
+    const bridge: PlayGamesBridge = loadTop ? { ...f.bridge, loadTop } : f.bridge;
+    return createOnline({ bridge, service: 'gamecenter', storage, boards, scores: () => ({}) });
+  };
+
+  it('is null before sign-in and without loadTop', async () => {
+    const o = createOnline({ bridge: fakeBridge().bridge, service: 'gamecenter', storage: memoryStorage(), boards, scores: () => ({}) });
+    await o.start();
+    expect(await o.table('best', 'top')).toBeNull();
+    const old = gc();
+    await old.signIn();
+    expect(await old.table('best', 'top')).toBeNull();
+  });
+
+  it('sorts valid rows, drops malformed ones and keeps the own line', async () => {
+    const seen: unknown[] = [];
+    const o = gc((opts) => {
+      seen.push(opts);
+      return Promise.resolve({
+        entries: [
+          { rank: 2, name: 'Bo', score: 90 },
+          { rank: 1, name: 'Ada', score: 120, display: '120 m', me: true },
+          { rank: 'x', name: 'bad', score: 1 },
+          null,
+        ],
+        total: 3456,
+      });
+    });
+    await o.signIn();
+    const t = await o.table('best', 'around');
+    expect(seen).toEqual([{ board: 'best', scope: 'around', count: 50 }]);
+    expect(t?.rows.map((r) => r.rank)).toEqual([1, 2]);
+    expect(t?.me).toEqual({ rank: 1, name: 'Ada', score: 120, display: '120 m', me: true });
+    expect(t?.total).toBe(3456);
+  });
+
+  it('asks loadMine for the own line when the window lacks it (Play Games)', async () => {
+    const o = gc(() => Promise.resolve({ entries: [{ rank: 1, name: 'Top', score: 999 }] }));
+    await o.signIn();
+    const t = await o.table('best', 'top');
+    expect(t?.me).toMatchObject({ rank: 7, score: 40, me: true });
+  });
+
+  it('is null when the load fails, and for an unknown board', async () => {
+    const o = gc(() => Promise.reject(new Error('offline')));
+    await o.signIn();
+    expect(await o.table('best', 'top')).toBeNull();
+    expect(await o.table('nope', 'top')).toBeNull();
+  });
+});

@@ -41,6 +41,45 @@ export interface PlayGamesBridge {
   showBoard(options: { board: string }): Promise<unknown>;
   /** The player's own all-time entry; rank is absent until the first score is in. */
   loadMine(options: { board: string }): Promise<{ score?: number; rank?: number; display?: string }>;
+  /**
+   * The public all-time board for the in-game table: the top ('top') or a window around the
+   * player ('around'). Game Center may add `me` and `total`; Play Games serves 25 rows at most.
+   * Optional: builds before it existed simply lack it (the panel then shows the old summary).
+   */
+  loadTop?(options: { board: string; scope: TableScope; count: number }): Promise<{ entries?: unknown[]; me?: unknown; total?: number }>;
+}
+
+export type TableScope = 'top' | 'around';
+
+/** One line of the in-game table. */
+export interface TableRow {
+  rank: number;
+  name: string;
+  score: number;
+  /** the service's own formatting of the score, when it gave one */
+  display?: string;
+  me: boolean;
+}
+
+export interface BoardTable {
+  rows: TableRow[];
+  /** the player's own line: from the rows, or loaded apart; absent before their first score */
+  me?: TableRow;
+  /** players on the board, when the service says */
+  total?: number;
+}
+
+/** A native row → TableRow, or null for anything malformed (the native side is not trusted blindly). */
+export function tableRow(v: unknown): TableRow | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const rank = Number(o.rank);
+  const score = Number(o.score);
+  if (!Number.isFinite(rank) || rank < 1 || !Number.isFinite(score)) return null;
+  const name = typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 40) : '?';
+  const row: TableRow = { rank: Math.floor(rank), name, score, me: o.me === true };
+  if (typeof o.display === 'string' && o.display) row.display = o.display.slice(0, 24);
+  return row;
 }
 
 export interface SignInResult {
@@ -90,6 +129,11 @@ export interface Online {
   /** Send every board whose local best is above what this device already sent. Never throws. */
   sync(): Promise<void>;
   entries(): Promise<BoardEntry[]>;
+  /**
+   * The in-game table for one board, or null when it cannot be shown (signed out, offline, or a
+   * native build without loadTop). Never throws.
+   */
+  table(id: string, scope: TableScope): Promise<BoardTable | null>;
   showBoard(id: string): Promise<void>;
   /** state changes (sign-in finished, age answered) */
   onChange(listener: () => void): () => void;
@@ -114,6 +158,8 @@ const SENT_PREFIX = 'oyun.online.sent.';
 const JOINED_KEY = 'oyun.online.joined';
 /** how long available() may take before the bridge counts as not answering (asked again later) */
 const WIRED_TIMEOUT_MS = 5000;
+/** rows asked for the in-game table (Play Games caps it at 25 itself) */
+const TABLE_ROWS = 50;
 const TIMEOUT = Symbol('timeout');
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | typeof TIMEOUT> {
@@ -201,6 +247,7 @@ export function playGamesBridge(): PlayGamesBridge | null {
     submitScore: m('submitScore'),
     showBoard: m('showBoard'),
     loadMine: m('loadMine'),
+    loadTop: m('loadTop'),
   };
 }
 
@@ -377,6 +424,36 @@ export function createOnline(opts: OnlineOptions): Online {
         out.push(e);
       }
       return out;
+    },
+    async table(id, scope) {
+      const b = bridge;
+      if (!signedIn || !b?.loadTop || !opts.boards.some((x) => x.id === id)) return null;
+      try {
+        const r = await b.loadTop({ board: id, scope, count: TABLE_ROWS });
+        const rows = (Array.isArray(r.entries) ? r.entries : [])
+          .map(tableRow)
+          .filter((x): x is TableRow => x !== null)
+          .sort((x, y) => x.rank - y.rank);
+        const out: BoardTable = { rows };
+        let me = rows.find((x) => x.me) ?? tableRow(r.me) ?? undefined;
+        if (!me) {
+          // Play Games gives no separate own line: ask for it (absent before the first score)
+          try {
+            const m = await b.loadMine({ board: id });
+            if (typeof m.score === 'number' && typeof m.rank === 'number' && m.rank > 0) {
+              me = { rank: m.rank, name: name ?? '', score: m.score, me: true };
+              if (m.display) me.display = m.display;
+            }
+          } catch {
+            /* no own line */
+          }
+        }
+        if (me) out.me = { ...me, me: true };
+        if (typeof r.total === 'number' && r.total > 0) out.total = r.total;
+        return out;
+      } catch {
+        return null;
+      }
     },
     async showBoard(id) {
       if (!signedIn) return;

@@ -1,1 +1,1 @@
-Game Center girişi düzeltildi; online sıralama artık çalışıyor. Küçük kararlılık iyileştirmeleri.
+Yeni oyun içi sıralama tablosu: dünyanın en iyi oyuncularını, kendi yerini ve çevrendeki oyuncuları oyunun içinde gör. Game Center girişi düzeltildi; sıralama ana ekranda tek dokunuş uzağında.

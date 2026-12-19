@@ -1,1 +1,1 @@
-First release. Fifty one-touch neon levels in five worlds, with Endless, Dive and a daily shaft.
+New in-game leaderboard: see the world's top players, your place and the players around you, right inside the game. Game Center sign-in is fixed and the ranking is one tap away from the home screen.

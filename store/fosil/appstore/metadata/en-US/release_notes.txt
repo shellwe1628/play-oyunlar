@@ -1,1 +1,1 @@
-Fixes Game Center sign-in, so online leaderboards now work. Small stability improvements.
+New in-game leaderboard: see the world's top players, your place and the players around you, right inside the game. Game Center sign-in is fixed and the ranking is one tap away from the home screen.

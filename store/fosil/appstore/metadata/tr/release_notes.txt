@@ -1,1 +1,1 @@
-Oyun artık uzun ekranlı telefonlarda tam ekran. Yeni sürüm çıktığında oyun içinde haber veriyoruz ve ana menüye Değerlendir bağlantısı eklendi. Görsel ve yazı düzeltmeleri.
+Ödüllü yeni günlük ve haftalık meydan okumalar. Ateş Matkabı: ateş modunda bir bloğa basılı tut, delip geç; matkapla kırılan bloklar ateşi uzatır. Hafif titreşim ve açma/kapama düğmesi.

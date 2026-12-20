@@ -33,7 +33,7 @@
       },
       "ios": {
         "appleId": "6837638258",
-        "version": "1.0.3",
+        "version": "1.0.4",
         "gameCenter": {
           "boards": {
             "score": "com.playoyunlar.fossilodds.score"
@@ -78,7 +78,7 @@
       },
       "ios": {
         "appleId": "6837637999",
-        "version": "1.0.2",
+        "version": "1.0.3",
         "gameCenter": {
           "boards": {
             "rank": "com.playoyunlar.sparkrise.rank",
@@ -124,7 +124,7 @@
       },
       "ios": {
         "appleId": "6837637843",
-        "version": "1.0.4",
+        "version": "1.0.5",
         "gameCenter": {
           "boards": {
             "wave": "com.playoyunlar.noodlearchers.wave"

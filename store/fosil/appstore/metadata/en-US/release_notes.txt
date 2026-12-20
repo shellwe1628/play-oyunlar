@@ -1,1 +1,1 @@
-The game now fills tall phone screens. The game tells you when a new version is out, and the main menu has a Rate link. Visual and text fixes.
+New daily and weekly challenges with rewards. Fever Drill: during Fever, hold on a block to drill through it, and drilled blocks keep the Fever going. Light vibration with an on/off switch.

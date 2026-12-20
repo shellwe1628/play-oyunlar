@@ -74,7 +74,7 @@ export function reviewMoment(): void {
   }, 1200);
 }
 
-const APPLE_ID = (import.meta.env as Record<string, string | undefined>).VITE_OYUN_APPLE_ID ?? '';
+const APPLE_ID = ((import.meta.env ?? {}) as Record<string, string | undefined>).VITE_OYUN_APPLE_ID ?? '';
 
 /**
  * The App Store's "write a review" page for this game, or null outside the iOS store build. The

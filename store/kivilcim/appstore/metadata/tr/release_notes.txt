@@ -1,1 +1,1 @@
-Oyun artık uzun ekranlı telefonlarda tam ekran. Devam ettikten sonra kıvılcım iki saniye yavaş başlıyor, böylece hemen düşmüyorsun. Yeni sürüm bildirimi ve ana menüde Değerlendir bağlantısı.
+Elmas ödüllü yeni günlük görevler ve üçünü bitirene bonus. Hafif titreşim ve başlık ekranında açma/kapama düğmesi.

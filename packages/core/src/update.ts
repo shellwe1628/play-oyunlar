@@ -8,7 +8,7 @@
  */
 import { isNativeApp, openExternal } from './link';
 
-const env = import.meta.env as Record<string, string | undefined>;
+const env = (import.meta.env ?? {}) as Record<string, string | undefined>;
 const OWN_VERSION = env.VITE_OYUN_VERSION ?? '';
 const BUNDLE = env.VITE_OYUN_BUNDLE ?? '';
 const SNOOZE_MS = 24 * 3600 * 1000;

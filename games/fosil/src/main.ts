@@ -5,6 +5,7 @@ import { SCENES } from './scenes/keys';
 import { MapScene } from './scenes/MapScene';
 import { MenuScene } from './scenes/MenuScene';
 import { MuseumScene } from './scenes/MuseumScene';
+import { QuestsScene } from './scenes/QuestsScene';
 import { RanksScene } from './scenes/RanksScene';
 import { STRINGS } from './strings';
 import { PALETTE, TEXTURES } from './textures';
@@ -15,7 +16,7 @@ void createGame({
   orientation: meta.orientation === 'landscape' ? 'landscape' : 'portrait',
   strings: STRINGS,
   textures: TEXTURES,
-  scenes: [MenuScene, DigScene, MuseumScene, RanksScene, MapScene],
+  scenes: [MenuScene, DigScene, MuseumScene, RanksScene, MapScene, QuestsScene],
   start: SCENES.menu,
   menu: SCENES.menu,
   theme: {

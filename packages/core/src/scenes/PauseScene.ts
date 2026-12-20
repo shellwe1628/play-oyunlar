@@ -1,4 +1,4 @@
-import { button, label, muteButton, panel, type Button } from '../ui/widgets';
+import { button, label, muteButton, panel, vibrateButton, type Button } from '../ui/widgets';
 import { STORE_BUILD } from '../store';
 import { OyunScene, PAUSE_SCENE } from './OyunScene';
 
@@ -25,7 +25,8 @@ export class PauseScene extends OyunScene {
     this.juice.pop(card, 1.08);
     this.resumeButton = button(this, cx, cy - 55, this.t('core.resume'), () => this.resumeGame(), { hotkey: 'ESC' });
     this.quitButton = button(this, cx, cy + 85, this.t('core.quit'), () => this.quit(), { variant: 'secondary' });
-    muteButton(this, cx, cy + 210);
+    muteButton(this, cx - 70, cy + 210);
+    vibrateButton(this, cx + 70, cy + 210);
     this.oyun.platform.gameplayStop();
   }
 

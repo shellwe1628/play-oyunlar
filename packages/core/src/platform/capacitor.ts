@@ -1,10 +1,11 @@
 import { basePlatform, type AdapterOptions } from './base';
-import type { HapticKind, Platform, RewardedResult } from './types';
+import type { HapticKind, InterstitialResult, Platform, RewardedResult } from './types';
 
 /**
  * The calls this adapter makes on `@capacitor-community/admob` (native plugin id "AdMob"), reached
  * through `window.Capacitor.Plugins.AdMob` like the other native plugins (no JS import: the web
- * bundle stays the same for every platform). Only rewarded ads are used.
+ * bundle stays the same for every platform). Rewarded ads on the player's tap, and (when the build
+ * has an interstitial unit) a short interstitial at a natural break, paced by ./pacing.ts.
  */
 export interface AdMobBridge {
   initialize(options: {
@@ -15,6 +16,10 @@ export interface AdMobBridge {
   prepareRewardVideoAd(options: { adId: string; isTesting: boolean; npa: boolean; immersiveMode: boolean }): Promise<unknown>;
   /** Resolves when the reward is earned (the ad may still be on screen); rejects with code REWARDED_AD_CANCELLED when closed early. */
   showRewardVideoAd(options?: { adId?: string }): Promise<unknown>;
+  /** Optional in the type only so older fakes still compile; the plugin always has them. */
+  prepareInterstitial?(options: { adId: string; isTesting: boolean; npa: boolean; immersiveMode: boolean }): Promise<unknown>;
+  /** Resolves once the ad is shown; Dismissed / FailedToShow events follow. */
+  showInterstitial?(options?: { adId?: string }): Promise<unknown>;
   /** Native bridge: returns `{ remove }`; registerPlugin proxies: a Promise of it. */
   addListener(eventName: string, listener: (data?: unknown) => void): unknown;
 }
@@ -42,6 +47,8 @@ export interface CapacitorOptions extends AdapterOptions {
   bridge?: CapacitorBridge | null;
   /** Rewarded ad unit id. Default: `VITE_OYUN_ADMOB_REWARDED` (set per platform by tools/aab.mjs, tools/ipa.mjs). None = rewarded is 'unavailable'. */
   rewardedAdId?: string;
+  /** Interstitial ad unit id. Default: `VITE_OYUN_ADMOB_INTERSTITIAL`. None = interstitial is 'unavailable'. */
+  interstitialAdId?: string;
   /** Ask for Google's test creatives instead of real ads. Default: `VITE_OYUN_ADMOB_TEST === '1'`. */
   testAds?: boolean;
   /** How long a tap waits for an ad that is not loaded yet before answering 'unavailable'. */
@@ -60,6 +67,11 @@ const EV = {
   dismissed: 'onRewardedVideoAdDismissed',
   failedToShow: 'onRewardedVideoAdFailedToShow',
 } as const;
+/** InterstitialAdPluginEvents in the plugin. */
+const IEV = {
+  dismissed: 'interstitialAdDismissed',
+  failedToShow: 'interstitialAdFailedToShow',
+} as const;
 /** Google says a loaded rewarded ad expires after one hour; reload a bit before that. */
 const AD_MAX_AGE_MS = 55 * 60_000;
 
@@ -68,6 +80,7 @@ const AD_MAX_AGE_MS = 55 * 60_000;
 const ENV = (import.meta as { env?: Record<string, string | undefined> }).env;
 const ENV_REWARDED = ENV?.VITE_OYUN_ADMOB_REWARDED;
 const ENV_TEST = ENV?.VITE_OYUN_ADMOB_TEST;
+const ENV_INTERSTITIAL = ENV?.VITE_OYUN_ADMOB_INTERSTITIAL;
 
 /**
  * Native app (Google Play / App Store) adapter: Google AdMob rewarded ads.
@@ -88,6 +101,7 @@ export function createCapacitorPlatform(opts: CapacitorOptions = {}): Platform {
   const bridge = opts.bridge === undefined ? capacitorBridge() : opts.bridge;
   const admob = bridge?.Plugins?.AdMob ?? null;
   const adId = (opts.rewardedAdId ?? ENV_REWARDED ?? '').trim();
+  const interId = (opts.interstitialAdId ?? ENV_INTERSTITIAL ?? '').trim();
   const testAds = opts.testAds ?? ENV_TEST === '1';
   const loadTimeoutMs = opts.loadTimeoutMs ?? 8000;
   const dismissTimeoutMs = opts.dismissTimeoutMs ?? 60_000;
@@ -121,7 +135,7 @@ export function createCapacitorPlatform(opts: CapacitorOptions = {}): Platform {
   };
 
   const start = (): Promise<boolean> => {
-    if (!admob || !adId) return Promise.resolve(false);
+    if (!admob || (!adId && !interId)) return Promise.resolve(false);
     started ??= call(() =>
       admob.initialize({ tagForChildDirectedTreatment: true, tagForUnderAgeOfConsent: true, maxAdContentRating: 'General' }),
     ).then(
@@ -215,6 +229,98 @@ export function createCapacitorPlatform(opts: CapacitorOptions = {}): Platform {
       );
     });
 
+  // ------------------------------------------------------------ interstitial (natural breaks only)
+  let interLoading: Promise<boolean> | null = null;
+  let interLoadedAt = 0;
+
+  /** Load one interstitial unless one is loaded (and fresh) or loading. Never rejects. */
+  const preloadInterstitial = (): Promise<boolean> => {
+    if (!admob || !interId || !admob.prepareInterstitial) return Promise.resolve(false);
+    const prepare = admob.prepareInterstitial.bind(admob);
+    if (interLoading && !(interLoadedAt > 0 && Date.now() - interLoadedAt > AD_MAX_AGE_MS)) return interLoading;
+    interLoadedAt = 0;
+    const p: Promise<boolean> = start().then((ok) =>
+      !ok
+        ? false
+        : call(() => prepare({ adId: interId, isTesting: testAds, npa: true, immersiveMode: true })).then(
+            () => {
+              interLoadedAt = Date.now();
+              return true;
+            },
+            () => false,
+          ),
+    );
+    interLoading = p;
+    void p.then((ok) => {
+      if (!ok && interLoading === p) interLoading = null;
+    });
+    return p;
+  };
+
+  /** Show the loaded interstitial; pause('ad') until it is closed. Never rejects. */
+  const presentInterstitial = (plugin: AdMobBridge): Promise<InterstitialResult> =>
+    new Promise<InterstitialResult>((resolve) => {
+      let settled = false;
+      let fallback: ReturnType<typeof setTimeout> | undefined;
+      const handles: unknown[] = [];
+      const remove = (h: unknown): void => {
+        try {
+          void (h as { remove?: () => unknown } | null)?.remove?.();
+        } catch {
+          /* ignore */
+        }
+      };
+      const finish = (r: InterstitialResult): void => {
+        if (settled) return;
+        settled = true;
+        if (fallback !== undefined) clearTimeout(fallback);
+        handles.splice(0).forEach(remove);
+        lifecycle.resume('ad');
+        resolve(r);
+      };
+      const listen = (event: string, fn: () => void): void => {
+        try {
+          void Promise.resolve(plugin.addListener(event, fn)).then(
+            (h) => (settled ? remove(h) : handles.push(h)),
+            () => undefined,
+          );
+        } catch {
+          /* the show promise still settles the call */
+        }
+      };
+      listen(IEV.dismissed, () => finish('shown'));
+      listen(IEV.failedToShow, () => finish('error'));
+      lifecycle.pause('ad');
+      if (!plugin.showInterstitial) {
+        finish('unavailable');
+        return;
+      }
+      call(() => plugin.showInterstitial!()).then(
+        () => {
+          // on screen: resume when it is dismissed (or after a while, whatever happens)
+          fallback = setTimeout(() => finish('shown'), dismissTimeoutMs);
+        },
+        () => finish('error'),
+      );
+    });
+
+  const showInterstitial = async (): Promise<InterstitialResult> => {
+    if (!admob || !interId || busy) return 'unavailable';
+    busy = true;
+    try {
+      // a break never waits for an ad: one that is not ready now is skipped
+      if (!(await withTimeout(preloadInterstitial(), 1500, false))) return 'unavailable';
+      interLoading = null;
+      interLoadedAt = 0;
+      return await presentInterstitial(admob);
+    } catch {
+      return 'error';
+    } finally {
+      busy = false;
+      void preloadInterstitial();
+    }
+  };
+
   const showRewarded = async (): Promise<RewardedResult> => {
     if (!admob || !adId || busy) return 'unavailable';
     busy = true;
@@ -239,9 +345,11 @@ export function createCapacitorPlatform(opts: CapacitorOptions = {}): Platform {
     init() {
       // Not awaited: the game boots while the SDK starts and the first ad loads.
       void preload();
+      // the first interstitial is due only after many minutes of play: load it a bit later
+      if (interId) setTimeout(() => void preloadInterstitial(), 20_000);
       return Promise.resolve();
     },
-    showInterstitial: () => Promise.resolve('unavailable'),
+    showInterstitial,
     showRewarded,
     haptic,
     track: () => undefined,

@@ -76,7 +76,9 @@ describe('3D tracker: mode runs', { timeout: 300_000 }, () => {
     expect(d.coins).toBe(before.coins + w.run.coins);
     expect(d.arsenal.chests).toEqual([...before.arsenal.chests, 'wood']);
     expect(d.arsenal.modes).toEqual({ blitz: 0, rush: w.rush!.beaten, rushTime: r.mode!.result.time, chestDay: todayKey(), chestsUsed: 1 });
-    const rest = (x: SaveData) => ({ ...x, coins: 0, arsenal: { ...x.arsenal, chests: [], runChest: 0, modes: null } });
+    // (the daily quests' tally counts the run's knockouts too)
+    expect(d.tally.kos).toBeGreaterThan(before.tally.kos);
+    const rest = (x: SaveData) => ({ ...x, coins: 0, tally: null, arsenal: { ...x.arsenal, chests: [], runChest: 0, modes: null } });
     expect(rest(d)).toEqual(rest(before));
     expect(d.runs).toBe(12);
     expect(d.best).toBe(9);

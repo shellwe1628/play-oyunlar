@@ -1,4 +1,4 @@
-import { button, label, muteButton, type Button } from '../ui/widgets';
+import { button, label, muteButton, vibrateButton, type Button } from '../ui/widgets';
 import { STORE_BUILD } from '../store';
 import { OyunScene } from './OyunScene';
 
@@ -46,6 +46,7 @@ export abstract class MenuScene extends OyunScene {
     this.playButton = button(this, cx, height * 0.62, this.t('core.play'), () => this.play(), { hotkey: 'ENTER', width: 420, height: 128, fontSize: 56 });
     this.tweens.add({ targets: this.playButton, scale: 1.04, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeInOut' });
     muteButton(this, right - 76, top + 76);
+    vibrateButton(this, right - 76, top + 186);
     this.decorate();
   }
 

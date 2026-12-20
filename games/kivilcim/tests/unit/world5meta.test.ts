@@ -71,7 +71,7 @@ describe('a save from before world 5 loads with nothing lost', () => {
     expect([d.endlessBest, d.endlessDate]).toEqual([1642, '2026-11-18']);
     expect(d.daily).toEqual(o.daily);
     expect([d.finishes, d.played, d.tutorial, d.achievements, d.rankSeen, d.cues]).toEqual([61, true, true, o.achievements, 7, 255]);
-    expect(d.stats).toEqual(o.stats);
+    expect(d.stats).toEqual({ ...(o.stats as object), meters: 0, cleans: 0 });
     expect(totalStars(d)).toBe(82);
   });
 

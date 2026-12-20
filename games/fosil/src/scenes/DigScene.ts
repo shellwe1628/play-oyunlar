@@ -4,10 +4,11 @@ import Phaser from 'phaser';
 import { gameOnline } from '../online';
 import { backgroundAware, session, type Session } from '../session';
 import { SFX } from '../sfx';
-import { ACHIEVEMENTS, at, BOSS, FOSSIL_BY_ID, FOSSILS, GRADE_COLORS, LAYERS, LUCK_BOOST, METEOR, PITY, RANKS, RELIC, RUSH, TIERS, UPGRADE_ORDER, VEIN, WEAK, type UpgradeId } from '../sim/data';
+import { ACHIEVEMENTS, at, BOSS, DRILL, FOSSIL_BY_ID, FOSSILS, GRADE_COLORS, LAYERS, LUCK_BOOST, METEOR, PITY, RANKS, RELIC, RUSH, TIERS, UPGRADE_ORDER, VEIN, WEAK, type UpgradeId } from '../sim/data';
 import { NEWS_TIP, type DigSim, type Find, type OfflineHaul, type RushResult, type SimEvent, type TapResult } from '../sim/dig';
 import { badgeKey } from '../art/badges';
-import { questText, today } from './progress';
+import { challengeText, questText, today } from './progress';
+import { CHALLENGE_BY_ID, slotDone } from '../sim/challenges';
 import { fossilKey, PALETTE } from '../textures';
 import { shade } from '../art/fossils';
 import { addCardLife } from '../fx/CardLife';
@@ -65,6 +66,9 @@ const RUSH_ROWS = 4;
 export class DigScene extends OyunScene {
   protected override autoPause = true;
   private ses!: Session;
+  /** Challenges finished so far (a new one gets a note) and when they were last brought up to date. */
+  private chDone: Set<string> | null = null;
+  private chAt = 0;
   private sim!: DigSim;
   private block!: StratumBlock;
   private blockY = 0;
@@ -114,6 +118,10 @@ export class DigScene extends OyunScene {
   private statusKey = '';
   private feverBar!: ProgressBar;
   private feverFx: { frame: Phaser.GameObjects.Graphics; title: Phaser.GameObjects.Text } | null = null;
+  /** Fever Drill: where the finger is held (null = not held) and the gauge shown in fever. */
+  private drillHold: { x: number; y: number; t0: number } | null = null;
+  private drillUi: { bar: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.Text; hint: Phaser.GameObjects.Text | null } | null = null;
+  private drillBuzz = 0;
   private rankBadge!: Phaser.GameObjects.Image;
   private rankRing!: Phaser.GameObjects.Arc;
   private rankShown = -1;
@@ -203,6 +211,9 @@ export class DigScene extends OyunScene {
     this.feverFx = null;
     this.rankShown = -1;
     this.holdState = null;
+    this.drillHold = null;
+    this.drillUi = null;
+    this.drillBuzz = 0;
     this.ceremony = null;
     this.ceremonyReady = false;
     this.pendingRank = -1;
@@ -222,6 +233,8 @@ export class DigScene extends OyunScene {
     this.rushResult = null;
     this.rushCard = null;
     this.rushAsk = null;
+    this.chDone = null;
+    this.chAt = 0;
     // one calm camera: shakes are capped and never add up (a break + a find + a fusion at once)
     calmShake(this);
     this.sim.setClock(Date.now());
@@ -278,9 +291,21 @@ export class DigScene extends OyunScene {
       if (p.worldY < this.site.top || p.worldY > this.site.bottom) return;
       // a hard vein is struck on release: holding charges the blow
       if (this.sim.block.kind === 'vein' && !this.reveal.blocking && !this.popup && !this.ceremony) this.startHold(p.worldX, p.worldY);
-      else this.onDigTap(p.worldX, p.worldY);
+      else {
+        this.onDigTap(p.worldX, p.worldY);
+        // in fever, a finger left on the block starts the Fever Drill
+        if (this.sim.drillFuel > 0) this.drillHold = { x: p.worldX, y: p.worldY, t0: this.fxClock };
+      }
     });
-    this.input.on(Phaser.Input.Events.POINTER_UP, () => this.releaseHold());
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (p: Phaser.Input.Pointer) => {
+      if (!this.drillHold || !p.isDown) return;
+      this.drillHold.x = p.worldX;
+      this.drillHold.y = p.worldY;
+    });
+    this.input.on(Phaser.Input.Events.POINTER_UP, () => {
+      this.drillHold = null;
+      this.releaseHold();
+    });
 
     this.refreshHud(true);
     this.refreshStrip();
@@ -439,7 +464,7 @@ export class DigScene extends OyunScene {
     }
     const charged = hold !== undefined ? this.sim.chargeMult(hold) : 1;
     // where the finger landed on the block face (0..1): a meteor's star core cares
-    const face = { x: (x - (this.block.x - BLOCK_W / 2)) / BLOCK_W, y: (y - (this.block.y - this.blockH / 2)) / this.blockH };
+    const face = this.faceAt(x, y);
     const corePos = this.block.corePos;
     const weakPos = this.weakPos();
     const weakMult = this.sim.weakMult;
@@ -474,6 +499,101 @@ export class DigScene extends OyunScene {
     this.present(r);
     if (this.sim.combo >= 0.4) this.showTip('combo', this.t('tip.combo'));
     this.ses.markDirty();
+  }
+
+  /** Where a point lands on the block face (0..1 of its width and height). */
+  private faceAt(x: number, y: number): { x: number; y: number } {
+    return { x: (x - (this.block.x - BLOCK_W / 2)) / BLOCK_W, y: (y - (this.block.y - this.blockH / 2)) / this.blockH };
+  }
+
+  // ------------------------------------------------------------------ Fever Drill
+
+  /** The finger held on the block in fever: the drill strikes on its own until its fuel runs out. */
+  private updateDrill(dt: number): void {
+    this.drawDrill();
+    const h = this.drillHold;
+    if (!h) return;
+    if (this.sim.drillFuel <= 0 || this.sim.block.kind === 'vein') {
+      this.drillHold = null;
+      return;
+    }
+    if (this.fxClock - h.t0 < DRILL.delay) return;
+    if (this.reveal.blocking || this.popup || this.ceremony || this.rushCard || this.rushAsk || this.dailyBox) return;
+    if (this.drillUi?.hint) {
+      const hint = this.drillUi.hint;
+      this.drillUi.hint = null;
+      this.tweens.killTweensOf(hint);
+      hint.destroy();
+    }
+    const corePos = this.block.corePos;
+    const weakPos = this.weakPos();
+    const weakMult = this.sim.weakMult;
+    this.heft = this.sim.blockHp / Math.max(1e-9, this.sim.digPower * this.sim.tapMult);
+    const hits = this.sim.drill(dt, this.faceAt(h.x, h.y));
+    if (hits.length === 0) return;
+    this.lastInput = this.fxClock;
+    const bx = Phaser.Math.Clamp(h.x, this.block.x - BLOCK_W / 2 + 20, this.block.x + BLOCK_W / 2 - 20);
+    const by = Phaser.Math.Clamp(h.y, this.block.y - this.blockH / 2 + 20, this.block.y + this.blockH / 2 - 20);
+    for (const r of hits) {
+      if (r.core && corePos) this.coreHit(corePos.x, corePos.y);
+      if (r.precise && weakPos) this.preciseHit(weakPos.x, weakPos.y, weakMult, r.sharp);
+      this.block.hit(bx - this.block.x, by - this.block.y);
+      if (FX_ON) {
+        this.pick.strike(bx, by);
+        this.fx.emit(bx, by, 2, { texture: 'spark', tint: 0xffb347, speed: [120, 320], angle: -Math.PI / 2, spread: 2.4, gravity: 900, life: [0.2, 0.4], scale: [0.5, 0.9], endScale: 0.2 });
+      }
+      this.present(r);
+      if (r.heat > 0) this.juice.floatText(this.block.x - 150, this.block.y - this.blockH / 2 + 30, this.t('dig.heat', { n: r.heat.toFixed(1) }), { color: 0xff8a3d, size: 30 });
+    }
+    this.oyun.audio.playPreset(SFX.dig, { pitch: 7 + Math.min(5, hits.length), volume: 0.45 });
+    // a light buzz four times a second, not on every hit
+    if (this.fxClock >= this.drillBuzz) {
+      this.drillBuzz = this.fxClock + 0.25;
+      this.oyun.platform.haptic('light');
+    }
+    this.ses.markDirty();
+  }
+
+  /** The drill gauge over the block while fever lasts (and the "hold" hint for new drillers). */
+  private drawDrill(): void {
+    const fever = this.sim.feverSeconds > 0;
+    const ui = this.drillUi;
+    if (!fever) {
+      if (ui) {
+        this.tweens.killTweensOf(ui.hint ?? ui.label);
+        ui.bar.destroy();
+        ui.label.destroy();
+        ui.hint?.destroy();
+        this.drillUi = null;
+      }
+      return;
+    }
+    const y = this.block.y - this.blockH / 2 - 34;
+    if (!ui) {
+      const bar = this.add.graphics().setDepth(255);
+      const label = outlined(this, this.layout.cx - 190, y, this.t('dig.drill'), 24, 0xffd23f, 5).setOrigin(1, 0.5).setDepth(256);
+      let hint: Phaser.GameObjects.Text | null = null;
+      if (this.sim.drillFuel > 0 && this.sim.stats.drills < 10) {
+        hint = outlined(this, this.layout.cx, this.site.top + 140, this.t('dig.drillHint'), 40, 0xffd23f, 8).setDepth(331);
+        fitText(hint, BLOCK_W + 120);
+        if (!this.oyun.reducedMotion) this.tweens.add({ targets: hint, scale: hint.scale * 1.08, yoyo: true, repeat: -1, duration: 380 });
+      }
+      this.drillUi = { bar, label, hint };
+    }
+    const u = this.drillUi;
+    if (!u) return;
+    const f = this.sim.drillFuel / DRILL.fuel;
+    const w = 340;
+    const x = this.layout.cx - w / 2 + 10;
+    u.bar.clear();
+    u.bar.fillStyle(PALETTE.shadow, 0.6).fillRoundedRect(x - 4, y - 13, w + 8, 26, 13);
+    if (f > 0) u.bar.fillStyle(this.drillHold ? 0xffd23f : 0xff6a20, 1).fillRoundedRect(x, y - 9, Math.max(18, w * f), 18, 9);
+    u.label.setAlpha(f > 0 ? 1 : 0.45);
+    if (f <= 0 && u.hint) {
+      this.tweens.killTweensOf(u.hint);
+      u.hint.destroy();
+      u.hint = null;
+    }
   }
 
   /** Everything one hit did: the break, its finds (twin, golden, boss phases), its events. */
@@ -1286,6 +1406,27 @@ export class DigScene extends OyunScene {
     if (FX_ON && c.result.dust > 0) this.flyDust(this.layout.cx, this.layout.cy, 8);
     this.tweens.add({ targets: c.box, alpha: 0, duration: 180, onComplete: () => c.box.destroy(true) });
     this.refreshHud(true);
+    // the rush is over and its card closed: a natural break (an interstitial only every ~15-20 min of play)
+    void this.oyun.ads.adBreak('fosil_rush_end');
+  }
+
+  /** Once a second: challenges up to date; a goal just finished gets a short note and a tap. */
+  private checkChallenges(): void {
+    if (this.time.now < this.chAt) return;
+    this.chAt = this.time.now + 1000;
+    this.sim.refreshChallenges(today());
+    const c = this.sim.challenges;
+    const done = new Set([...c.daily, ...c.weekly].filter((x) => slotDone(x)).map((x) => x.id));
+    if (this.chDone) {
+      for (const id of done) {
+        const def = CHALLENGE_BY_ID.get(id);
+        if (this.chDone.has(id) || !def) continue;
+        this.note(this.t('ch.doneNote', { goal: challengeText(this, def) }), { color: PALETTE.ochreLight });
+        this.oyun.platform.haptic('success');
+        this.ses.markDirty();
+      }
+    }
+    this.chDone = done;
   }
 
   // ------------------------------------------------------------------ fever
@@ -1305,6 +1446,7 @@ export class DigScene extends OyunScene {
     this.tweens.add({ targets: frame, alpha: 0.5, yoyo: true, repeat: -1, duration: 260 });
     this.feverFx = { frame, title };
     this.showTip('fever', this.t('tip.fever'));
+    this.showTip('drill', this.t('tip.drill'));
   }
 
   private endFever(): void {
@@ -1965,6 +2107,7 @@ export class DigScene extends OyunScene {
       this.showRushCard(res);
     }
     this.updateWeak();
+    this.checkChallenges();
     this.refreshRush(real);
     if (this.tip && this.time.now > this.tip.until) this.closeTip();
     const b = this.sim.block;
@@ -1975,6 +2118,7 @@ export class DigScene extends OyunScene {
     this.updateCounters(real);
     this.checkCombo();
     this.updateHold();
+    this.updateDrill(real);
     this.maybeRankUp();
     this.sim.setClock(Date.now());
     this.refreshStatus();

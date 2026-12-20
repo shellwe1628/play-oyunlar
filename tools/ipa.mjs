@@ -28,7 +28,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { ADMOB_PLUGIN, admobIds, admobPluginVersion, admobViteEnv, checkBundleAdIds, SKADNETWORK_IDS, usesPlatformAdapter } from './admob.mjs';
+import { ADMOB_PLUGIN, admobIds, admobPluginVersion, admobViteEnv, checkBundleAdIds, HAPTICS_PLUGIN, hapticsPluginVersion, SKADNETWORK_IDS, usesPlatformAdapter } from './admob.mjs';
 import { checkStoreMarkers, STORE_VITE_ENV } from './store-check.mjs';
 import { ROOT } from './template.mjs';
 
@@ -258,7 +258,7 @@ function capacitor(app, work) {
   };
   writeFileSync(join(work, 'capacitor.config.json'), `${JSON.stringify(config, null, 2)}\n`);
   // plugins come from this package.json's dependencies, resolved upwards to the root node_modules
-  const pkg = { name: `ipa-${app.slug}`, private: true, type: 'module', ...(app.ads ? { dependencies: { [ADMOB_PLUGIN]: app.ads.plugin } } : {}) };
+  const pkg = { name: `ipa-${app.slug}`, private: true, type: 'module', dependencies: { [HAPTICS_PLUGIN]: hapticsPluginVersion(), ...(app.ads ? { [ADMOB_PLUGIN]: app.ads.plugin } : {}) } };
   writeFileSync(join(work, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
   rmSync(join(work, 'ios'), { recursive: true, force: true });
   run(join(BIN, 'cap'), ['add', 'ios'], { cwd: work });
@@ -383,6 +383,7 @@ function checkAdMobLinked(app, work) {
   if (app.ads && !linked) fail(`cap sync ios did not add ${ADMOB_PLUGIN} to ${relative(ROOT, spm)}`);
   if (!app.ads && linked) fail(`${ADMOB_PLUGIN} linked into an app without ads`);
   if (app.ads) console.log(`admob: ${ADMOB_PLUGIN}@${app.ads.plugin} in CapApp-SPM`);
+  if (text && !text.includes('CapacitorHaptics')) fail(`cap sync ios did not add ${HAPTICS_PLUGIN} to ${relative(ROOT, spm)}`);
 }
 
 /** Built app: app id + SKAdNetwork list in Info.plist, no tracking prompt text, the SDK in the binary. */

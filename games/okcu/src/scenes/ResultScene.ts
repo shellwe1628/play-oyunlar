@@ -12,11 +12,8 @@ import { drawThemeBack, drawThemeLedge, drawThemeNear } from './worlds';
 import { drawBadge, newBowGeom } from './gear';
 import { BowAura } from './aura';
 import { Puppet } from './puppet';
-import { hasRevive, session, type RunResult } from './GameScene';
+import { hasRevive, type RunResult } from './GameScene';
 import { SCENES } from './keys';
-
-/** At most one interstitial every two finished runs, only between runs. */
-const INTERSTITIAL_EVERY = 2;
 
 type Data = Partial<ResultData> & Partial<RunResult> & { doubled?: boolean };
 
@@ -258,11 +255,12 @@ export class ResultScene extends ResultShell {
     if (this.adPending) return;
     this.closeCeremony();
     const go = (): void => this.goTo(this.gameScene, { quick: true, daily: this.run.daily });
-    if (session.finishedRuns % INTERSTITIAL_EVERY !== 0) {
+    // an interstitial only between runs, and only after ~15–20 min of play (core's ad pacing)
+    if (!this.oyun.ads.due()) {
       go();
       return;
     }
-    void this.oyun.platform.showInterstitial('between_runs').then(go);
+    void this.oyun.ads.adBreak('between_runs').then(go);
   }
 
   /** The second button is Upgrades. */

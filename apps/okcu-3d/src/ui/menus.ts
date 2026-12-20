@@ -103,13 +103,20 @@ export function createMenus(ui: Ui, parent: HTMLElement, hooks: MenuHooks): Menu
       ui.audio.play('tap');
       hooks.quit();
     }, { variant: 'secondary' });
-    // sound (as in core) and, beside it, a fresh start of the same kind of run
-    const mute = roundButton(root, CX - 62, CY + 210, 96, ui.audio.muted ? 'sound-off' : 'sound-on', ui.unlock, () => {
+    // sound (as in core), vibration, and a fresh start of the same kind of run
+    const mute = roundButton(root, CX - 124, CY + 210, 96, ui.audio.muted ? 'sound-off' : 'sound-on', ui.unlock, () => {
       const muted = ui.audio.toggleMute();
       mute.setIcon(muted ? 'sound-off' : 'sound-on');
       if (!muted) ui.audio.play('pop');
     });
-    roundButton(root, CX + 62, CY + 210, 96, 'replay', ui.unlock, () => {
+    const vib = ui.game.vibration;
+    const buzz = roundButton(root, CX, CY + 210, 96, vib.on ? 'vibrate-on' : 'vibrate-off', ui.unlock, () => {
+      const on = vib.toggle();
+      buzz.setIcon(on ? 'vibrate-on' : 'vibrate-off');
+      if (on) ui.game.platform.haptic('light');
+    });
+    buzz.el.dataset.testid = 'pause-vibrate';
+    roundButton(root, CX + 124, CY + 210, 96, 'replay', ui.unlock, () => {
       ui.audio.play('tap');
       hooks.restart();
     });

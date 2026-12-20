@@ -5,4 +5,5 @@ export const SCENES = {
   museum: 'museum',
   ranks: 'ranks',
   map: 'map',
+  quests: 'quests',
 } as const;

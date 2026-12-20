@@ -2,6 +2,7 @@ import type { OyunContext } from '@oyun/core';
 import { createSaveStore, type SaveOptions, type SaveStore, type StorageAdapter } from '@oyun/core/pure';
 import { repairArsenal } from './sim/arsenal';
 import { BOW_MAX, bowLevelForOldDamage } from './sim/bow';
+import { repairQuests, repairTally } from './sim/quests';
 import { freshRecords, freshSave, UPGRADE_IDS, type DatedRecord, type SaveData } from './sim/meta';
 
 /**
@@ -52,7 +53,9 @@ export function repairSave(d: Partial<SaveData>): SaveData {
   const bosses = base.bosses.map((_, i) => Math.floor(num(Array.isArray(d.bosses) ? d.bosses[i] : undefined) ?? 0));
   const feats = Array.isArray(d.feats) ? d.feats.filter((f): f is string => typeof f === 'string') : [];
   const arsenal = repairArsenal(d.arsenal);
-  return { ...base, ...d, upgrades, bow, records, bosses, feats, arsenal };
+  const quests = repairQuests(d.quests);
+  const tally = repairTally(d.tally);
+  return { ...base, ...d, upgrades, bow, records, bosses, feats, arsenal, quests, tally };
 }
 
 /** Kept for older tests and callers: the same repair. */

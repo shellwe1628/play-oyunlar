@@ -2,6 +2,7 @@
 import { freshArsenal, type Arsenal, type ChestKind } from './arsenal';
 import { freshBow, type BowState } from './bow';
 import { CHAPTERS } from './chapters';
+import { freshQuests, freshTally, type QuestSave, type Tally } from './quests';
 import { bowEquivalent, type WeaponId } from './weapons';
 
 /** Shop upgrades. Damage is not one of them any more: the forged bow is the one damage track. */
@@ -138,6 +139,9 @@ export interface SaveData {
   rank: number;
   /** the 3D build's weapons, chests and daily offers (src/sim/arsenal.ts) */
   arsenal: Arsenal;
+  /** the 3D build's daily quests (src/sim/quests.ts) and the totals they follow */
+  quests: QuestSave;
+  tally: Tally;
 }
 
 export function freshSave(): SaveData {
@@ -158,6 +162,8 @@ export function freshSave(): SaveData {
     feats: [],
     rank: 0,
     arsenal: freshArsenal(),
+    quests: freshQuests(),
+    tally: freshTally(),
   };
 }
 

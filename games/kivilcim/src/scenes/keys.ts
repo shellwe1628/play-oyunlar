@@ -4,6 +4,7 @@ export const SCENES = {
   levels: 'levels',
   skins: 'skins',
   ranks: 'ranks',
+  quests: 'quests',
 } as const;
 
 /** Registry key (this session only): the level that the last finish unlocked, for level select. */

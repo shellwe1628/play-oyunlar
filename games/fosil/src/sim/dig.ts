@@ -13,6 +13,7 @@ import {
   ECHO,
   EXPEDITION,
   FEVER,
+  DRILL,
   FOSSILS,
   GOLDEN,
   METEOR,
@@ -41,6 +42,7 @@ import {
   type Fossil,
   type SetBonusKind,
   type UpgradeId, at } from './data';
+import { claimBonus, claimSlot, CHALLENGE_RULES, defaultChallenges, refreshChallenges, sanitizeChallenges, trackChallenges, challengeMetrics, type ChallengePeriod, type ChallengeSave } from './challenges';
 import { cooldown } from './clock';
 import { effectiveLuck, layerFossils, LUCKY_TIER, rollFossil, rollRare } from './loot';
 
@@ -146,7 +148,7 @@ export interface DigSave {
   /** Layer indices whose set bonus has been granted. */
   sets: number[];
   /** cores: star-core hits (Star Crater); echoes: echo blocks broken (Time Rift). */
-  stats: { taps: number; rolls: number; bestOdds: number; bestId: string; playSeconds: number; cores: number; echoes: number };
+  stats: { taps: number; rolls: number; bestOdds: number; bestId: string; playSeconds: number; cores: number; echoes: number; drills: number };
   /** One-time tips already shown. */
   tips: string[];
   lastFind: { id: string; grade: number; luck: number; source: FindSource } | null;
@@ -164,6 +166,8 @@ export interface DigSave {
   fever: number;
   /** Fever meter (0..FEVER.charge). */
   feverCharge: number;
+  /** Fever Drill: seconds of drill left this fever, seconds of fever the chain has added. */
+  drill: { fuel: number; ext: number };
   /** Blocks broken in a chain and the play time of the last break. */
   chain: { n: number; last: number };
   /** Relic fragments collected (every 5 make a relic, up to 3 relics). */
@@ -183,6 +187,8 @@ export interface DigSave {
   clock: number;
   weak: WeakState;
   rush: RushState;
+  /** Daily and weekly challenges (sim/challenges.ts). */
+  challenges: ChallengeSave;
 }
 
 export type BlockKind = 'normal' | 'vein' | 'unstable' | 'twin' | 'golden' | 'cavein' | 'boss' | 'pressure' | 'meteor' | 'echo';
@@ -221,7 +227,7 @@ export function defaultSave(): DigSave {
     assistantAcc: 0,
     rng: 0,
     sets: [],
-    stats: { taps: 0, rolls: 0, bestOdds: 0, bestId: '', playSeconds: 0, cores: 0, echoes: 0 },
+    stats: { taps: 0, rolls: 0, bestOdds: 0, bestId: '', playSeconds: 0, cores: 0, echoes: 0, drills: 0 },
     // a new dig meets the three deep layers in order; only saves from before them get the news
     tips: [NEWS_TIP],
     lastFind: null,
@@ -232,6 +238,7 @@ export function defaultSave(): DigSave {
     dry: 0,
     fever: 0,
     feverCharge: 0,
+    drill: { fuel: 0, ext: 0 },
     chain: { n: 0, last: -99 },
     fragments: 0,
     expedition: { count: 0, runStart: 0, best: 0 },
@@ -244,6 +251,7 @@ export function defaultSave(): DigSave {
     clock: 0,
     weak: { in: -1, gap: WEAK.minGap, spot: null, cell: -1, streak: 0, hits: 0, rng: 0 },
     rush: { left: 0, blocks: 0, dust: 0, rolls: 0, found: {}, fresh: [], held: null, best: 0, count: 0, readyAt: 0, seen: 0, rng: 0 },
+    challenges: defaultChallenges(),
   };
 }
 
@@ -310,6 +318,8 @@ export interface TapResult {
   precise: boolean;
   /** Precise hits in a row including this one (0 when it was not precise). */
   sharp: number;
+  /** Seconds of fever this hit added (Fever Chain: a block the Fever Drill broke). */
+  heat: number;
 }
 
 export interface TickResult {
@@ -396,6 +406,7 @@ export function sanitizeSave(raw: Partial<DigSave> | undefined): DigSave {
     playSeconds: num(s?.playSeconds),
     cores: int(s?.cores),
     echoes: int(s?.echoes),
+    drills: int(s?.drills),
   };
   d.tips = Array.isArray(raw.tips) ? raw.tips.filter((t): t is string => typeof t === 'string') : [];
   const lf = raw.lastFind;
@@ -417,6 +428,7 @@ export function sanitizeSave(raw: Partial<DigSave> | undefined): DigSave {
   d.dry = int(raw.dry);
   d.fever = num(raw.fever);
   d.feverCharge = Math.min(FEVER.charge, num(raw.feverCharge));
+  d.drill = d.fever > 0 ? { fuel: Math.min(DRILL.fuel, num(raw.drill?.fuel)), ext: Math.min(DRILL.extMax, num(raw.drill?.ext)) } : { fuel: 0, ext: 0 };
   d.chain = { n: int(raw.chain?.n), last: typeof raw.chain?.last === 'number' && Number.isFinite(raw.chain.last) ? raw.chain.last : -99 };
   d.fragments = int(raw.fragments, 0, RELIC.fragments * RELIC.max);
   d.expedition = { count: int(raw.expedition?.count), runStart: num(raw.expedition?.runStart), best: num(raw.expedition?.best) };
@@ -464,6 +476,7 @@ export function sanitizeSave(raw: Partial<DigSave> | undefined): DigSave {
     d.block = sanitizeBlock(r?.held?.block, d.layer);
     d.damage = num(r?.held?.damage);
   }
+  d.challenges = sanitizeChallenges(raw.challenges);
   // a meteor block shows its star core, never a weak spot (as when one is drawn in play)
   if (d.block.kind === 'meteor' && d.weak.spot) {
     d.weak.spot = null;
@@ -520,7 +533,7 @@ export function migrateV2(old: unknown): unknown {
   const o = old as Partial<DigSave>;
   const broken = Array.isArray(o.broken) ? [...o.broken] : [];
   while (broken.length < LAYERS.length) broken.push(0);
-  const stats = { ...(o.stats ?? {}), cores: 0, echoes: 0 };
+  const stats = { ...(o.stats ?? {}), cores: 0, echoes: 0, drills: 0 };
   return { ...o, broken, stats, tips: Array.isArray(o.tips) ? o.tips.filter((t) => t !== NEWS_TIP) : [] };
 }
 
@@ -569,6 +582,8 @@ export class DigSim {
   private pendingOfflineDust = 0;
   /** Cached collection power (invalidated on every change to the collection). */
   private powerCache = -1;
+  /** Fever Drill: fraction of the next automatic hit. */
+  private drillAcc = 0;
   /** Events from the last glint tap (tapGlint returns only the find). */
   lastEvents: SimEvent[] = [];
 
@@ -1053,10 +1068,53 @@ export class DigSim {
       if (this.s.feverCharge >= FEVER.charge) {
         this.s.feverCharge = 0;
         this.s.fever = FEVER.seconds;
+        this.s.drill = { fuel: DRILL.fuel, ext: 0 };
+        this.drillAcc = 0;
         r.events.push({ kind: 'fever' });
       }
     }
     return r;
+  }
+
+  /** Seconds of Fever Drill left (0 outside fever). */
+  get drillFuel(): number {
+    return this.s.fever > 0 ? this.s.drill.fuel : 0;
+  }
+
+  /** Seconds of fever the Fever Chain has added this fever (up to DRILL.extMax). */
+  get feverExt(): number {
+    return this.s.drill.ext;
+  }
+
+  /**
+   * Fever Drill: `dt` seconds of a finger held on the block during fever. Spends drill fuel and
+   * strikes DRILL.rate times a second (normal taps: same luck, combo, weak spot and core rules).
+   * Outside fever, or with the fuel spent, nothing happens.
+   */
+  drill(dt: number, at?: { x: number; y: number }): TapResult[] {
+    const out: TapResult[] = [];
+    if (!(dt > 0) || this.s.fever <= 0 || this.s.drill.fuel <= 0) return out;
+    const spent = Math.min(dt, this.s.drill.fuel);
+    this.s.drill.fuel = Math.max(0, this.s.drill.fuel - spent);
+    this.drillAcc += spent * DRILL.rate;
+    while (this.drillAcc >= 1 && out.length < DRILL.maxHits) {
+      this.drillAcc -= 1;
+      const r = this.strike(1, false, at);
+      if (r.broke) {
+        this.s.stats.drills += 1;
+        // Fever Chain: a block the drill breaks keeps the fire going a little longer
+        const add = Math.min(DRILL.ext, DRILL.extMax - this.s.drill.ext);
+        if (add > 0 && this.s.fever > 0) {
+          this.s.drill.ext += add;
+          this.s.fever += add;
+          r.heat = add;
+        }
+      }
+      out.push(r);
+    }
+    this.drillAcc = Math.min(this.drillAcc, 1);
+    if (this.s.drill.fuel <= 0) this.drillAcc = 0;
+    return out;
   }
 
   /** A tap on the glint: one extra roll at 10x luck. Null when no glint is showing. */
@@ -1082,7 +1140,10 @@ export class DigSim {
     // fever: when it ends the combo drops back
     if (this.s.fever > 0) {
       this.s.fever = Math.max(0, this.s.fever - dt);
-      if (this.s.fever === 0) out.events.push({ kind: 'feverEnd' });
+      if (this.s.fever === 0) {
+        this.s.drill = { fuel: 0, ext: 0 };
+        out.events.push({ kind: 'feverEnd' });
+      }
     }
     // unstable block: the bonus window runs out and the block settles (in a rush this is the
     // block set aside: its window runs as in normal play, a rush does not freeze it)
@@ -1311,7 +1372,7 @@ export class DigSim {
   }
 
   private hit(source: FindSource, luck: number, mult = 1): TapResult {
-    const out: TapResult = { damage: 0, find: null, extra: [], events: [], broke: false, dust: 0, core: false, precise: false, sharp: 0 };
+    const out: TapResult = { damage: 0, find: null, extra: [], events: [], broke: false, dust: 0, core: false, precise: false, sharp: 0, heat: 0 };
     const rushing = this.rushing;
     const b = this.s.block;
     const damage = this.digPower * mult;
@@ -1613,6 +1674,8 @@ export class DigSim {
    */
   expedition(): boolean {
     if (!this.canExpedition) return false;
+    // the run's blocks and layers count for the challenges before they are reset
+    trackChallenges(this.s.challenges, challengeMetrics(this.s, this.s.challenges.day));
     if (this.s.rush.left > 0) this.finishRush('left');
     const t = this.s.stats.playSeconds - this.s.expedition.runStart;
     this.s.expedition.best = this.s.expedition.best > 0 ? Math.min(this.s.expedition.best, t) : t;
@@ -1628,6 +1691,7 @@ export class DigSim {
     this.s.combo = 0;
     this.s.fever = 0;
     this.s.feverCharge = 0;
+    this.s.drill = { fuel: 0, ext: 0 };
     this.s.chain = { n: 0, last: -99 };
     this.s.assistantAcc = 0;
     this.s.block = { kind: 'normal', timer: -1 };
@@ -1652,6 +1716,39 @@ export class DigSim {
     this.s.dust += dust;
     this.grantLuckBoost(DAILY.boostSeconds);
     return { streak, dust, boost: DAILY.boostSeconds };
+  }
+
+  // ---------------------------------------------------------------- daily and weekly challenges
+
+  /** The challenges as of now (call `refreshChallenges(day)` first to roll a new day). */
+  get challenges(): Readonly<ChallengeSave> {
+    return this.s.challenges;
+  }
+
+  /** New goals on a new local day / week, then everything's progress. True when new goals were drawn. */
+  refreshChallenges(day: number): boolean {
+    return refreshChallenges(this.s, day);
+  }
+
+  /** Claim a finished challenge: dust (and 2× luck for weekly ones). Null if not claimable. */
+  claimChallenge(id: string): { dust: number; boost: number } | null {
+    const def = claimSlot(this.s.challenges, id);
+    if (!def) return null;
+    const dust = def.reward * this.blockDust(this.s.unlocked);
+    this.s.dust += dust;
+    const boost = def.period === 'week' ? CHALLENGE_RULES.weekBoost : 0;
+    if (boost > 0) this.grantLuckBoost(boost);
+    return { dust, boost };
+  }
+
+  /** Open a period's bonus chest (all its goals claimed). Null if it is not open. */
+  claimChallengeBonus(period: ChallengePeriod): { dust: number; boost: number } | null {
+    const b = claimBonus(this.s.challenges, period);
+    if (!b) return null;
+    const dust = b.reward * this.blockDust(this.s.unlocked);
+    this.s.dust += dust;
+    this.grantLuckBoost(b.boost);
+    return { dust, boost: b.boost };
   }
 
   /** Whether today's daily bonus is still unclaimed. */

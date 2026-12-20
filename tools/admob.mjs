@@ -19,6 +19,16 @@ import { join } from 'node:path';
 import { ROOT } from './template.mjs';
 
 export const ADMOB_PLUGIN = '@capacitor-community/admob';
+/** Light taps on hits, rewards and buttons (packages/core platform/capacitor.ts); every native app links it. */
+export const HAPTICS_PLUGIN = '@capacitor/haptics';
+
+/** The haptics plugin version pinned in the root package.json (installed there, like the AdMob plugin). */
+export function hapticsPluginVersion() {
+  const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  const want = root.devDependencies?.[HAPTICS_PLUGIN];
+  if (!want) throw new Error(`${HAPTICS_PLUGIN} is not in the root package.json devDependencies`);
+  return want;
+}
 
 /**
  * Does the Vite app in `dir` (absolute) talk to the platform through @oyun/core's adapter, so a
@@ -51,7 +61,9 @@ export function admobPluginVersion() {
 
 /**
  * store/apps.json `admob.<android|ios>` = { appId: "ca-app-pub-<16 digits>~<10 digits>",
- * rewarded: "ca-app-pub-<16 digits>/<10 digits>" }. Throws a readable message when malformed.
+ * rewarded: "ca-app-pub-<16 digits>/<10 digits>", interstitial?: "ca-app-pub-…/…" }. The interstitial
+ * unit is optional: without one the game's natural-break interstitials answer 'unavailable'.
+ * Throws a readable message when malformed.
  */
 export function admobIds(app, os) {
   const ids = app.admob?.[os];
@@ -59,13 +71,17 @@ export function admobIds(app, os) {
   if (!/^ca-app-pub-\d{16}~\d{10}$/.test(ids.appId ?? '')) throw new Error(`${app.slug}: admob.${os}.appId "${ids.appId}" is not an AdMob app id (ca-app-pub-…~…)`);
   if (!/^ca-app-pub-\d{16}\/\d{10}$/.test(ids.rewarded ?? '')) throw new Error(`${app.slug}: admob.${os}.rewarded "${ids.rewarded}" is not an ad unit id (ca-app-pub-…/…)`);
   if (ids.appId.split('~')[0] !== ids.rewarded.split('/')[0]) throw new Error(`${app.slug}: admob.${os} app id and ad unit are from different AdMob accounts`);
-  return { appId: ids.appId, rewarded: ids.rewarded };
+  if (ids.interstitial === undefined) return { appId: ids.appId, rewarded: ids.rewarded };
+  if (!/^ca-app-pub-\d{16}\/\d{10}$/.test(ids.interstitial ?? '')) throw new Error(`${app.slug}: admob.${os}.interstitial "${ids.interstitial}" is not an ad unit id (ca-app-pub-…/…)`);
+  if (ids.appId.split('~')[0] !== ids.interstitial.split('/')[0]) throw new Error(`${app.slug}: admob.${os} app id and interstitial unit are from different AdMob accounts`);
+  return { appId: ids.appId, rewarded: ids.rewarded, interstitial: ids.interstitial };
 }
 
 /** Environment for `vite build`: the unit id reaches JS only through these (nothing hard-coded in game code). */
 export function admobViteEnv(ids) {
   return {
     VITE_OYUN_ADMOB_REWARDED: ids?.rewarded ?? '',
+    VITE_OYUN_ADMOB_INTERSTITIAL: ids?.interstitial ?? '',
     VITE_OYUN_ADMOB_TEST: ids && process.env.OYUN_ADMOB_TEST === '1' ? '1' : '',
   };
 }
@@ -75,7 +91,8 @@ export function checkBundleAdIds(jsTexts, ids) {
   const found = new Set(jsTexts.flatMap((t) => [...t.matchAll(/ca-app-pub-\d{16}[~/]\d{10}/g)].map((m) => m[0])));
   const problems = [];
   if (ids && !found.has(ids.rewarded)) problems.push(`rewarded ad unit ${ids.rewarded} not found in the bundle (VITE_OYUN_ADMOB_REWARDED)`);
-  for (const id of found) if (id !== ids?.rewarded) problems.push(`unexpected AdMob id in the bundle: ${id}`);
+  if (ids?.interstitial && !found.has(ids.interstitial)) problems.push(`interstitial ad unit ${ids.interstitial} not found in the bundle (VITE_OYUN_ADMOB_INTERSTITIAL)`);
+  for (const id of found) if (id !== ids?.rewarded && id !== ids?.interstitial) problems.push(`unexpected AdMob id in the bundle: ${id}`);
   return problems;
 }
 

@@ -16,6 +16,7 @@ import { chapterStart, stageOf } from '@sim/chapters';
 import { bankProgress, bankStart, runOutcome } from '@sim/meta';
 import { bankMode, finishMode, modeChestsLeft, modeResult, type ModeOutcome } from '@sim/modes';
 import { bankRecords, FEATS, unlockFeats } from '@sim/progress';
+import { tallyRun } from '@sim/quests';
 import { bankDailyChest, grantFirstBossRewards, grantRunChest } from '@sim/rewards';
 import { BOSS_KINDS, reachedWave, stagesCleared, summarize, type World } from '@sim/world';
 import type { Game } from '../contract';
@@ -76,6 +77,18 @@ export interface Tracker {
 export function createTracker(game: Game, onFeat: (id: string, coins: number) => void): Tracker {
   const records = new Set<string>();
   let finished = false;
+  /** knockouts and headshots of this run already counted into the quest totals (a revived run finishes again) */
+  const tallied = { kos: 0, heads: 0 };
+
+  function tally(w: World, heads: number): void {
+    if (!w.bank) return; // a test run writes nothing
+    const dk = w.run.kos - tallied.kos;
+    const dh = heads - tallied.heads;
+    if (dk <= 0 && dh <= 0) return;
+    tallied.kos = Math.max(tallied.kos, w.run.kos);
+    tallied.heads = Math.max(tallied.heads, heads);
+    game.save.update((d) => tallyRun(d, dk, dh));
+  }
 
   function bank(w: World, reached = reachedWave(w)): void {
     const b = w.bank;
@@ -117,6 +130,7 @@ export function createTracker(game: Game, onFeat: (id: string, coins: number) =>
     const shown: ModeOutcome | null = done.out ?? (r ? { result: r, best: r.mode === 'blitz' ? m.blitz : m.rush, bestTime: r.mode === 'blitz' ? 0 : m.rushTime, newBest: false, chest: null } : null);
     // the boss that stopped a rush: the one being fought, unless it had already fallen (then
     // nobody is named: the score says how many were beaten)
+    tally(w, w.blitz ? w.blitz.heads : w.run.headshots);
     const lost = w.rush && !w.player.alive && w.rush.beaten <= w.rush.boss ? BOSS_KINDS[w.rush.boss] : undefined;
     return {
       wave: 0,
@@ -147,6 +161,8 @@ export function createTracker(game: Game, onFeat: (id: string, coins: number) =>
     reset() {
       records.clear();
       finished = false;
+      tallied.kos = 0;
+      tallied.heads = 0;
     },
     frame(w) {
       const b = w.bank;
@@ -179,6 +195,7 @@ export function createTracker(game: Game, onFeat: (id: string, coins: number) =>
           if (dailyChest) unlockFeats(d, null, b);
         });
       }
+      tally(w, w.run.headshots);
       const save = game.save.data;
       const outcome = b ? runOutcome(save, b, w.wave) : { best: save.best, newBest: false };
       const p = stageOf(w.wave);

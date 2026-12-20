@@ -11,7 +11,7 @@
  * pose of the moment (flip, fold, lean, zoom); everything drawn at the spark goes through
  * toScreen(). The HUD and the cards never move. Presentation only: the sim is not told.
  */
-import { button, followsRealTime, iconButton, linkLabel, MAX_FRAME_MS, muteButton, OyunScene, realTimeDelta, STORE_BUILD, toast, type Button, type IconButton } from '@oyun/core';
+import { button, followsRealTime, iconButton, linkLabel, MAX_FRAME_MS, muteButton, OyunScene, realTimeDelta, STORE_BUILD, toast, vibrateButton, type Button, type IconButton } from '@oyun/core';
 import type { Rng } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { Music } from '../audio/Music';
@@ -36,8 +36,9 @@ import { EdgeQueue } from '../sim/input';
 import { buildEndless, dailyKey, dailySeed, DIVE_STREAM } from '../sim/endless';
 import { buildLevel, isBoss, LEVEL_COUNT, levelInfo, worldOf } from '../sim/levels';
 import { ACHIEVEMENTS, FLOW_MAX, progressScore, RANKS, rankOf, settle, totalStars, type MetaGain } from '../sim/meta';
+import { claimableQuests, questDone, refreshQuests } from '../sim/quests';
 import { MECHANICS, type Mechanic } from '../sim/patterns';
-import { endlessUnlocked, levelOpen, levelToPlay, recordDaily, recordDive, recordEndless, recordLevelRun, recordStats, shouldShowInterstitial } from '../sim/progress';
+import { endlessUnlocked, levelOpen, levelToPlay, recordDaily, recordDive, recordEndless, recordLevelRun, recordStats } from '../sim/progress';
 import { RunSim } from '../sim/run';
 import { COLOR_SHIFT_STYLES, TIERS, TRAILS } from '../sim/skins';
 import { sdf, segmentAt, TWIST_KINDS, wallXAt, type GateKind, type Track, type TwistKind } from '../sim/track';
@@ -367,6 +368,12 @@ export class GameScene extends OyunScene {
   private homeTile!: IconTile;
   /** title only: online ranking (Game Center / Play Games), beside the sound button */
   private onlineTile!: IconTile;
+  /** Daily quests (title, top left under the rank chip) with a badge of quests to claim. */
+  private questTile!: IconTile;
+  private questBadge!: Phaser.GameObjects.Container;
+  private questBadgeText!: Phaser.GameObjects.Text;
+  private questsDone = -1;
+  private vibeBtn!: IconButton;
   private endlessTile!: MenuCard;
   private titleLevel!: Phaser.GameObjects.Text;
   private titleBest!: Phaser.GameObjects.Text;
@@ -831,6 +838,40 @@ export class GameScene extends OyunScene {
     this.privacyLink = linkLabel(this, linkX, L.top + 70, this.t('core.privacy'), PRIVACY_URL, { size: 26, color: 0xd8c8ff }).setDepth(201);
     this.homeTile = new IconTile(this, L.left + 70, L.top + 70, 'ic-back', null, () => this.goHome(), { radius: 46, color: PALETTE.ui });
     this.homeTile.setDepth(201);
+    // under the rank chip, left of the sign's low end: daily quests and the vibration switch
+    this.questTile = new IconTile(this, L.left + 70, L.top + 172, 'ic-quests', null, () => this.menuGo(() => this.leave(SCENES.quests)), { radius: 42, color: 0xff8a1a });
+    this.questTile.setDepth(201);
+    const bg = this.add.graphics();
+    bg.fillStyle(0xff3d5a, 1).fillCircle(0, 0, 20).lineStyle(4, 0xffffff, 1).strokeCircle(0, 0, 20);
+    this.questBadgeText = bigText(this, 0, -1, '', 24);
+    this.questBadge = this.add.container(L.left + 104, L.top + 140, [bg, this.questBadgeText]).setDepth(202).setVisible(false);
+    this.vibeBtn = vibrateButton(this, L.left + 170, L.top + 172, 84);
+    this.vibeBtn.setDepth(201);
+  }
+
+  /** Bring today's quests up to date; the badge shows how many wait to be claimed. */
+  private refreshQuests(): void {
+    let ready = 0;
+    let done = 0;
+    gameSave(this.oyun).update((d) => {
+      const q = refreshQuests(d, dailyKey(new Date()));
+      ready = claimableQuests(q);
+      done = q.slots.filter((x) => questDone(x)).length;
+    });
+    this.questBadgeText.setText(`${ready}`);
+    const show = ready > 0 && this.phase === 'title';
+    if (show && !this.questBadge.visible && !isCalm(this)) {
+      this.tweens.killTweensOf(this.questBadge);
+      this.questBadge.setScale(1);
+      this.tweens.add({ targets: this.questBadge, scale: 1.18, yoyo: true, repeat: -1, duration: 520, ease: 'Sine.easeInOut' });
+    }
+    this.questBadge.setVisible(show);
+    // a quest finished by this run: say so (once), with a buzz
+    if (this.questsDone >= 0 && done > this.questsDone && this.phase !== 'title') {
+      toast(this, this.t('quests.done'), { position: this.layout.top + 300 });
+      this.oyun.platform.haptic('success');
+    }
+    this.questsDone = done;
   }
 
   /** Menu actions only while the title is up (not during its exit, once a run has started). */
@@ -1393,6 +1434,9 @@ export class GameScene extends OyunScene {
     this.muteBtn.setVisible(p === 'title' || p === 'ready' || p === 'dead' || p === 'finished');
     this.privacyLink.setVisible(p === 'title');
     this.onlineTile.setVisible(p === 'title');
+    this.questTile.setVisible(p === 'title');
+    this.vibeBtn.setVisible(p === 'title');
+    if (p !== 'title') this.questBadge.setVisible(false);
     this.homeTile.setVisible(p === 'ready' || p === 'dead' || p === 'finished');
     this.readyUi.setVisible(p === 'ready');
     this.resumeUi.setVisible(p === 'resume');
@@ -1442,6 +1486,7 @@ export class GameScene extends OyunScene {
 
   private refreshTitle(): void {
     const L = this.layout;
+    this.refreshQuests();
     const save = gameSave(this.oyun).data;
     // Level plate: "LEVEL n · Best x%" on a dark pill above the PLAY capsule.
     this.titleLevel.setText(this.t('title.level', { n: this.level }));
@@ -1492,6 +1537,7 @@ export class GameScene extends OyunScene {
   private settleMeta(rankBefore: number, button: boolean, extra: readonly string[] = []): void {
     let gain: MetaGain | null = null;
     gameSave(this.oyun).update((d) => void (gain = settle(d, rankBefore)));
+    this.refreshQuests();
     const g = gain as MetaGain | null;
     // One slot at the bottom edge (under the ad button when one is showing), clear of the spark.
     // When the death card sits low (a death under a dived view) its prompt and button take the
@@ -1617,6 +1663,8 @@ export class GameScene extends OyunScene {
       const pl = this.privacyLink;
       if (pl.visible && Math.abs(x - pl.x) < pl.width / 2 && Math.abs(y - pl.y) < pl.height / 2) return true;
       if (this.onlineTile.visible && this.onlineTile.hits(x, y)) return true;
+      if (this.questTile.visible && this.questTile.hits(x, y)) return true;
+      if (this.vibeBtn.visible && Math.abs(x - this.vibeBtn.x) < 56 && Math.abs(y - this.vibeBtn.y) < 56) return true;
     }
     if (this.homeTile.hits(x, y)) return true;
     if (this.muteBtn.visible && Math.abs(x - this.muteBtn.x) < 60 && Math.abs(y - this.muteBtn.y) < 60) return true;
@@ -2174,10 +2222,11 @@ export class GameScene extends OyunScene {
       }
       this.exitCard(this.finishUi, 'finished', this.finishNext);
     };
-    if (shouldShowInterstitial(gameSave(this.oyun).data.finishes)) {
+    // A short ad at most every 15-20 minutes of play (core pacing), only here between levels.
+    if (this.oyun.ads.due()) {
       // After an ad the run starts when it closes, not at the (long past) press.
       this.held = false;
-      void this.oyun.platform.showInterstitial('between_levels').then(() => go(performance.now()));
+      void this.oyun.ads.adBreak('between_levels').then(() => go(performance.now()));
     } else go(time);
   }
 
@@ -2983,6 +3032,7 @@ export class GameScene extends OyunScene {
       daily: () => this.titleTiles[2]?.fire(),
       skins: () => this.titleTiles[3]?.fire(),
       ranks: () => this.titleTiles[4]?.fire(),
+      quests: () => this.questTile.fire(),
       dive: () => this.titleTiles[5]?.fire(),
     };
   }

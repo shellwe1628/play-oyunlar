@@ -373,7 +373,7 @@ export function button(parent: HTMLElement, x: number, y: number, text: string, 
   };
 }
 
-export type RoundIcon = 'sound-on' | 'sound-off' | 'pause' | 'home' | 'replay' | 'camera';
+export type RoundIcon = 'sound-on' | 'sound-off' | 'pause' | 'home' | 'replay' | 'camera' | 'vibrate-on' | 'vibrate-off';
 
 /** The core's round icon button (visual 96 px). Returns a setter for its glyph. */
 export function roundButton(parent: HTMLElement, x: number, y: number, size: number, icon: RoundIcon, onDown: () => void, onTap: () => void): { el: HTMLElement; setIcon(icon: RoundIcon): void } {
@@ -412,6 +412,19 @@ export function roundButton(parent: HTMLElement, x: number, y: number, size: num
       g.fillRoundedRect(-u * 0.66, -u * 0.2, u * 0.9, u * 0.66, 5);
       g.fillTriangle(u * 0.2, u * 0.13, u * 0.68, -u * 0.2, u * 0.68, u * 0.46);
       g.fillCircle(-u * 0.44, -u * 0.38, u * 0.2).fillCircle(u * 0.0, -u * 0.42, u * 0.24);
+      return;
+    }
+    // the core's phone with buzz marks (crossed out when off)
+    if (name === 'vibrate-on' || name === 'vibrate-off') {
+      g.lineStyle(s * 0.08, THEME.secondaryText, 1);
+      g.strokeRoundedRect(-u * 0.24, -u * 0.48, u * 0.48, u * 0.96, u * 0.1);
+      g.fillRect(-u * 0.08, u * 0.32, u * 0.16, u * 0.06);
+      if (name === 'vibrate-on') {
+        g.lineBetween(-u * 0.42, -u * 0.25, -u * 0.42, u * 0.25).lineBetween(u * 0.42, -u * 0.25, u * 0.42, u * 0.25);
+        g.lineBetween(-u * 0.6, -u * 0.14, -u * 0.6, u * 0.14).lineBetween(u * 0.6, -u * 0.14, u * 0.6, u * 0.14);
+      } else {
+        g.lineStyle(s * 0.1, THEME.secondaryText, 1).lineBetween(-u * 0.55, -u * 0.55, u * 0.55, u * 0.55);
+      }
       return;
     }
     g.fillRect(-u * 0.6, -u * 0.22, u * 0.3, u * 0.44);

@@ -1,4 +1,4 @@
-import { type Button, button, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, STORE_BUILD } from '@oyun/core';
+import { type Button, button, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, STORE_BUILD, vibrateButton } from '@oyun/core';
 import type { PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { badgeKey } from '../art/badges';
@@ -9,9 +9,11 @@ import { Particles } from '../fx/Particles';
 import { initSeen } from '../fx/seen';
 import { openOnline, PRIVACY_URL } from '../online';
 import { backgroundAware, session } from '../session';
+import { claimableCount } from '../sim/challenges';
 import { at, FOSSIL_BY_ID, FOSSILS, LAYERS, RANKS, TIERS, type Fossil } from '../sim/data';
 import { fossilKey, PALETTE } from '../textures';
 import { SCENES } from './keys';
+import { today } from './progress';
 import { big, fitText, fossilName, hitZone, oddsText, outlined } from './ui';
 
 /** Linear mix of two 0xRRGGBB colours. */
@@ -61,6 +63,7 @@ export class MenuScene extends MenuShell {
   private motes: Motes[] = [];
   private mapAt = { x: 0, y: 0 };
   private privacyAt = { x: 0, y: 0 };
+  private questsAt = { x: 0, y: 0 };
 
   constructor() {
     super(SCENES.menu);
@@ -127,6 +130,50 @@ export class MenuScene extends MenuShell {
     linkLabel(this, L.cx, linkY, this.t('core.privacy'), PRIVACY_URL, { size: 26, color: PALETTE.sand }).setDepth(50);
     this.privacyAt = { x: Math.round(L.cx), y: Math.round(linkY) };
     this.drawMapButton(L.left + 68, L.top + 62);
+    // daily and weekly quests, in the sky under the map (clear of the title and its tag line)
+    this.drawQuestsButton(L.left + 68, L.top + 296);
+    vibrateButton(this, L.right - 76, L.top + 296, 88).setDepth(50);
+    // back on the menu after digging: a natural break (an interstitial only every ~15-20 min of play)
+    // (not on the first menu after the app starts)
+    if (session(this.oyun).menuVisits++ > 0) void this.oyun.ads.adBreak('fosil_menu');
+  }
+
+  /** Quests: a clipboard with ticks; a red badge counts rewards waiting to be claimed. */
+  private drawQuestsButton(x: number, y: number): void {
+    const sim = session(this.oyun).sim;
+    sim.refreshChallenges(today());
+    const ready = claimableCount(sim.challenges);
+    const c = this.add.container(x, y).setDepth(50);
+    const g = this.add.graphics();
+    g.fillStyle(PALETTE.shadow, 0.5).fillCircle(0, 5, 42);
+    g.fillStyle(PALETTE.dirt, 1).fillCircle(0, 0, 42);
+    g.lineStyle(4, PALETTE.ochre, 1).strokeCircle(0, 0, 40);
+    g.fillStyle(PALETTE.cream, 1).fillRoundedRect(-18, -24, 36, 46, 5);
+    g.fillStyle(0x8a6226, 1).fillRoundedRect(-9, -29, 18, 9, 3);
+    g.lineStyle(4, 0x5a8a3a, 1);
+    for (let i = 0; i < 3; i++) {
+      const ly = -12 + i * 12;
+      g.lineBetween(-12, ly, -8, ly + 4).lineBetween(-8, ly + 4, -2, ly - 4);
+      g.lineStyle(3, PALETTE.ink, 0.6).lineBetween(2, ly, 12, ly).lineStyle(4, 0x5a8a3a, 1);
+    }
+    const caption = outlined(this, 0, 58, this.t('ch.menu'), 24, PALETTE.sand, 6);
+    fitText(caption, 110);
+    c.add([g, caption]);
+    if (ready > 0) {
+      const badge = this.add.graphics();
+      badge.fillStyle(0xd8402e, 1).fillCircle(30, -30, 17);
+      badge.lineStyle(3, 0xffffff, 1).strokeCircle(30, -30, 17);
+      c.add([badge, label(this, 30, -31, String(ready), { size: 22, color: 0xffffff })]);
+      if (!this.oyun.reducedMotion) this.tweens.add({ targets: c, scale: 1.08, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeInOut' });
+    }
+    this.questsAt = { x, y };
+    hitZone(this, x, y + 10, 100, 120, () => this.openQuests()).setDepth(51);
+  }
+
+  private openQuests(): void {
+    this.oyun.audio.play('tap');
+    this.oyun.platform.haptic('light');
+    this.goTo(SCENES.quests);
   }
 
   /** The depth map, top left: the whole dig in cross-section. */
@@ -629,6 +676,7 @@ export class MenuScene extends MenuShell {
       museum: () => this.museumButton.fire(),
       ranks: () => this.ranksButton.fire(),
       map: () => this.openMap(),
+      quests: () => this.openQuests(),
     };
   }
 
@@ -642,7 +690,7 @@ export class MenuScene extends MenuShell {
       score: sim.score.total,
       rank: sim.rank,
       // where the buttons sit once the entrance settles (logical px), for real-touch tests
-      ui: { play: pos(this.playButton), museum: { x: this.museumX, y: Math.round(this.museumButton?.y ?? 0) }, ranks: { x: this.ranksX, y: Math.round(this.ranksButton?.y ?? 0) }, map: { ...this.mapAt }, privacy: { ...this.privacyAt } },
+      ui: { play: pos(this.playButton), museum: { x: this.museumX, y: Math.round(this.museumButton?.y ?? 0) }, ranks: { x: this.ranksX, y: Math.round(this.ranksButton?.y ?? 0) }, map: { ...this.mapAt }, privacy: { ...this.privacyAt }, quests: { ...this.questsAt } },
     };
   }
 }

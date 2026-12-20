@@ -81,7 +81,7 @@ describe('save migration v1 → v2', () => {
     expect(s.unlocked).toBe(3);
     expect(s.broken.slice(0, 4)).toEqual([120, 80, 40, 5]);
     expect(s.broken).toHaveLength(LAYERS.length);
-    expect(s.stats).toEqual({ ...v1.stats, cores: 0, echoes: 0 });
+    expect(s.stats).toEqual({ ...v1.stats, cores: 0, echoes: 0, drills: 0 });
     expect(s.tips).toEqual(v1.tips);
     expect(s.lastSeen).toBe(v1.lastSeen);
     expect(s.rng).toBe(123456);
@@ -154,7 +154,7 @@ describe('save migration v2 → v3 (three new layers)', () => {
     expect(s.expedition).toEqual(v2.expedition);
     expect(s.quests).toEqual(v2.quests);
     expect(s.golds).toBe(3);
-    expect(s.stats).toEqual({ ...v2.stats, cores: 0, echoes: 0 });
+    expect(s.stats).toEqual({ ...v2.stats, cores: 0, echoes: 0, drills: 0 });
     expect(s.records.rare).toEqual(v2.records.rare);
     expect(s.records.layerStart).toEqual(v2.records.layerStart);
     // the news tip is still to come, everything else they had seen stays seen

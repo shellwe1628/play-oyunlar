@@ -1,4 +1,5 @@
 import type { OyunScene } from '@oyun/core';
+import type { ChallengeDef } from '../sim/challenges';
 import { at, LAYERS, TIERS, type Achievement } from '../sim/data';
 import { lang } from './ui';
 
@@ -45,4 +46,9 @@ export function duration(scene: OyunScene, seconds: number): string {
   const m = Math.max(1, Math.round(seconds / 60));
   if (m < 60) return scene.t('rec.timeShort', { m });
   return scene.t('rec.time', { h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
+}
+
+/** A challenge as a sentence: "Find 60 fossils", "Reach a 5-day streak". */
+export function challengeText(scene: OyunScene, c: ChallengeDef): string {
+  return scene.t(`ch.m.${c.metric}`, { n: c.target.toLocaleString(lang(scene) === 'tr' ? 'tr-TR' : 'en-US') });
 }

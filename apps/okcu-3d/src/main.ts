@@ -14,7 +14,7 @@
  * games: VITE_OYUN_PLATFORM at build time (the Play / App Store builds pass "capacitor": AdMob
  * rewarded ads), else the native shell, else (web builds only) ?platform=, else web (?test=1 always web).
  */
-import { capacitorBridge, createPlatform, createRng, detectPlatform, hashSeed, pageAddress, pickLanguage, STORE_BUILD, webStorage } from '@oyun/core/pure';
+import { capacitorBridge, createAdPacing, createPlatform, createRng, createVibration, detectPlatform, hashSeed, pacePlatform, pageAddress, pickLanguage, startPlayClock, STORE_BUILD, webStorage, type HapticKind } from '@oyun/core/pure';
 import { CAREFUL, planShot } from '@sim/aimbot';
 import { BOW_MAX } from '@sim/bow';
 import { bowEquivalent, levelForBow, WEAPON_IDS } from '@sim/weapons';
@@ -81,13 +81,21 @@ const stage = createStage(root);
 const save = openSave(webStorage());
 
 /** core's createGame platform choice, without Phaser */
-const platform = createPlatform(
+const rawPlatform = createPlatform(
   detectPlatform({
     ...pageAddress(),
     forced: import.meta.env.VITE_OYUN_PLATFORM as string | undefined,
     capacitorNative: capacitorBridge()?.isNativePlatform?.() ?? false,
   }),
 );
+/**
+ * As core's createGame: an interstitial only at a natural break (a finished run, on the way to the
+ * next one or the title) and only after ~15–20 min of active play, never soon after a rewarded ad
+ * (packages/core/src/platform/pacing.ts); haptics follow the player's vibration switch.
+ */
+const ads = createAdPacing(rawPlatform, { storage: webStorage(), key: 'oyun:okcu-3d:ads' });
+const vibration = createVibration(webStorage(), 'oyun:okcu-3d:vibration', globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+const platform = pacePlatform(rawPlatform, ads, vibration);
 // never rejects in practice; the game starts while the ad SDK warms up
 void platform.init().catch(() => undefined);
 /** the platform is paused (an ad is on screen, or the app is hidden): the world does not advance */
@@ -96,6 +104,34 @@ platform.onLifecycle(() => {
   held = platform.paused;
 });
 let adShowing = false;
+// only a run being played counts toward the next interstitial (not the title, the result or a menu)
+startPlayClock(ads, platform, { active: () => !paused && world.phase !== 'title' && world.phase !== 'over' });
+/** the run just ended and the player moves on: an interstitial if one is due (the world waits under it) */
+function runEndBreak(): void {
+  if (DEV_TEST_RUN || world.phase !== 'over' || adShowing || !ads.due()) return;
+  adShowing = true;
+  aim = null;
+  buffered = null;
+  void ads.adBreak('run_end').finally(() => {
+    adShowing = false;
+  });
+}
+/** light haptics for the moments that matter, never more than one every 90 ms */
+let buzzAt = 0;
+function buzz(kind: HapticKind): void {
+  const t = performance.now();
+  if (t - buzzAt < 90) return;
+  buzzAt = t;
+  platform.haptic(kind);
+}
+function feel(events: readonly GameEvent[]): void {
+  for (const e of events) {
+    if (e.t === 'playerHit') buzz('medium');
+    else if (e.t === 'bossPhase') buzz('heavy');
+    else if (e.t === 'waveClear') buzz('success');
+    else if (e.t === 'hit' && (e.ko || e.part === 'head')) buzz('light');
+  }
+}
 const forcedWeapon = WEAPON_IDS.find((id) => id === DEV_WEAPON) ?? null;
 /** the 3D build plays the harder setting; ?difficulty=classic for comparison (web builds only) */
 const difficulty: Difficulty = DEV_CLASSIC ? 'classic' : 'hard';
@@ -187,6 +223,7 @@ const game: Game = {
     return play;
   },
   platform,
+  vibration,
   get adShowing() {
     return adShowing;
   },
@@ -219,6 +256,8 @@ const game: Game = {
   startRun(opts: RunOptions = {}) {
     // a mode is its own kind of run: never the daily; one still locked on this save is refused
     // (a run of chapters starts instead)
+    // leaving a finished run (replay, home, the shop or the weapons from the result) is the break
+    runEndBreak();
     play = allowedMode(save.data, opts.mode, DEV_TEST_RUN);
     mode = { daily: play ? false : (opts.daily ?? false), quick: opts.quick ?? false };
     if (opts.chapter !== undefined) chapterPick = opts.chapter;
@@ -414,6 +453,7 @@ async function start(): Promise<void> {
     time += dt;
     const events: GameEvent[] = takeEvents(world).slice();
     const frame: Frame = { w: world, dt, real, time, events, aim };
+    feel(events);
 
     run('arena', arena, frame);
     run('archers', archers, frame);

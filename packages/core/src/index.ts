@@ -18,6 +18,7 @@ export {
   button,
   iconButton,
   muteButton,
+  vibrateButton,
   label,
   linkLabel,
   panel,

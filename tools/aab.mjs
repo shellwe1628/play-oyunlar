@@ -26,7 +26,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { findIconSource, writeIcon } from './aab/icon.mjs';
 import { checkMergedPlayGames, patchPlayGamesManifest } from './aab/playgames.mjs';
 import { checkThemeDump, fullScreenStyles } from './aab/theme.mjs';
-import { ADMOB_PLUGIN, admobIds, admobPluginVersion, admobViteEnv, checkBundleAdIds, usesPlatformAdapter } from './admob.mjs';
+import { ADMOB_PLUGIN, admobIds, admobPluginVersion, admobViteEnv, checkBundleAdIds, HAPTICS_PLUGIN, hapticsPluginVersion, usesPlatformAdapter } from './admob.mjs';
 import { checkStoreMarkers, STORE_VITE_ENV } from './store-check.mjs';
 import { ROOT } from './template.mjs';
 
@@ -258,13 +258,14 @@ function capacitor(app, work) {
   // Capacitor finds plugins through this package.json's dependencies and resolves them like
   // Node, upwards from build/aab/<slug>/: the root node_modules install is used, nothing is
   // installed here.
-  const pkg = { name: `aab-${app.slug}`, private: true, type: 'module', ...(app.ads ? { dependencies: { [ADMOB_PLUGIN]: app.ads.plugin } } : {}) };
+  const pkg = { name: `aab-${app.slug}`, private: true, type: 'module', dependencies: { [HAPTICS_PLUGIN]: hapticsPluginVersion(), ...(app.ads ? { [ADMOB_PLUGIN]: app.ads.plugin } : {}) } };
   writeFileSync(join(work, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
   rmSync(join(work, 'android'), { recursive: true, force: true });
   run(bin('cap'), ['add', 'android'], { cwd: work });
   const settings = join(work, 'android', 'capacitor.settings.gradle');
   const linked = existsSync(settings) && readFileSync(settings, 'utf8').includes("':capacitor-community-admob'");
   if (Boolean(app.ads) !== linked) fail(app.ads ? `cap add did not link ${ADMOB_PLUGIN} (android/capacitor.settings.gradle)` : `${ADMOB_PLUGIN} linked into an app without ads`);
+  if (!readFileSync(settings, 'utf8').includes("':capacitor-haptics'")) fail(`cap add did not link ${HAPTICS_PLUGIN} (android/capacitor.settings.gradle)`);
 }
 
 function patchNative(app, work, info) {
@@ -549,6 +550,8 @@ function verify(app, work, info, sdk) {
   const adsPerms = ['android.permission.ACCESS_NETWORK_STATE', 'android.permission.WAKE_LOCK', 'android.permission.RECEIVE_BOOT_COMPLETED', 'android.permission.FOREGROUND_SERVICE'];
   const okPerm = (p) =>
     p === 'android.permission.INTERNET' ||
+    // @capacitor/haptics (light taps; a normal permission, no user data)
+    p === 'android.permission.VIBRATE' ||
     p === `${app.applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` ||
     (pgs && p === 'android.permission.ACCESS_NETWORK_STATE') ||
     (ads && adsPerms.includes(p));

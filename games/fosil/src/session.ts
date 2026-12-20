@@ -54,6 +54,8 @@ export class Session {
   /** Sim events (goals, rank-ups, relics…) that happened off the dig screen, replayed there. */
   pendingEvents: SimEvent[] = [];
   private bootClaimed = false;
+  /** Times the menu has been shown this app start (the first one never gets an interstitial). */
+  menuVisits = 0;
 
   constructor(private readonly oyun: OyunContext) {
     const store = gameSave(oyun);

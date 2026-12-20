@@ -360,6 +360,19 @@ export const TEXTURES: readonly TextureRecipe[] = [
     },
   },
   {
+    // A clipboard with a tick (daily quests).
+    key: 'ic-quests',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillRoundedRect(12, 10, 48, 58, 8);
+      g.fillStyle(PALETTE.ink, 1).fillRoundedRect(18, 18, 36, 44, 4);
+      g.fillStyle(0xffffff, 1).fillRoundedRect(24, 4, 24, 12, 4);
+      g.lineStyle(7, 0xffffff, 1);
+      g.lineBetween(24, 40, 33, 49).lineBetween(33, 49, 49, 29);
+    },
+  },
+  {
     key: 'ic-rank',
     width: 72,
     height: 72,

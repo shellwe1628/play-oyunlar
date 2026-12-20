@@ -12,6 +12,7 @@ import {
   WORLD_CLEAR_GEMS,
   WORLD_STAR_REQ,
 } from './meta';
+import { defaultQuests, sanitizeQuests, type QuestSave } from './quests';
 import { SHAPES, TRAILS } from './skins';
 
 export interface LevelRecord {
@@ -59,7 +60,7 @@ export interface SaveData {
     /** Last 30 days flown, newest last. */
     history: DailyDay[];
   };
-  /** Levels finished in total (interstitial pacing). */
+  /** Levels finished in total. */
   finishes: number;
   /** Has the player ever started a run (first-time hints). */
   played: boolean;
@@ -71,7 +72,10 @@ export interface SaveData {
   rankSeen: number;
   /** Mechanic cues already shown (bit per patterns.ts MECHANICS index). */
   cues: number;
-  stats: { attempts: number; bestEdge: number; bestFlow: number };
+  /** meters: endless and dive height flown in all; cleans: levels finished with no near miss. */
+  stats: { attempts: number; bestEdge: number; bestFlow: number; meters: number; cleans: number };
+  /** Daily quests (quests.ts). */
+  quests: QuestSave;
 }
 
 const blankLevel = (): LevelRecord => ({ best: 0, attempts: 0, gemMask: 0, done: false, stars: 0, bestDate: '' });
@@ -93,7 +97,8 @@ export function defaults(): SaveData {
     achievements: 0,
     rankSeen: 0,
     cues: 0,
-    stats: { attempts: 0, bestEdge: 0, bestFlow: 0 },
+    stats: { attempts: 0, bestEdge: 0, bestFlow: 0, meters: 0, cleans: 0 },
+    quests: defaultQuests(),
   };
 }
 
@@ -166,7 +171,8 @@ export function normalize(d: unknown): d is SaveData {
   s.rankSeen = int(s.rankSeen, 0, 64, 0);
   s.cues = int(s.cues, 0, 2 ** 16 - 1, 0);
   const st = { ...def.stats, ...(s.stats ?? {}) };
-  s.stats = { attempts: int(st.attempts, 0, 1e9, 0), bestEdge: int(st.bestEdge, 0, 1e6, 0), bestFlow: int(st.bestFlow, 0, 100, 0) };
+  s.stats = { attempts: int(st.attempts, 0, 1e9, 0), bestEdge: int(st.bestEdge, 0, 1e6, 0), bestFlow: int(st.bestFlow, 0, 100, 0), meters: int(st.meters, 0, 1e12, 0), cleans: int(st.cleans, 0, 1e9, 0) };
+  s.quests = sanitizeQuests(s.quests);
   return true;
 }
 
@@ -183,7 +189,7 @@ export function migrateV2(old: unknown): unknown {
     : o.levels;
   const daily = o.daily && typeof o.daily === 'object' ? { ...o.daily, bestStreak: o.daily.streak ?? 0, days: o.daily.date ? 1 : 0, paid: o.daily.date ?? '', history: isDate(o.daily.date) ? [{ date: o.daily.date, best: Number(o.daily.best) || 0 }] : [] } : o.daily;
   // Unlocked stays: an old player who finished level 10 sees world 2 as soon as its star gate is met.
-  return { ...o, levels, daily, achievements: 0, rankSeen: 0, cues: 0, stats: { attempts: o.levels ? (o.levels as LevelRecord[]).reduce((a, l) => a + (Number(l?.attempts) || 0), 0) : 0, bestEdge: 0, bestFlow: 0 } };
+  return { ...o, levels, daily, achievements: 0, rankSeen: 0, cues: 0, stats: { attempts: o.levels ? (o.levels as LevelRecord[]).reduce((a, l) => a + (Number(l?.attempts) || 0), 0) : 0, bestEdge: 0, bestFlow: 0, meters: 0, cleans: 0 } };
 }
 
 export function worldUnlocked(d: SaveData, world: number): boolean {
@@ -251,6 +257,7 @@ export function recordLevelRun(d: SaveData, id: number, run: LevelRun): LevelRes
     const firstClear = !rec.done;
     rec.done = true;
     d.finishes += 1;
+    if (run.nearMisses === 0) d.stats.cleans += 1;
     const earned = STAR_FINISH | ((run.gemMask & 7) === 7 ? STAR_GEMS : 0) | (run.nearMisses === 0 ? STAR_CLEAN : 0);
     newStars = earned & ~rec.stars;
     rec.stars |= earned;
@@ -267,6 +274,7 @@ export function recordEndless(d: SaveData, height: number, gems: number, date = 
   const milestoneGems = ENDLESS_MILESTONE_GEMS * Math.floor(height / 250);
   d.gems += gems + milestoneGems;
   d.stats.attempts += 1;
+  d.stats.meters += Math.max(0, Math.floor(height));
   const newBest = height > d.endlessBest;
   if (newBest) {
     d.endlessBest = Math.floor(height);
@@ -281,6 +289,7 @@ export function recordDive(d: SaveData, height: number, gems: number, date = '')
   const milestoneGems = ENDLESS_MILESTONE_GEMS * Math.floor(height / 250);
   d.gems += gems + milestoneGems;
   d.stats.attempts += 1;
+  d.stats.meters += Math.max(0, Math.floor(height));
   const newBest = height > d.diveBest;
   if (newBest) {
     d.diveBest = Math.floor(height);
@@ -367,11 +376,6 @@ export function equipSkin(d: SaveData, kind: SkinKind, i: number): boolean {
   if (!(d.skin[ownedKey] & (1 << i))) return false;
   d.skin[kind] = i;
   return true;
-}
-
-/** Interstitial after the n-th finished level: at most once every three, never on deaths. */
-export function shouldShowInterstitial(finishes: number): boolean {
-  return finishes > 0 && finishes % 3 === 0;
 }
 
 export { STAR_CLEAN, STAR_FINISH, STAR_GEMS, WORLD_COUNT };

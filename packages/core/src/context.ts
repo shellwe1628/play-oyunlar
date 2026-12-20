@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type { Audio } from './audio/synth';
 import type { I18n, Lang, Params } from './i18n';
-import type { Platform } from './platform';
+import type { AdPacing, Platform, Vibration } from './platform';
 import type { Rng } from './rng';
 import type { StorageAdapter } from './storage';
 import type { TestHook } from './testhook';
@@ -40,6 +40,10 @@ export interface OyunContext {
   readonly theme: Theme;
   /** prefers-reduced-motion → shake strength 0.3 and no big flashes. */
   readonly reducedMotion: boolean;
+  /** Interstitial pacing: call `ads.adBreak(placement)` at a natural break (after a run or level), never mid-play. */
+  readonly ads: AdPacing;
+  /** The player's vibration switch; `platform.haptic` already follows it. */
+  readonly vibration: Vibration;
   /** Safe-area insets in logical px (notch, home bar). Updated on resize. */
   safeArea(): Insets;
 }

@@ -11,7 +11,6 @@ import {
   recordEndless,
   recordLevelRun,
   levelOpen,
-  shouldShowInterstitial,
   worldUnlocked,
   type SaveData,
 } from '../../src/sim/progress';
@@ -183,13 +182,6 @@ describe('skins', () => {
     }
     const sold = TRAILS.filter((t) => !t.unlock && t.price > 0);
     for (let i = 1; i < sold.length; i++) expect(TIERS.indexOf(sold[i]!.tier)).toBeGreaterThanOrEqual(TIERS.indexOf(sold[i - 1]!.tier));
-  });
-});
-
-describe('interstitial pacing', () => {
-  it('at most once every three finished levels, never otherwise', () => {
-    const shown = [1, 2, 3, 4, 5, 6, 7].map((n) => shouldShowInterstitial(n));
-    expect(shown).toEqual([false, false, true, false, false, true, false]);
   });
 });
 

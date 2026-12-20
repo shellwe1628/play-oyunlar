@@ -563,6 +563,13 @@ export const PITY = 150;
  */
 export const FEVER = { charge: 240, seconds: 8, damage: 2, dust: 2 } as const;
 
+/**
+ * Fever Drill: during fever, holding a finger on the block strikes on its own, `rate` hits a
+ * second, from `fuel` seconds of drill per fever (holding starts it after `delay` s, so quick taps
+ * stay taps). Fever Chain: each block the drill breaks adds `ext` s of fever, at most `extMax` s.
+ */
+export const DRILL = { fuel: 2.5, rate: 10, delay: 0.18, ext: 0.4, extMax: 2.4, maxHits: 6 } as const;
+
 /** Blocks broken within `window` seconds of each other chain: +10 % dust per link, up to ×2. */
 export const CHAIN = { window: 1.5, step: 0.1, max: 2 } as const;
 

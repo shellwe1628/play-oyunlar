@@ -189,7 +189,7 @@ function adTag(scene: Phaser.Scene, right: number, y: number): Phaser.GameObject
   return c;
 }
 
-export type IconName = 'pause' | 'play' | 'sound-on' | 'sound-off' | 'home' | 'replay' | 'close' | 'globe';
+export type IconName = 'pause' | 'play' | 'sound-on' | 'sound-off' | 'home' | 'replay' | 'close' | 'globe' | 'vibrate-on' | 'vibrate-off';
 
 function drawIcon(g: Phaser.GameObjects.Graphics, icon: IconName, color: number, s: number): void {
   g.clear();
@@ -239,6 +239,20 @@ function drawIcon(g: Phaser.GameObjects.Graphics, icon: IconName, color: number,
       break;
     case 'close':
       g.lineBetween(-u * 0.4, -u * 0.4, u * 0.4, u * 0.4).lineBetween(-u * 0.4, u * 0.4, u * 0.4, -u * 0.4);
+      break;
+    case 'vibrate-on':
+    case 'vibrate-off':
+      // a phone with buzz marks on both sides (crossed out when off)
+      g.lineStyle(s * 0.08, color, 1);
+      g.strokeRoundedRect(-u * 0.24, -u * 0.48, u * 0.48, u * 0.96, u * 0.1);
+      g.fillRect(-u * 0.08, u * 0.32, u * 0.16, u * 0.06);
+      if (icon === 'vibrate-on') {
+        g.lineBetween(-u * 0.42, -u * 0.25, -u * 0.42, u * 0.25).lineBetween(u * 0.42, -u * 0.25, u * 0.42, u * 0.25);
+        g.lineBetween(-u * 0.6, -u * 0.14, -u * 0.6, u * 0.14).lineBetween(u * 0.6, -u * 0.14, u * 0.6, u * 0.14);
+      } else {
+        g.lineStyle(s * 0.1, color, 1);
+        g.lineBetween(-u * 0.55, -u * 0.55, u * 0.55, u * 0.55);
+      }
       break;
   }
 }
@@ -318,6 +332,24 @@ export function muteButton(scene: Phaser.Scene, x: number, y: number): IconButto
     btn.setIcon(muted ? 'sound-off' : 'sound-on');
     if (!muted) audio.play('pop');
   });
+  return btn;
+}
+
+/** Phone icon that toggles and persists vibration (haptics); turning it on gives one light tap. */
+export function vibrateButton(scene: Phaser.Scene, x: number, y: number, size?: number): IconButton {
+  const ctx = getContext(scene.game);
+  const btn: IconButton = iconButton(
+    scene,
+    x,
+    y,
+    ctx.vibration.on ? 'vibrate-on' : 'vibrate-off',
+    () => {
+      const on = ctx.vibration.toggle();
+      btn.setIcon(on ? 'vibrate-on' : 'vibrate-off');
+      if (on) ctx.platform.haptic('medium');
+    },
+    size,
+  );
   return btn;
 }
 

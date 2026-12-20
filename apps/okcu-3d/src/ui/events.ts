@@ -16,6 +16,7 @@ import { PALETTE } from '@okcu/textures';
 import type { SaveData } from '@sim/meta';
 import { MODE_CHESTS_PER_DAY, modeChestsLeft, modeUnlocked, RUSH_BOSSES, type Mode } from '@sim/modes';
 import { dailyChallenge, liveStreak } from '@sim/progress';
+import { claimableQuests, claimQuest, claimQuestBonus, QUEST_BY_ID, QUEST_RULES, questBonusOpen, questDone, refreshQuests } from '@sim/quests';
 import { calmMotion, EASE, el, fitText, iconCanvas, mix, pressable, TAB_BAR_H } from './dom';
 import { css, type Gfx, rgba } from './gfx';
 import { countTo, growBar, knock, pop, popIn, shineLoop } from './juice';
@@ -29,6 +30,12 @@ export interface EventsHooks {
   daily: () => void;
   /** start a mode (Blitz, Boss Rush): a new world, ready for the first shot */
   mode: (mode: Mode) => void;
+  /** a quest claim changed the save (coins, a chest): the shell's badges and counters again */
+  changed?: () => void;
+  /** good news at the top */
+  toast?: (head: string, sub: string) => void;
+  /** a light buzz on a claim */
+  buzz?: () => void;
 }
 
 export interface EventsPane {
@@ -91,6 +98,26 @@ const STYLE = `
 .ok-ev-mode .lk{display:flex;align-items:center;justify-content:center;gap:8px;height:78px;padding:0 10px;border-radius:28px;border:4px dashed rgba(255,243,214,.35);font-size:19px;line-height:1.15;text-align:center;color:${css(PALETTE.cream)};opacity:.85}
 .ok-ev-mode.locked .pl,.ok-ev-mode.locked .nm,.ok-ev-mode.locked .ru{opacity:.55}
 .ok-ev-chests{display:flex;align-items:center;justify-content:center;gap:10px;height:40px;margin-top:-8px;font-size:20px;line-height:1;color:${css(PALETTE.cream)};opacity:.85;flex:none}
+
+.ok-ev-qrow{display:flex;align-items:center;gap:12px;height:72px;padding:0 18px 0 10px;flex:none;box-shadow:inset 0 0 0 3px ${rgba(PALETTE.gold, 0.55)},0 6px 0 ${rgba(INK, 0.4)};pointer-events:auto;cursor:pointer;touch-action:none;transition:transform .08s ease-out}
+.ok-ev-qrow.down{transform:translateY(4px) scale(.98)}
+.ok-ev-qrow>b{flex:1;min-width:0;font-size:28px;line-height:1;color:${css(PALETTE.gold)};white-space:nowrap}
+.ok-ev-qrow>span{font-size:22px;line-height:1;color:${css(PALETTE.cream)};white-space:nowrap}
+.ok-ev-qrow>em{font-style:normal;min-width:38px;height:38px;border-radius:19px;background:${css(PALETTE.danger)};color:#fff;font-size:24px;line-height:38px;text-align:center;box-shadow:0 0 0 3px ${css(INK)}}
+.ok-ev-qm{position:absolute;left:0;top:0;width:720px;height:1280px}
+.ok-ev-qb{position:absolute;left:30px;width:660px;border-radius:30px;border:6px solid ${css(INK)};background:${rgba(mix(INK, 0x3a2450, 0.5), 0.97)};box-shadow:0 12px 0 ${rgba(INK, 0.45)},inset 0 0 0 3px rgba(255,255,255,.12);padding:22px 22px 26px;display:flex;flex-direction:column;gap:14px;pointer-events:auto}
+.ok-ev-qb>h2{margin:0;text-align:center;font-size:40px;line-height:1;color:${css(PALETTE.gold)};-webkit-text-stroke:8px ${css(INK)};paint-order:stroke fill;font-weight:normal}
+.ok-ev-qb>.rs{text-align:center;font-size:20px;line-height:1;color:${css(PALETTE.cream)};opacity:.8}
+.ok-ev-q{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px;background:${rgba(0xffffff, 0.06)}}
+.ok-ev-q .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.ok-ev-q .tx>b{font-size:25px;line-height:1;color:#fff;white-space:nowrap}
+.ok-ev-q .tx>span{font-size:19px;line-height:1;color:${css(PALETTE.gold)}}
+.ok-ev-q .cl{flex:none;width:132px;height:64px;border-radius:22px;border:5px solid ${css(INK)};background:linear-gradient(180deg,#ffe27a,#f7a823);box-shadow:0 6px 0 ${css(INK)};display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1;color:${css(INK)};pointer-events:auto;cursor:pointer;touch-action:none;transition:transform .08s ease-out}
+.ok-ev-q .cl.down{transform:translateY(4px) scale(.97)}
+.ok-ev-q .cl.off{background:${rgba(0xffffff, 0.1)};color:${css(PALETTE.cream)};opacity:.55;box-shadow:none;cursor:default}
+.ok-ev-q.got{opacity:.6}
+.ok-ev-q.bn{box-shadow:inset 0 0 0 3px ${rgba(PALETTE.gold, 0.5)};background:${rgba(PALETTE.gold, 0.12)}}
+.ok-ev-qx{align-self:center;height:64px;padding:0 40px;border-radius:24px;border:4px solid rgba(255,243,214,.4);display:flex;align-items:center;font-size:26px;line-height:1;color:${css(PALETTE.cream)};pointer-events:auto;cursor:pointer;touch-action:none}
 `;
 
 let styled = false;
@@ -242,6 +269,28 @@ export function createEventsPane(ui: Ui, pane: HTMLElement, top: number, bot: nu
     el('span', '', chests).textContent = t('mode.chests', { n: chestsLeft, m: MODE_CHESTS_PER_DAY });
     if (chestsLeft === 0) chests.style.opacity = '0.55';
 
+    // ---- the day's quests: one line, a sheet with the three on a tap (sim/quests.ts)
+    ui.game.save.update((s) => {
+      refreshQuests(s, key);
+    });
+    const qs = ui.game.save.data.quests;
+    const qrow = el('div', 'ok-ev-card ok-ev-qrow', wrap);
+    qrow.dataset.testid = 'events-quests';
+    iconCanvas(qrow, 60, 52, (g) => drawChestIcon(g, QUEST_RULES.bonusChest, 30, 28, 0.55));
+    fitText(el('b', '', qrow), t('quests.title'), 28, 300);
+    el('span', '', qrow).textContent = t('quests.row', { n: qs.slots.filter((x) => x.claimed).length, m: qs.slots.length });
+    const ready = claimableQuests(qs);
+    if (ready > 0) {
+      const badge = el('em', '', qrow);
+      badge.textContent = String(ready);
+      if (!calm) pop(badge, 1.2, 360);
+    }
+    pressable(qrow, () => true, ui.unlock, () => {
+      ui.audio.play('tap');
+      openQuests();
+    });
+    if (tight) wrap.style.gap = '14px';
+
     if (animate && !calm) {
       cards.forEach((e, i) => e.animate([{ transform: 'scale(0.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 40 + i * 60, duration: 320, easing: EASE.backOut, fill: 'backwards' }));
       chests.animate([{ opacity: 0 }, { opacity: Number(chests.style.opacity || 0.85) }], { delay: 300, duration: 260, fill: 'backwards' });
@@ -265,6 +314,100 @@ export function createEventsPane(ui: Ui, pane: HTMLElement, top: number, bot: nu
     left = sub.lastElementChild as HTMLElement;
   }
 
+  let sheet: HTMLElement | null = null;
+  function closeQuests(): void {
+    sheet?.remove();
+    sheet = null;
+  }
+  function openQuests(): void {
+    closeQuests();
+    const m = el('div', 'ok-ev-qm', pane);
+    sheet = m;
+    const sc = el('div', 'ok-s-scrim', m);
+    sc.dataset.ui = '1';
+    sc.style.background = rgba(INK, 0.6);
+    sc.addEventListener('pointerdown', (e) => e.stopPropagation());
+    sc.addEventListener('pointerup', (e) => {
+      e.stopPropagation();
+      closeQuests();
+    });
+    const board = el('div', 'ok-ev-qb', m);
+    board.dataset.testid = 'quests-sheet';
+    board.dataset.ui = '1';
+    board.addEventListener('pointerdown', (e) => e.stopPropagation());
+    board.addEventListener('pointerup', (e) => e.stopPropagation());
+    board.style.top = `${(y0 + y1) / 2 - 330}px`;
+    fillQuests(board);
+    if (!calm) board.animate([{ transform: 'scale(0.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: EASE.backOut });
+  }
+  function fillQuests(board: HTMLElement): void {
+    board.replaceChildren();
+    const q = ui.game.save.data.quests;
+    fitText(el('h2', '', board), t('quests.title'), 40, 600);
+    el('div', 'rs', board).textContent = t('events.endsIn', { t: clock(msToMidnight()) });
+    for (const s of q.slots) {
+      const def = QUEST_BY_ID.get(s.id);
+      if (!def) continue;
+      const row = el('div', `ok-ev-q${s.claimed ? ' got' : ''}`, board);
+      row.dataset.testid = `quest-${s.id}`;
+      const tx = el('div', 'tx', row);
+      fitText(el('b', '', tx), t(`quests.q.${s.id}`, { n: def.target }), 25, 420);
+      const bar = el('div', 'ok-ev-bar', tx);
+      const k = Math.min(1, s.progress / def.target);
+      el('i', '', bar).style.width = `${Math.max(k > 0 ? 8 : 0, k * 100)}%`;
+      el('em', '', bar).textContent = `${s.progress} / ${def.target}`;
+      el('span', '', tx).textContent = t('shop.coins', { n: def.coins });
+      const done = questDone(s);
+      const cl = el('div', `cl${s.claimed || !done ? ' off' : ''}`, row);
+      cl.dataset.testid = `quest-${s.id}-claim`;
+      if (s.claimed) iconCanvas(cl, 48, 48, (g) => drawTick(g, 24, 24));
+      else cl.textContent = t('quests.claim');
+      pressable(cl, () => !s.claimed && questDone(s), ui.unlock, () => {
+        let paid = 0;
+        ui.game.save.update((d) => {
+          paid = claimQuest(d, s.id);
+        });
+        if (paid <= 0) return;
+        ui.audio.play('coin');
+        hooks.buzz?.();
+        hooks.toast?.(t('quests.done'), t('shop.coins', { n: paid }));
+        hooks.changed?.();
+        fillQuests(board);
+        render(false);
+      });
+    }
+    const open = questBonusOpen(q);
+    const bn = el('div', `ok-ev-q bn${q.bonus ? ' got' : ''}`, board);
+    bn.dataset.testid = 'quest-bonus';
+    iconCanvas(bn, 70, 58, (g) => drawChestIcon(g, QUEST_RULES.bonusChest, 35, 30, 0.62));
+    const btx = el('div', 'tx', bn);
+    fitText(el('b', '', btx), t('quests.bonus'), 25, 330);
+    const bc = el('div', `cl${open ? '' : ' off'}`, bn);
+    bc.dataset.testid = 'quest-bonus-claim';
+    if (q.bonus) iconCanvas(bc, 48, 48, (g) => drawTick(g, 24, 24));
+    else bc.textContent = t('quests.claim');
+    pressable(bc, () => questBonusOpen(ui.game.save.data.quests), ui.unlock, () => {
+      let ok = false;
+      ui.game.save.update((d) => {
+        ok = claimQuestBonus(d);
+      });
+      if (!ok) return;
+      ui.audio.play('coin');
+      hooks.buzz?.();
+      hooks.toast?.(t('quests.bonusGot'), t(`chest.${QUEST_RULES.bonusChest}`));
+      hooks.changed?.();
+      fillQuests(board);
+      render(false);
+    });
+    const x = el('div', 'ok-ev-qx', board);
+    x.dataset.testid = 'quests-close';
+    x.textContent = t('odds.close');
+    pressable(x, () => true, ui.unlock, () => {
+      ui.audio.play('tap');
+      closeQuests();
+    });
+  }
+
   render(!quiet);
   const timer = window.setInterval(() => {
     if (todayKey() !== key) render(false);
@@ -273,6 +416,7 @@ export function createEventsPane(ui: Ui, pane: HTMLElement, top: number, bot: nu
   return {
     destroy() {
       window.clearInterval(timer);
+      closeQuests();
       pane.replaceChildren();
     },
   };

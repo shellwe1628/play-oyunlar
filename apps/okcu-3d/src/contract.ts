@@ -9,7 +9,7 @@
  * never hand-roll the conversion.
  */
 import type * as THREE from 'three';
-import type { Platform, RewardedResult, SaveStore } from '@oyun/core/pure';
+import type { Platform, RewardedResult, SaveStore, Vibration } from '@oyun/core/pure';
 import type { SaveData } from '@sim/meta';
 import type { Mode } from '@sim/modes';
 import type { GameEvent, World } from '@sim/world';
@@ -126,6 +126,8 @@ export interface Game {
   readonly mode: Mode | null;
   /** the distribution platform (main.ts detects it like core's createGame: VITE_OYUN_PLATFORM, native shell, (web builds) ?platform=) */
   readonly platform: Platform;
+  /** the player's vibration switch (the pause menu's phone button); `platform.haptic` honours it */
+  readonly vibration: Vibration;
   /** a rewarded ad is on screen (the world is frozen, audio suspended) */
   readonly adShowing: boolean;
   /**

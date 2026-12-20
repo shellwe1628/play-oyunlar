@@ -697,7 +697,7 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
       if (!shopPane) shopPane = createShopPane(ui, shop, paneTop, paneBot, shopHooks, !animate);
       else shopPane.refresh();
     }
-    if (next === 'events' && events && !eventsPane) eventsPane = createEventsPane(ui, events, paneTop, paneBot, { daily: () => hooks.daily(), mode: (m) => hooks.mode(m) }, !animate);
+    if (next === 'events' && events && !eventsPane) eventsPane = createEventsPane(ui, events, paneTop, paneBot, { daily: () => hooks.daily(), mode: (m) => hooks.mode(m), changed: () => hooks.changed(), toast: (h, sub) => hooks.toast(h, sub), buzz: () => ui.game.platform.haptic('success') }, !animate);
     const from = paneOf(prev) ? prev : ret;
     sides(next === 'home', animate);
     slide(from, next, animate);

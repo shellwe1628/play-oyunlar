@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 import { createAudio } from './audio/synth';
 import { setContext, type OyunContext, type ResolvedGameInfo } from './context';
 import { createI18n, pickLanguage, type StringTable } from './i18n';
-import { capacitorBridge, createPlatform, detectPlatform, pageAddress, type Platform, type PlatformName, type WebPlatform } from './platform';
+import { capacitorBridge, createAdPacing, createPlatform, createVibration, detectPlatform, pacePlatform, pageAddress, startPlayClock, type Platform, type PlatformName, type WebPlatform } from './platform';
 import { createRng } from './rng';
 import { STORE_BUILD } from './store';
 import { BootScene } from './scenes/BootScene';
@@ -96,7 +96,7 @@ export async function createGame(config: OyunGameConfig): Promise<OyunGame> {
     menu: config.menu ?? config.start,
   };
 
-  const platform =
+  const rawPlatform =
     typeof config.platform === 'object'
       ? config.platform
       : createPlatform(
@@ -107,7 +107,13 @@ export async function createGame(config: OyunGameConfig): Promise<OyunGame> {
               capacitorNative: capacitorBridge()?.isNativePlatform?.() ?? false,
             }),
         );
-  await platform.init().catch(() => undefined);
+  await rawPlatform.init().catch(() => undefined);
+  const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // interstitials at natural breaks every ~15-20 min of play, the vibration switch (platform/pacing.ts)
+  const ads = createAdPacing(rawPlatform, { storage, key: `oyun:${config.id}:ads` });
+  const vibration = createVibration(storage, `oyun:${config.id}:vibration`, reducedMotion);
+  const platform = pacePlatform(rawPlatform, ads, vibration);
+  startPlayClock(ads, platform);
 
   // the device's language (web builds: ?lang=tr|en overrides it)
   const lang = pickLanguage(navigator.languages, STORE_BUILD ? null : new URLSearchParams(search).get('lang'));
@@ -120,7 +126,6 @@ export async function createGame(config: OyunGameConfig): Promise<OyunGame> {
   const randomSeed = (): number => Math.floor(Math.random() * 2 ** 32) >>> 0;
   const seed = STORE_BUILD ? randomSeed() : test.enabled ? (test.seed ?? 1) : (test.seed ?? randomSeed());
   const hook = createTestHook();
-  const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   await loadFonts(theme.fontFamily);
 
@@ -173,6 +178,8 @@ export async function createGame(config: OyunGameConfig): Promise<OyunGame> {
     test: { enabled: test.enabled, hook },
     theme,
     reducedMotion,
+    ads,
+    vibration,
     safeArea: () => insets,
   };
   setContext(game, ctx);
@@ -197,8 +204,10 @@ export async function createGame(config: OyunGameConfig): Promise<OyunGame> {
       paused: platform.paused,
       realTime,
     };
-    if (platform.name === 'web' && 'history' in platform) {
-      meta.platformCalls = (platform as WebPlatform).history.map((h) => h.call);
+    meta.vibration = vibration.on;
+    meta.adPlayedMs = Math.round(ads.playedMs);
+    if (rawPlatform.name === 'web' && 'history' in rawPlatform) {
+      meta.platformCalls = (rawPlatform as WebPlatform).history.map((h) => h.call);
     }
     return meta;
   });

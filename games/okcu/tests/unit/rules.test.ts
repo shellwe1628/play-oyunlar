@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CARD_IDS, CARDS, HARD_ONLY_CARDS, drawOffer, statsFor, synergyFor, type CardId } from '../../src/sim/cards';
 import { HELMET_HEAD_MUL, resolveHit } from '../../src/sim/combat';
 import { applyRunResult, bankDaily, bankProgress, bankStart, buyUpgrade, COSMETICS, dailyKey, freshSave, newBank, NO_META, runOutcome, unlockedCosmetics, UPGRADE_IDS, upgradeCost } from '../../src/sim/meta';
-import { CHAPTER_DEFS, ENDLESS_WAVE, levelOf, stageDef, stageEnemies, stageOf } from '../../src/sim/chapters';
+import { CHAPTER_DEFS, ENDLESS_WAVE, levelOf, ORBIT_SQUASH, stageDef, stageEnemies, stageOf } from '../../src/sim/chapters';
 import { bossHp, enemyAccuracy, enemyDamageMul, enemyHp, enemyTiming, graceStep, helmetChance, waveGrace } from '../../src/sim/waves';
 
 describe('damage and effect table', () => {
@@ -51,8 +51,8 @@ describe('damage and effect table', () => {
 describe('cards', () => {
   const base = statsFor([], NO_META);
   const one = (id: CardId, n = 1) => statsFor(Array<CardId>(n).fill(id), NO_META);
-  it('there are twenty cards (six change how you play, two new arrow heads)', () => {
-    expect(CARD_IDS.length).toBe(21);
+  it('there are twenty-eight cards (the last seven, 2026-12, offered in the 3D build only)', () => {
+    expect(CARD_IDS.length).toBe(28);
   });
   it('every card changes something and stacks', () => {
     for (const id of CARD_IDS) {
@@ -183,11 +183,11 @@ describe('permanent upgrades', () => {
 });
 
 describe('chapters and stages', () => {
-  it('six chapters of seven stages: an elite at stage 4, a boss with its own mechanic at 7, then endless', () => {
-    expect(CHAPTER_DEFS.map((c) => c.id)).toEqual(['meadow', 'snow', 'desert', 'night', 'volcano', 'sky']);
-    expect(CHAPTER_DEFS.map((c) => c.boss)).toEqual(['shields', 'giant', 'summoner', 'warden', 'magma', 'tempest']);
-    expect(CHAPTER_DEFS.map((c) => c.bonus)).toEqual(['gallery', 'apples', 'defend', 'gallery', 'defend', 'apples']);
-    expect(CHAPTER_DEFS.map((c) => c.theme)).toEqual([0, 1, 2, 3, 4, 5]);
+  it('nine chapters of seven stages: an elite at stage 4, a boss with its own mechanic at 7, then endless', () => {
+    expect(CHAPTER_DEFS.map((c) => c.id)).toEqual(['meadow', 'snow', 'desert', 'night', 'volcano', 'sky', 'jungle', 'crystal', 'clock']);
+    expect(CHAPTER_DEFS.map((c) => c.boss)).toEqual(['shields', 'giant', 'summoner', 'warden', 'magma', 'tempest', 'thorn', 'prism', 'clock']);
+    expect(CHAPTER_DEFS.map((c) => c.bonus)).toEqual(['gallery', 'apples', 'defend', 'gallery', 'defend', 'apples', 'apples', 'gallery', 'defend']);
+    expect(CHAPTER_DEFS.map((c) => c.theme)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     for (const c of CHAPTER_DEFS) {
       expect(c.stages.length).toBe(7);
       expect(c.stages[3]!.enemies[0]).toBe('elite');
@@ -198,10 +198,12 @@ describe('chapters and stages', () => {
     expect(stageOf(14)).toEqual({ chapter: 1, stage: 7, endless: false, theme: 1 });
     expect(stageOf(29)).toEqual({ chapter: 4, stage: 1, endless: false, theme: 4 });
     expect(stageOf(42)).toEqual({ chapter: 5, stage: 7, endless: false, theme: 5 });
-    expect(stageOf(43)).toEqual({ chapter: 6, stage: 1, endless: true, theme: 0 });
-    expect(stageOf(50).theme).toBe(1);
-    expect(stageOf(43 + 7 * 5).theme).toBe(5);
-    expect(ENDLESS_WAVE).toBe(43);
+    expect(stageOf(43)).toEqual({ chapter: 6, stage: 1, endless: false, theme: 6 });
+    expect(stageOf(63)).toEqual({ chapter: 8, stage: 7, endless: false, theme: 8 });
+    expect(stageOf(64)).toEqual({ chapter: 9, stage: 1, endless: true, theme: 0 });
+    expect(stageOf(71).theme).toBe(1);
+    expect(stageOf(64 + 7 * 8).theme).toBe(8);
+    expect(ENDLESS_WAVE).toBe(64);
   });
   it('the opening teaches one thing at a time', () => {
     const rng = createRng(1);
@@ -232,10 +234,10 @@ describe('chapters and stages', () => {
     for (const c of CHAPTER_DEFS.slice(4)) {
       for (const st of c.stages) {
         for (const l of st.ledges) {
-          const dx = l.slide?.amp ?? l.swing?.amp ?? 0;
+          const dx = l.slide?.amp ?? l.swing?.amp ?? l.orbit?.amp ?? 0;
           expect(l.x - dx).toBeGreaterThanOrEqual(290);
           expect(l.x + l.w + dx).toBeLessThanOrEqual(720);
-          expect(l.y - (l.bob?.amp ?? 0)).toBeGreaterThan(250);
+          expect(l.y - (l.bob?.amp ?? 0) - (l.orbit ? l.orbit.amp * ORBIT_SQUASH : 0)).toBeGreaterThan(250);
         }
       }
     }
@@ -250,7 +252,9 @@ describe('chapters and stages', () => {
     }
   });
   it('difficulty level: a gentle first chapter, then steeper chapters and endless', () => {
-    expect([1, 7, 8, 14, 15, 21, 22, 28, 29, 35, 36, 42, 43, 44].map((w) => levelOf(w))).toEqual([1, 2.2, 3.5, 9.5, 10.5, 16.5, 17, 23, 23.5, 26.5, 27, 31.8, 32.5, 33.5]);
+    expect([1, 7, 8, 14, 15, 21, 22, 28, 29, 35, 36, 42, 43, 44, 49, 50, 56, 57, 63, 64, 65].map((w) => Math.round(levelOf(w) * 10) / 10)).toEqual([
+      1, 2.2, 3.5, 9.5, 10.5, 16.5, 17, 23, 23.5, 26.5, 27, 31.8, 32.2, 32.5, 34, 34.4, 36.2, 36.6, 38.4, 38.8, 39.8,
+    ]);
     for (let w = 2; w < 80; w++) expect(levelOf(w)).toBeGreaterThan(levelOf(w - 1));
   });
   it('hard opens tougher: the meadow starts a step up and climbs faster, later stages bring an extra archer', () => {
@@ -322,7 +326,20 @@ describe('exact values (so a changed number fails a test)', () => {
     expect(Object.fromEntries(CARD_IDS.map((id) => [id, CARDS[id].max]))).toEqual({
       heavy: 5, double: 2, split: 2, fire: 4, bounce: 3, pierce: 3, quick: 4, vitality: 6, magnet: 2, shield: 2, longsight: 2, vampire: 3,
       seeker: 2, overdraw: 2, chain: 3, keen: 3, zen: 2, boom: 2, frost: 2, blast: 2, mastery: 2,
+      ricochet: 2, finisher: 2, harvest: 3, calm: 2, aegis: 2, bounty: 2, deadeye: 1,
     });
+    expect(one('ricochet').ricochetShare).toBeCloseTo(0.6);
+    expect(one('ricochet', 2).ricochets).toBe(2);
+    expect(one('finisher').finisherMul).toBeCloseTo(1.5);
+    expect(one('finisher', 2).finisherMul).toBeCloseTo(1.8);
+    expect(one('harvest').koHeal).toBe(10);
+    expect(one('harvest', 3).koHeal).toBe(22);
+    expect(one('calm').focusStart).toBeCloseTo(0.45);
+    expect(one('calm').focusTime).toBe(6);
+    expect(one('aegis').shieldCharges).toBe(1);
+    expect(one('aegis', 2).shieldRegen).toBe(8);
+    expect(one('bounty').coinMul).toBeCloseTo(1.35);
+    expect(one('deadeye').headReload).toBe(true);
     expect(one('seeker').seek).toBeCloseTo(2.8);
     expect(one('overdraw').overdraw).toBeCloseTo(1.55);
     expect(one('chain').chainShare).toBeCloseTo(0.45);

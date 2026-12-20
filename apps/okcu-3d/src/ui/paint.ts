@@ -351,13 +351,15 @@ export function createPainter(stage: Stage): Painter {
       const x = HUD.hpX;
       const bw = 210 + Math.min(80, (p.maxHp - 100) * 0.5);
       const pop = 1 + hpPop * 0.12;
-      const h = 34 * pop;
-      g.fillStyle(PALETTE.ink, 1).fillRoundedRect(x - 8, top - h / 2 - 7, bw + 16, h + 14, (h + 14) / 2);
-      g.fillStyle(PALETTE.hpBack, 1).fillRoundedRect(x, top - h / 2, bw, h, h / 2);
+      const h = 24 * pop;
+      // a night-glass capsule with a thin gold rim (theme.ts), the bar inset in it
+      g.fillStyle(0x0e112a, 0.82).fillRoundedRect(x - 30, top - h / 2 - 12, bw + 42, h + 24, (h + 24) / 2);
+      g.lineStyle(2, 0xffd678, 0.45).strokeRoundedRect(x - 30, top - h / 2 - 12, bw + 42, h + 24, (h + 24) / 2);
+      g.fillStyle(0x262b55, 1).fillRoundedRect(x, top - h / 2, bw, h, h / 2);
       // white trail then the real bar
       if (hpShown > r + 0.005) g.fillStyle(PALETTE.white, 0.9).fillRoundedRect(x, top - h / 2, Math.max(h, bw * hpShown), h, h / 2);
       if (r > 0) g.fillStyle(r > 0.3 ? PALETTE.hp : PALETTE.danger, 1).fillRoundedRect(x, top - h / 2, Math.max(h, bw * r), h, h / 2);
-      g.fillStyle(PALETTE.white, 0.35).fillRoundedRect(x + 8, top - h / 2 + 5, Math.max(10, bw * r - 16), h * 0.28, 4);
+      if (r > 0) g.fillStyle(PALETTE.white, 0.3).fillRoundedRect(x + 6, top - h / 2 + 4, Math.max(8, bw * r - 12), h * 0.3, 4);
       // heart (the game's own; GameScene's private copy is 0.92 of it)
       const hs = 1 + hpPop * 0.3 + (r < 0.3 && p.alive ? Math.abs(Math.sin(skyT * 6.25)) * 0.15 : 0);
       drawHeart(g.phaser, x - 18, top, hs * 0.92);
@@ -393,11 +395,12 @@ export function createPainter(stage: Stage): Painter {
       const t = skyT;
       const R = 48 + (ready ? Math.sin(t * 8) * 4 : 0);
       if (ready) g.fillStyle(PALETTE.focus, 0.25 + Math.sin(t * 8) * 0.1).fillCircle(fx, fy, R + 22);
-      g.fillStyle(PALETTE.ink, 0.85).fillCircle(fx, fy, R + 8);
-      g.fillStyle(PALETTE.hpBack, 1).fillCircle(fx, fy, R);
+      g.fillStyle(0x0e112a, 0.85).fillCircle(fx, fy, R + 8);
+      g.lineStyle(2, 0xffd678, 0.45).strokeCircle(fx, fy, R + 8);
+      g.fillStyle(0x262b55, 1).fillCircle(fx, fy, R);
       const f = w.focusT > 0 ? w.focusT / w.stats.focusTime : focusShown;
       if (f > 0.01) g.fillStyle(PALETTE.focus, 1).slice(fx, fy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, f), false).fillPath();
-      g.fillStyle(PALETTE.ink, 1).fillCircle(fx, fy, R * 0.55);
+      g.fillStyle(0x0e112a, 1).fillCircle(fx, fy, R * 0.55);
       // an eye: focus
       g.fillStyle(ready || w.focusT > 0 ? PALETTE.white : PALETTE.locked, 1).fillEllipse(fx, fy, R * 0.8, R * 0.46);
       g.fillStyle(PALETTE.ink, 1).fillCircle(fx, fy, R * 0.16);

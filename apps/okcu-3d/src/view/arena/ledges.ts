@@ -6,7 +6,9 @@
  * Canyon) has its own: a mesa of banded red sandstone under an overhanging caprock, stepped in
  * and out band by band, with dry grass, a cairn or a sun-bleached skull on top. The player's
  * island carries a banner and an arrow crate; sliding islands wear an iron clamp, swinging ones
- * rope rings.
+ * rope rings, orbiting ones (the clockwork keep) a brass hub and spokes behind them. The 2026-12
+ * worlds: jungle islands hung with vines and fronds, crystal shelves grown with glowing prisms,
+ * clockwork platforms of brass plate with gear teeth and rivets.
  *
  * Geometry is exact where it matters: the cap's top face is at `ledge.y`, the body spans
  * `ledge.x … x + w` and `y … y + h`. One merged, vertex-coloured mesh per island.
@@ -17,7 +19,7 @@ import type { World } from '@sim/world';
 import { m, sx, sy } from '../../coords';
 import { INK, LANTERN, easeOutBack, glowTexture, jitter, merge, mixHex, roundedBox, seeded, shadeHex, solid, tintHex } from './util';
 
-export type LedgeKind = 'player' | 'static' | 'slide' | 'swing' | 'bob';
+export type LedgeKind = 'player' | 'static' | 'slide' | 'swing' | 'bob' | 'orbit';
 
 /** island depth, metres, centred on the gameplay plane */
 export const LEDGE_DEPTH = 1.5;
@@ -35,6 +37,10 @@ let lanternCore: THREE.BufferGeometry | null = null;
 const lavaMat = new THREE.MeshBasicMaterial({ color: 0xff6a1e, toneMapped: false });
 const lavaGlowMat = new THREE.SpriteMaterial({ map: null, color: 0xff5a1a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 });
 let pennantGeo: THREE.BufferGeometry | null = null;
+/** the crystal caverns' prisms glow on their own (self-lit, not shaded) */
+const crystalMat = new THREE.MeshBasicMaterial({ color: 0x8ff0ff, toneMapped: false, transparent: true, opacity: 0.9 });
+const crystalPinkMat = new THREE.MeshBasicMaterial({ color: 0xd59cff, toneMapped: false, transparent: true, opacity: 0.9 });
+const BRASS = 0xc99a48;
 
 const IRON = 0x57506a;
 const WOOD = 0x9a6a3c;
@@ -301,6 +307,60 @@ export function buildLedge(wPx: number, hPx: number, th: Theme, seed: number, ki
       }
     }
   }
+  if (th.id === 'jungle') {
+    // fronds over the back edge, tufts of moss, and vines trailing from under the rim
+    const tc = shadeHex(th.cap, 0.78);
+    const nT = kind === 'player' ? 5 : 3;
+    for (let i = 0; i < nT; i++) parts.push(...tuft(-W / 2 + 0.18 + rand() * (W - 0.36), D / 2 - 0.12, tc, rand));
+    const nF = kind === 'player' ? 3 : 2;
+    for (let i = 0; i < nF; i++) {
+      const x = -W / 2 + 0.25 + rand() * (W - 0.5);
+      for (let k = 0; k < 4; k++) {
+        const a = (k - 1.5) * 0.55 + (rand() - 0.5) * 0.2;
+        parts.push(solid(new THREE.SphereGeometry(0.11, 6, 4).scale(0.45, 0.12, 1.6).translate(0, 0, 0.16).rotateX(-0.5).rotateY(a).translate(x, 0.05, -D / 2 + 0.25), k % 2 ? 0x3f9a44 : 0x56b84e, true));
+      }
+    }
+    const nV = Math.max(3, Math.round(W / 0.36));
+    for (let i = 0; i < nV; i++) {
+      const x = -W / 2 + 0.15 + i * ((W - 0.3) / Math.max(1, nV - 1)) + (rand() - 0.5) * 0.06;
+      const len = 0.35 + rand() * (H + 0.4);
+      parts.push(solid(new THREE.CylinderGeometry(0.016, 0.012, len, 4).translate(x, -capH - len / 2, D / 2 + 0.03), 0x2f7a3a));
+      for (let y = -capH - 0.12; y > -capH - len; y -= 0.16) {
+        parts.push(solid(new THREE.SphereGeometry(0.045, 5, 3).scale(1.3, 0.4, 0.9).translate(x + (Math.round(y * 10) % 2 ? 0.035 : -0.035), y, D / 2 + 0.04), 0x4ea84a, true));
+      }
+    }
+  }
+  let crystals: THREE.Group | null = null;
+  if (th.id === 'crystal') {
+    // clusters of prisms on the back of the cap, and smaller ones hanging under the rock
+    crystals = new THREE.Group();
+    const nC = kind === 'player' ? 3 : 2;
+    for (let c = 0; c < nC; c++) {
+      const cx = -W / 2 + 0.22 + ((c + 0.5) / nC) * (W - 0.44) + (rand() - 0.5) * 0.1;
+      const mat = (seed + c) % 3 === 0 ? crystalPinkMat : crystalMat;
+      for (let k = 0; k < 3; k++) {
+        const h = 0.2 + rand() * 0.26 - k * 0.05;
+        const prism = new THREE.Mesh(new THREE.ConeGeometry(0.05 + rand() * 0.025, h, 5).translate(0, h / 2, 0).rotateZ((k - 1) * 0.42 + (rand() - 0.5) * 0.2).translate(cx + (k - 1) * 0.06, -0.02, -D / 2 + 0.24 + (rand() - 0.5) * 0.1), mat);
+        crystals.add(prism);
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      const h = 0.18 + rand() * 0.2;
+      crystals.add(new THREE.Mesh(new THREE.ConeGeometry(0.05, h, 5).rotateX(Math.PI).translate((i ? 1 : -1) * W * 0.22, -H - h / 2, -0.2), i ? crystalMat : crystalPinkMat));
+    }
+  }
+  if (th.id === 'clock') {
+    // a brass rim round the cap with rivets, and gear teeth along the front of the body
+    parts.push(solid(roundedBox(W + 0.1, 0.07, D + 0.1, 0.03, 1).translate(0, -capH - 0.02, 0), BRASS));
+    for (let x = -W / 2 + 0.12; x <= W / 2 - 0.1; x += 0.2) {
+      parts.push(solid(new THREE.SphereGeometry(0.024, 6, 4).translate(x, -capH - 0.02, D / 2 + 0.06), tintHex(BRASS, 0.3)));
+    }
+    const teeth = Math.max(3, Math.round(W / 0.22));
+    for (let i = 0; i < teeth; i++) {
+      const x = -W / 2 + 0.12 + i * ((W - 0.24) / Math.max(1, teeth - 1));
+      parts.push(solid(roundedBox(0.09, 0.12, 0.06, 0.015, 1).translate(x, -H + 0.08, D / 2 + 0.02), shadeHex(BRASS, 0.82)));
+    }
+  }
   if (th.id === 'desert' && (seed % 2 === 0 || kind === 'player')) {
     const cx = kind === 'player' ? -W / 2 + 0.4 : W * 0.3;
     const cz = -D / 2 + 0.3;
@@ -334,7 +394,17 @@ export function buildLedge(wPx: number, hPx: number, th: Theme, seed: number, ki
     }
   }
 
-  let extras: THREE.Group | null = null;
+  if (kind === 'orbit') {
+    // it rides on a wheel: a brass hub and spokes behind it, an axle pin through the body
+    parts.push(solid(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 12).rotateX(Math.PI / 2).translate(0, -H / 2, -D / 2 - 0.02), BRASS));
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      parts.push(solid(new THREE.BoxGeometry(0.05, 0.5, 0.04).translate(0, 0.25, 0).rotateZ(a).translate(0, -H / 2, -D / 2 - 0.06), shadeHex(BRASS, 0.75)));
+    }
+    parts.push(solid(new THREE.TorusGeometry(0.5, 0.035, 6, 24).translate(0, -H / 2, -D / 2 - 0.06), shadeHex(BRASS, 0.9)));
+  }
+
+  let extras: THREE.Group | null = crystals;
   let glow: THREE.Sprite | null = null;
   let pennant: THREE.Mesh | null = null;
 

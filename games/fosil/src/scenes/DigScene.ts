@@ -1,5 +1,5 @@
 import { button, cssColor, iconButton, label, OyunScene, panel, progressBar, toast, type Button, type IconButton, type ProgressBar, STORE_BUILD } from '@oyun/core';
-import type { PauseReason } from '@oyun/core/pure';
+import { reviewMoment, type PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { gameOnline } from '../online';
 import { backgroundAware, session, type Session } from '../session';
@@ -121,6 +121,8 @@ export class DigScene extends OyunScene {
   private dailyButton!: Button;
   private holdState: { x: number; y: number; t0: number; ring: Phaser.GameObjects.Arc; text: Phaser.GameObjects.Text } | null = null;
   private ceremony: Phaser.GameObjects.Container | null = null;
+  /** The new-layer banner on screen, if any. */
+  private layerBanner: Phaser.GameObjects.Container | null = null;
   private ceremonyReady = false;
   /** A rank-up waiting for a quiet moment (never pops up under a finger that is still tapping). */
   private pendingRank = -1;
@@ -711,7 +713,9 @@ export class DigScene extends OyunScene {
     const L = this.layout;
     const Ly = at(LAYERS, layer);
     const y = this.site.top + 120;
+    this.layerBanner?.destroy(true);
     const box = this.add.container(L.cx, y).setDepth(720);
+    this.layerBanner = box;
     const g = this.add.graphics();
     g.fillStyle(0x000000, 0.55).fillRoundedRect(-330, -76, 660, 160, 28);
     Ly.bands.forEach((c, i) => g.fillStyle(c, 1).fillRect(-310, -58 + i * 24, 620, 24));
@@ -723,7 +727,19 @@ export class DigScene extends OyunScene {
     box.setScale(0.6, 0).setAlpha(0);
     this.tweens.add({ targets: box, scaleX: 1, scaleY: 1, alpha: 1, duration: 320, ease: 'Back.easeOut' });
     if (FX_ON) this.fx.emit(L.cx, y, 22, { texture: 'spark', tint: PALETTE.glint, speed: [160, 420], life: [0.5, 0.9], scale: [0.5, 1.1], drag: 1.5 });
-    this.tweens.add({ targets: box, y: y - 40, alpha: 0, delay: 2200, duration: 420, ease: 'Cubic.easeIn', onComplete: () => box.destroy(true) });
+    this.tweens.add({ targets: box, y: y - 40, alpha: 0, delay: 2200, duration: 420, ease: 'Cubic.easeIn', onComplete: () => this.dropLayerBanner(box) });
+  }
+
+  /** The new-layer banner leaves at once (a rank-up ceremony opens over it: the two titles collided). */
+  private dropLayerBanner(box = this.layerBanner, fast = false): void {
+    if (!box?.active) return;
+    if (this.layerBanner === box) this.layerBanner = null;
+    if (!fast) {
+      box.destroy(true);
+      return;
+    }
+    this.tweens.killTweensOf(box);
+    this.tweens.add({ targets: box, alpha: 0, duration: 140, onComplete: () => box.destroy(true) });
   }
 
   /** A colour moment (fever, relic, boss phase): a glow at the screen edges, never over the dig. */
@@ -1333,7 +1349,10 @@ export class DigScene extends OyunScene {
 
   private rankUp(rank: number): void {
     if (this.ceremony) return;
+    // a rank up: the App Store rating prompt, when it is time (core review.ts)
+    reviewMoment();
     this.ceremonyReady = false;
+    this.dropLayerBanner(this.layerBanner, true);
     const L = this.layout;
     const r = at(RANKS, rank);
     const box = this.add.container(0, 0).setDepth(960);
@@ -1810,9 +1829,12 @@ export class DigScene extends OyunScene {
     const next = this.tipQueue.shift();
     if (!next) return;
     const L = this.layout;
-    const box = this.add.container(L.cx, this.strip.y).setDepth(460);
     const t = label(this, 0, 0, next.text, { size: 28, color: 0xffffff, wrap: 600 });
     const h = Math.max(96, t.height + 30);
+    // Centred on the find strip, but a tall tip is lifted so its bottom edge stays above the
+    // streak label and the ad tag of the bottom row (they sat under it).
+    const bottomLimit = L.bottom - 190 - 84;
+    const box = this.add.container(L.cx, Math.min(this.strip.y, bottomLimit - h / 2)).setDepth(460);
     const g = this.add.graphics();
     g.fillStyle(PALETTE.shadow, 0.5).fillRoundedRect(-330, -h / 2 + 6, 660, h, 22);
     g.fillStyle(0x4a6a3a, 1).fillRoundedRect(-330, -h / 2, 660, h, 22);

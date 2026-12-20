@@ -70,10 +70,13 @@ export const BASE_HP: Record<EnemyType, number> = {
   mage: 34,
   // plate armour: a little more health, and arrows do a third (combat.ts ARMORED_RESIST)
   armored: 50,
+  // the seedpod is frail (its imps are the rest of it); the shellback is sturdy under its shell
+  splitter: 34,
+  turtle: 52,
 };
 
 /** Each chapter boss's health at its own chapter (endless cycles add 35 % per lap). */
-export const BOSS_HP: Record<BossKind, number> = { shields: 170, giant: 420, summoner: 380, warden: 520, magma: 640, tempest: 760 };
+export const BOSS_HP: Record<BossKind, number> = { shields: 170, giant: 420, summoner: 380, warden: 520, magma: 640, tempest: 760, thorn: 820, prism: 880, clock: 940 };
 
 /** hard: enemy health growth per difficulty level (≈ ×4.5 a chapter) */
 export const HARD_HP_GROWTH = 1.2;
@@ -123,7 +126,7 @@ export function enemyHp(type: EnemyType, level: number, d: Difficulty = 'classic
  * hard: boss health over the classic table. The first boss gets more: its shield ring alone went
  * down in five arrows and four seconds, the chapter's finale a formality.
  */
-export const HARD_BOSS_HP: Record<BossKind, number> = { shields: 2.4, giant: 1.3, summoner: 1.3, warden: 1.3, magma: 1.3, tempest: 1.3 };
+export const HARD_BOSS_HP: Record<BossKind, number> = { shields: 2.4, giant: 1.3, summoner: 1.3, warden: 1.3, magma: 1.3, tempest: 1.3, thorn: 1.3, prism: 1.3, clock: 1.3 };
 
 export function bossHp(kind: BossKind, lap: number, d: Difficulty = 'classic'): number {
   return Math.round(BOSS_HP[kind] * (d === 'hard' ? HARD_BOSS_HP[kind] : 1) * (1 + 0.35 * lap));

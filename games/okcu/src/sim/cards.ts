@@ -5,6 +5,7 @@ import { MASTERY_MAX, traitStats, WEAPONS, weaponDamage, weaponPerks, type Proje
 import { UPGRADE_EFFECT, type MetaLevels } from './meta';
 import { TUNING } from './tuning';
 import type { Difficulty } from './waves';
+import { FOCUS } from './focus';
 
 export const CARD_IDS = [
   'heavy',
@@ -31,6 +32,15 @@ export const CARD_IDS = [
   'blast',
   // hard only (the 3D build): deepens the selected weapon's signature (weapons.ts traitStats)
   'mastery',
+  // ability cards, offered from the second chapter on (see CARDS[id].from): they change how a
+  // run plays rather than a number (world.ts: ricochet, finisher, harvest, calm, aegis, bounty, deadeye)
+  'ricochet',
+  'finisher',
+  'harvest',
+  'calm',
+  'aegis',
+  'bounty',
+  'deadeye',
 ] as const;
 export type CardId = (typeof CARD_IDS)[number];
 
@@ -59,10 +69,18 @@ export const CARDS: Record<CardId, { max: number; weight: number; from?: number 
   blast: { max: 2, weight: 6, from: 2 },
   // offered from the second chapter, in hard only (see HARD_ONLY_CARDS)
   mastery: { max: MASTERY_MAX, weight: 7, from: 1 },
+  ricochet: { max: 2, weight: 5, from: 1 },
+  finisher: { max: 2, weight: 6, from: 1 },
+  harvest: { max: 3, weight: 6, from: 1 },
+  calm: { max: 2, weight: 5, from: 1 },
+  aegis: { max: 2, weight: 4, from: 1 },
+  bounty: { max: 2, weight: 4, from: 1 },
+  // rare: one copy, a different way to play (heads only)
+  deadeye: { max: 1, weight: 3, from: 1 },
 };
 
 /** cards only the 3D build ('hard') ever offers: classic's draws stay exactly as they were */
-export const HARD_ONLY_CARDS: readonly CardId[] = ['mastery'];
+export const HARD_ONLY_CARDS: readonly CardId[] = ['mastery', 'ricochet', 'finisher', 'harvest', 'calm', 'aegis', 'bounty', 'deadeye'];
 
 /**
  * Cards limited to some weapons (absent = every weapon); a card fits a weapon only if it changes
@@ -86,6 +104,7 @@ export const HARD_ONLY_CARDS: readonly CardId[] = ['mastery'];
  * - longsight: the 15-step preview already spans 0.48 s, the rocket's whole 0.48 s fuse - not
  *   for firework.
  * - blast: burst() uses the rocket's own radius and share, never the card's - not for firework.
+ * - ricochet: a boomerang already flies through and back, a rocket bursts on contact - not for either.
  */
 export const CARD_WEAPONS: Partial<Record<CardId, readonly WeaponId[]>> = {
   double: ['bow', 'crossbow', 'spear', 'boomerang', 'sling'],
@@ -96,6 +115,8 @@ export const CARD_WEAPONS: Partial<Record<CardId, readonly WeaponId[]>> = {
   overdraw: ['bow', 'crossbow', 'spear', 'sling', 'firework'],
   longsight: ['bow', 'crossbow', 'spear', 'boomerang', 'sling'],
   blast: ['bow', 'crossbow', 'spear', 'boomerang', 'sling'],
+  // a boomerang cuts through and comes back anyway; a rocket bursts: neither flies on
+  ricochet: ['bow', 'crossbow', 'spear', 'sling'],
 };
 
 /** Does card `id` do something with `weapon`? (classic is always the bow, which fits every card) */
@@ -187,6 +208,20 @@ export interface PlayerStats {
   blazeDps: number;
   blazeTime: number;
   blastMul: number;
+  /** focus: the enemies' clock share while it is up (FOCUS.enemySlow, calm: slower) and the meter each wave starts with */
+  focusSlow: number;
+  focusStart: number;
+  /** ricochet: on a knockout the arrow flies on to the nearest other archer, this share of its damage, up to `ricochets` times */
+  ricochetShare: number;
+  ricochets: number;
+  /** finisher: damage multiplier on archers at or under FINISHER_HP of their health (1 = none) */
+  finisherMul: number;
+  /** harvest: health back per knockout (a head knockout: ×HARVEST_HEAD) */
+  koHeal: number;
+  /** aegis: seconds after a bubble pops before it grows back (0 = never) */
+  shieldRegen: number;
+  /** deadeye: a head hit reloads at once */
+  headReload: boolean;
 }
 
 export function countCards(cards: readonly CardId[], id: CardId): number {
@@ -196,7 +231,13 @@ export function countCards(cards: readonly CardId[], id: CardId): number {
 }
 
 export const BASE_CRIT = 0.06;
-export const FOCUS_TIME = 5;
+export const FOCUS_TIME = FOCUS.time;
+/** finisher: what counts as wounded (share of max health) */
+export const FINISHER_HP = 0.4;
+/** harvest: a head knockout heals this many times as much */
+export const HARVEST_HEAD = 1.5;
+/** deadeye: head damage multiplier */
+export const DEADEYE_HEAD = 1.25;
 
 /**
  * 'hard' (the 3D build) moves power from the run's cards to the forged bow: heavy cards add
@@ -223,7 +264,7 @@ export function statsFor(held: readonly CardId[], meta: MetaLevels, d: Difficult
     projectile: wd.projectile,
     gravityMul: wd.gravityMul,
     speedMul: wd.speedMul,
-    headMul: wd.headMul * (hard ? tr.headMul : 1),
+    headMul: wd.headMul * (hard ? tr.headMul : 1) * (n('deadeye') > 0 ? DEADEYE_HEAD : 1),
     dmgMul: hard ? (1 + 0.2 * n('heavy')) * weaponDamage(meta.wlevel) ** HARD_BOW_POW * wd.dmgMul * tr.dmgMul : 1.3 ** n('heavy') * bowDamage(meta.bow),
     impulseMul: hard ? (1 + 0.22 * n('heavy')) * tr.impulseMul : 1.35 ** n('heavy'),
     volleys: 1 + n('double'),
@@ -236,10 +277,10 @@ export function statsFor(held: readonly CardId[], meta: MetaLevels, d: Difficult
     maxHp: TUNING.playerMaxHp + 25 * n('vitality') + UPGRADE_EFFECT.hp * meta.hp,
     appleHealMul: 1 + 0.6 * n('magnet'),
     appleRadiusMul: 1 + 1.1 * n('magnet'),
-    shieldCharges: n('shield'),
+    shieldCharges: n('shield') + (n('aegis') > 0 ? 1 : 0),
     previewMul: 1 + 0.6 * n('longsight'),
     lifesteal: 3 * n('vampire'),
-    coinMul: 1 + UPGRADE_EFFECT.coins * meta.coins,
+    coinMul: (1 + UPGRADE_EFFECT.coins * meta.coins) * (1 + 0.35 * n('bounty')),
     rerolls: 1 + meta.reroll,
     starterCard: meta.starter > 0,
     seek: n('seeker') > 0 ? 1.6 + 1.2 * n('seeker') : 0,
@@ -251,7 +292,7 @@ export function statsFor(held: readonly CardId[], meta: MetaLevels, d: Difficult
     crit: BASE_CRIT + 0.08 * n('keen'),
     critMul: hawk ? 2.2 : 1.75,
     focusGain: 1 + 0.5 * n('zen'),
-    focusTime: FOCUS_TIME + 2 * n('zen'),
+    focusTime: FOCUS_TIME + 2 * n('zen') + n('calm'),
     boomDmg: 24 * n('boom'),
     inferno: syn.includes('inferno'),
     frostTime: n('frost') > 0 ? 1.5 + 1 * n('frost') : 0,
@@ -265,6 +306,14 @@ export function statsFor(held: readonly CardId[], meta: MetaLevels, d: Difficult
     blazeDps: hard ? tr.blazeDps : 0,
     blazeTime: hard ? tr.blazeTime : 0,
     blastMul: hard ? tr.blastMul : 1,
+    focusSlow: FOCUS.enemySlow * FOCUS.calmSlow ** n('calm'),
+    focusStart: n('calm') > 0 ? 0.25 + 0.2 * n('calm') : 0,
+    ricochetShare: n('ricochet') > 0 ? 0.6 + 0.2 * (n('ricochet') - 1) : 0,
+    ricochets: n('ricochet'),
+    finisherMul: n('finisher') > 0 ? 1.5 + 0.3 * (n('finisher') - 1) : 1,
+    koHeal: n('harvest') > 0 ? 10 + 6 * (n('harvest') - 1) : 0,
+    shieldRegen: n('aegis') > 0 ? 12 - 4 * (n('aegis') - 1) : 0,
+    headReload: n('deadeye') > 0,
   };
 }
 
@@ -301,7 +350,7 @@ export function drawOffer(rng: Rng, held: readonly CardId[], n: number, chapter 
 }
 
 /** Card priority for a starting hand drafted automatically (chapter select). */
-export const DRAFT_ORDER: readonly CardId[] = ['vitality', 'heavy', 'quick', 'double', 'shield', 'split', 'keen', 'vampire', 'pierce', 'fire', 'frost', 'chain', 'blast', 'zen', 'seeker', 'overdraw', 'boom', 'bounce', 'magnet', 'longsight', 'mastery'];
+export const DRAFT_ORDER: readonly CardId[] = ['vitality', 'heavy', 'quick', 'double', 'shield', 'split', 'keen', 'vampire', 'pierce', 'fire', 'frost', 'chain', 'blast', 'zen', 'seeker', 'overdraw', 'boom', 'bounce', 'magnet', 'longsight', 'mastery', 'harvest', 'finisher', 'ricochet', 'aegis', 'calm', 'deadeye', 'bounty'];
 
 export function draftPick(offer: readonly CardId[]): number {
   for (const c of DRAFT_ORDER) {

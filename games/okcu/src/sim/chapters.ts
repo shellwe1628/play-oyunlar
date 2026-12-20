@@ -1,6 +1,9 @@
 /**
- * Run structure (pure): six chapters of seven stages, each in its own themed world, then
- * endless. Stage 4 brings the chapter's elite, stage 7 its boss; a bonus round follows every
+ * Run structure (pure): nine chapters of seven stages, each in its own themed world, then
+ * endless. Chapters 7 … 9 (Vine Jungle, Crystal Caverns, Clockwork Keep) bring the seedpod
+ * ('splitter': two imps burst out when it falls), the shellback ('turtle': only an arrow
+ * dropping onto it from above gets through its shell), floating treasure chests and platforms
+ * that orbit on clockwork wheels. Stage 4 brings the chapter's elite, stage 7 its boss; a bonus round follows every
  * chapter. Every stage lists its enemies, ledges (some slide, swing on a rope or bob on lava)
  * and props. Chapter 5 (Ember Caldera) adds ledges that rise and sink on the lava; chapter 6
  * (Sky Citadel) adds gusts that turn the wind around mid-stage.
@@ -22,11 +25,29 @@ import type { EnemyType } from './combat';
 import type { Difficulty } from './waves';
 
 export const STAGES = 7;
-export const CHAPTERS = 6;
+export const CHAPTERS = 9;
+/**
+ * Boss Rush (modes.ts) keeps the first six chapters' bosses: a full rush is already a long
+ * fight, and its bests and bands were measured on six (the save's `rush` best stays comparable).
+ */
+export const RUSH_CHAPTERS = 6;
+/** chapter index of the sky citadel (chapter 6), whose boss's first knockout grants the celestial look */
+export const SKY_CHAPTER = 5;
 /** first wave of endless mode */
 export const ENDLESS_WAVE = CHAPTERS * STAGES + 1;
 
-export type BossKind = 'shields' | 'giant' | 'summoner' | 'warden' | 'magma' | 'tempest';
+export type BossKind = 'shields' | 'giant' | 'summoner' | 'warden' | 'magma' | 'tempest' | 'thorn' | 'prism' | 'clock';
+/**
+ * Chapters 7 … 9 bring bosses of their own that fight with an older boss's moves (the same
+ * special, timers and phases), on their own health, look and arena: the vine witch (`thorn`)
+ * summons like the summoner, the crystal sentinel (`prism`) casts the warden's orbs, the
+ * clockwork marshal (`clock`) turns the wind like the storm caller.
+ */
+export const BOSS_BASE: Record<BossKind, BossKind> = { shields: 'shields', giant: 'giant', summoner: 'summoner', warden: 'warden', magma: 'magma', tempest: 'tempest', thorn: 'summoner', prism: 'warden', clock: 'tempest' };
+/** The boss whose moves `kind` uses (itself for the first six). */
+export function bossBase(kind: BossKind | null): BossKind | null {
+  return kind ? BOSS_BASE[kind] : null;
+}
 export type BonusKind = 'gallery' | 'apples' | 'defend';
 export type ObjectiveKind = 'noHit' | 'fast' | 'heads' | 'multi';
 
@@ -41,9 +62,19 @@ export interface LedgeDef {
   swing?: { amp: number; speed: number };
   /** rises and sinks (floats on the lava): amplitude px, angular speed rad/s */
   bob?: { amp: number; speed: number };
+  /** circles its spot (a clockwork wheel): radius px, angular speed rad/s (the circle is squashed to ORBIT_SQUASH in height) */
+  orbit?: { amp: number; speed: number };
 }
 
-export type PropDef = { kind: 'barrel'; on: number } | { kind: 'rock'; above: number };
+/** orbit ledges: the circle's height over its width */
+export const ORBIT_SQUASH = 0.6;
+
+/**
+ * Stage props: an explosive barrel on an island, a rock hanging on a rope above one, and (from
+ * chapter 7) a floating treasure chest above one: an arrow that hits it bursts it for coins and a
+ * little health (world.ts CHEST). It bobs on its own and pays nothing in a mode.
+ */
+export type PropDef = { kind: 'barrel'; on: number } | { kind: 'rock'; above: number } | { kind: 'chest'; above: number };
 
 /**
  * Stage modifiers (hard only): a rock ceiling that stops every projectile above it (no high
@@ -68,7 +99,7 @@ export interface StageDef {
 }
 
 export interface ChapterDef {
-  id: 'meadow' | 'snow' | 'desert' | 'night' | 'volcano' | 'sky';
+  id: 'meadow' | 'snow' | 'desert' | 'night' | 'volcano' | 'sky' | 'jungle' | 'crystal' | 'clock';
   theme: number;
   boss: BossKind;
   bonus: BonusKind;
@@ -142,9 +173,32 @@ const PAIRS = [
   { x: 530, y: 460, w: 110 },
 ] as const;
 
+/** the jungle: islands hung in the canopy, two of them on vines over the gap */
+const F = [
+  { x: 400, y: 850, w: 150 },
+  { x: 530, y: 700, w: 140 },
+  { x: 350, y: 560, w: 140 },
+  { x: 530, y: 420, w: 140 },
+] as const;
+/** the grotto: crystal shelves stepping up into the dark, wide enough for a shell-backed archer */
+const G = [
+  { x: 460, y: 880, w: 150 },
+  { x: 330, y: 700, w: 140 },
+  { x: 520, y: 600, w: 150 },
+  { x: 400, y: 440, w: 140 },
+] as const;
+/** the keep: brass platforms on the arms of great wheels (some of them orbit) */
+const H = [
+  { x: 420, y: 860, w: 140 },
+  { x: 540, y: 720, w: 130 },
+  { x: 360, y: 600, w: 130 },
+  { x: 520, y: 430, w: 140 },
+] as const;
+
 const slide = (l: LedgeDef, amp = 60, speed = 0.9): LedgeDef => ({ ...l, w: Math.min(l.w, 150), slide: { amp, speed } });
 const swing = (l: LedgeDef, amp = 55, speed = 1.1): LedgeDef => ({ ...l, w: Math.min(l.w, 140), swing: { amp, speed } });
 const bob = (l: LedgeDef, amp = 42, speed = 1): LedgeDef => ({ ...l, bob: { amp, speed } });
+const orbit = (l: LedgeDef, amp = 40, speed = 0.8): LedgeDef => ({ ...l, w: Math.min(l.w, 130), orbit: { amp, speed } });
 const with_ = (base: readonly LedgeDef[], i: number, f: (l: LedgeDef) => LedgeDef): LedgeDef[] => base.map((l, k) => (k === i ? f(l) : { ...l }));
 
 export const CHAPTER_DEFS: readonly ChapterDef[] = [
@@ -260,6 +314,66 @@ export const CHAPTER_DEFS: readonly ChapterDef[] = [
       { enemies: ['boss'], ledges: with_(BOSS, 1, (l) => slide(l, 30, 0.9)), boss: 'tempest', wind: 200 },
     ],
   },
+  {
+    // chapter 7: the seedpod splits into two imps when it falls; vines swing the islands
+    id: 'jungle',
+    theme: 6,
+    boss: 'thorn',
+    bonus: 'apples',
+    stages: [
+      { enemies: ['splitter', 'archer'], ledges: with_(F, 1, (l) => swing(l, 45)) },
+      { enemies: ['archer', 'splitter', 'healer'], ledges: F, props: [{ kind: 'chest', above: 2 }] },
+      { enemies: ['splitter', 'volley', 'jumper'], ledges: with_(with_(F, 1, (l) => swing(l, 50)), 3, (l) => swing(l, 40, 1.2)), props: [{ kind: 'barrel', on: 0 }] },
+      { enemies: ['elite', 'splitter', 'healer'], ledges: with_(F, 2, (l) => swing(l, 45, 1.1)), elite: true, props: [{ kind: 'chest', above: 1 }] },
+      { enemies: ['mage', 'splitter', 'cover', 'archer'], ledges: with_(F, 3, (l) => slide(l, 45)), props: [{ kind: 'rock', above: 1 }], hard: { enemies: ['mage', 'splitter', 'cover', 'armored'] } },
+      {
+        enemies: ['splitter', 'splitter', 'bomber', 'healer'],
+        ledges: with_(with_(F, 0, (l) => swing(l, 40)), 2, (l) => swing(l, 50, 0.9)),
+        props: [{ kind: 'chest', above: 3 }, { kind: 'barrel', on: 1 }],
+        hard: { mod: 'fog' },
+      },
+      { enemies: ['boss'], ledges: with_(with_(BOSS, 1, (l) => swing({ ...l, x: 340 }, 40)), 2, (l) => swing({ ...l, x: 545 }, 35, 1.2)), boss: 'thorn' },
+    ],
+  },
+  {
+    // chapter 8: the shellback's shell turns every arrow that does not drop onto it from above
+    id: 'crystal',
+    theme: 7,
+    boss: 'prism',
+    bonus: 'gallery',
+    stages: [
+      // (shellbacks stand on the upper shelves, open to the sky: a lob can drop onto them)
+      { enemies: ['archer', 'archer', 'turtle'], ledges: G, props: [{ kind: 'chest', above: 0 }] },
+      { enemies: ['mage', 'archer', 'turtle'], ledges: with_(G, 2, (l) => slide(l, 45)) },
+      { enemies: ['catcher', 'splitter', 'turtle'], ledges: G, props: [{ kind: 'rock', above: 2 }, { kind: 'chest', above: 3 }], hard: { mod: 'fog' } },
+      { enemies: ['elite', 'healer', 'turtle'], ledges: with_(G, 1, (l) => bob(l, 34, 1)), elite: true },
+      { enemies: ['ward', 'volley', 'turtle', 'archer'], ledges: with_(G, 3, (l) => swing(l, 40)), props: [{ kind: 'chest', above: 1 }, { kind: 'barrel', on: 0 }], hard: { enemies: ['ward', 'armored', 'turtle', 'volley'] } },
+      { enemies: ['healer', 'bomber', 'turtle', 'turtle'], ledges: with_(with_(G, 0, (l) => slide(l, 40)), 2, (l) => bob(l, 36, 1.1)), props: [{ kind: 'chest', above: 3 }] },
+      { enemies: ['boss'], ledges: with_(BOSS, 2, (l) => bob(l, 34, 1)), boss: 'prism' },
+    ],
+  },
+  {
+    // chapter 9: platforms ride round on clockwork wheels, the wind turns on the hour
+    id: 'clock',
+    theme: 8,
+    boss: 'clock',
+    bonus: 'defend',
+    stages: [
+      { enemies: ['archer', 'archer', 'turtle'], ledges: with_(H, 1, (l) => orbit(l)), wind: 160, gust: 6 },
+      { enemies: ['splitter', 'mage', 'shield'], ledges: with_(H, 2, (l) => orbit(l, 45, 0.7)), wind: 170, gust: 6, props: [{ kind: 'chest', above: 3 }], hard: { enemies: ['splitter', 'armored', 'shield'] } },
+      { enemies: ['volley', 'catcher', 'turtle', 'bomber'], ledges: with_(with_(H, 0, (l) => orbit(l, 35, 0.9)), 3, (l) => orbit(l, 40, 0.7)), wind: 180, gust: 5.5, props: [{ kind: 'barrel', on: 1 }] },
+      { enemies: ['elite', 'ward', 'turtle'], ledges: with_(H, 2, (l) => orbit(l, 40, 0.8)), elite: true, wind: 180, gust: 5.5, props: [{ kind: 'chest', above: 1 }] },
+      { enemies: ['splitter', 'cover', 'turtle', 'mage'], ledges: with_(H, 3, (l) => orbit(l, 45, 0.8)), wind: 190, gust: 5, hard: { mod: 'movingBase' } },
+      {
+        enemies: ['healer', 'splitter', 'turtle', 'volley'],
+        ledges: with_(with_(H, 1, (l) => orbit(l, 40, 0.9)), 2, (l) => swing(l, 45)),
+        wind: 200,
+        gust: 5,
+        props: [{ kind: 'chest', above: 0 }, { kind: 'rock', above: 3 }],
+      },
+      { enemies: ['boss'], ledges: with_(with_(BOSS, 1, (l) => orbit({ ...l, x: 335, y: 490 }, 35, 0.8)), 2, (l) => orbit({ ...l, x: 545, y: 430 }, 35, 1)), boss: 'clock', wind: 180 },
+    ],
+  },
 ];
 
 export interface StagePos {
@@ -279,7 +393,7 @@ export function stageOf(wave: number): StagePos {
     return { chapter, stage: ((w - 1) % STAGES) + 1, endless: false, theme: CHAPTER_DEFS[chapter]!.theme };
   }
   const k = w - ENDLESS_WAVE;
-  return { chapter: CHAPTERS, stage: (k % STAGES) + 1, endless: true, theme: Math.floor(k / STAGES) % CHAPTERS };
+  return { chapter: CHAPTERS, stage: (k % STAGES) + 1, endless: true, theme: CHAPTER_DEFS[Math.floor(k / STAGES) % CHAPTERS]!.theme };
 }
 
 /**
@@ -288,11 +402,12 @@ export function stageOf(wave: number): StagePos {
  * level L, seeds 1 … 8 (rng 1000 + seed), `startChapter` c to `untilWave chapterStart(c + 1)`;
  * the lowest L (binary search, never below the previous chapter's) at which ≥ 6 of 8 runs clear
  * the chapter: 1, 4, 8, 14, 14, 14. Chapters 5 and 6 already clear at chapter 4's level, so they
- * are set one level above the chapter before (15, 16) to keep the ladder rising. The numbers are
+ * are set one level above the chapter before (15, 16) to keep the ladder rising; chapters 7 … 9
+ * (2026-12) carry on the same way, a level a chapter (17, 18, 19). The numbers are
  * powerOf at those levels with no shop levels: round(100 × weaponDamage(L)).
  */
-export const RECOMMENDED_LEVEL: readonly number[] = [1, 4, 8, 14, 15, 16];
-export const RECOMMENDED_POWER: readonly number[] = [100, 132, 174, 252, 265, 278];
+export const RECOMMENDED_LEVEL: readonly number[] = [1, 4, 8, 14, 15, 16, 17, 18, 19];
+export const RECOMMENDED_POWER: readonly number[] = [100, 132, 174, 252, 265, 278, 291, 304, 317];
 
 /** First wave of a chapter (CHAPTERS = endless). */
 export function chapterStart(chapter: number): number {
@@ -303,10 +418,12 @@ export function chapterStart(chapter: number): number {
  * Difficulty level at each chapter's first stage, and its rise per stage. Chapters 5 and 6
  * carry on from chapter 4's last stage (23): the caldera at +0.5 a stage (its bombs and
  * floating ledges are the test), the citadel at +0.8, so neither opens with a cliff (the
- * 'hard' curves also flatten above HARD_LATE_LEVEL, see waves.ts).
+ * 'hard' curves also flatten above HARD_LATE_LEVEL, see waves.ts). Chapters 7 … 9 climb gently,
+ * +0.3 a stage from 32.2 (the old endless start, +0.4 over the citadel's last stage), +0.4
+ * between them: their new enemies, chests and moving platforms are the test, not bigger numbers.
  */
-export const LEVEL_BASE: readonly number[] = [1, 3.5, 10.5, 17, 23.5, 27];
-export const LEVEL_STEP: readonly number[] = [0.2, 1, 1, 1, 0.5, 0.8];
+export const LEVEL_BASE: readonly number[] = [1, 3.5, 10.5, 17, 23.5, 27, 32.2, 34.4, 36.6];
+export const LEVEL_STEP: readonly number[] = [0.2, 1, 1, 1, 0.5, 0.8, 0.3, 0.3, 0.3];
 /**
  * hard (the 3D build): the meadow opens a step up and climbs three times as fast as classic's
  * (1.6 … 3.46, just under the snow's 3.5), so the first stages already shoot back with intent.
@@ -328,10 +445,10 @@ export const HARD_SURGE_STAGE = STAGES - 1;
  * Elite affixes (hard only): the chapter elite (stage 4) arrives with one trait that grows the
  * threat step by step through the run. Meadow: none (it teaches the elite); snow: swift (draws and
  * rests ×AFFIX.swift); desert: tough (×AFFIX.tough health); night: mending (heals AFFIX.regen of
- * its health a second once AFFIX.regenDelay s pass without a hit, and never while burning); caldera and citadel two at once. Endless laps cycle them.
+ * its health a second once AFFIX.regenDelay s pass without a hit, and never while burning); caldera, citadel, jungle and crystal two at once, the clockwork keep all three. Endless laps cycle them.
  */
 export type EliteAffix = 'swift' | 'tough' | 'regen';
-export const ELITE_AFFIXES: readonly (readonly EliteAffix[])[] = [[], ['swift'], ['tough'], ['regen'], ['swift', 'tough'], ['tough', 'regen']];
+export const ELITE_AFFIXES: readonly (readonly EliteAffix[])[] = [[], ['swift'], ['tough'], ['regen'], ['swift', 'tough'], ['tough', 'regen'], ['swift', 'regen'], ['swift', 'tough'], ['swift', 'tough', 'regen']];
 export const AFFIX = { swift: 0.72, tough: 1.35, regen: 0.025, regenDelay: 2 } as const;
 const ENDLESS_AFFIXES: readonly (readonly EliteAffix[])[] = [['swift', 'tough'], ['tough', 'regen'], ['swift', 'regen'], ['swift', 'tough', 'regen']];
 
@@ -353,7 +470,7 @@ export function dangerOf(wave: number, d: Difficulty = 'classic'): number {
   return L < 4 ? 1 : L < 11 ? 2 : L < 18 ? 3 : L < 26 ? 4 : 5;
 }
 /** endless: the level after the last chapter, +1 per wave */
-export const ENDLESS_LEVEL = 32.5;
+export const ENDLESS_LEVEL = 38.8;
 
 /**
  * Difficulty level of a wave: drives enemy health, damage, aim and timing (the same curves
@@ -377,6 +494,8 @@ const ENDLESS_POOL: readonly { type: EnemyType; weight: number }[] = [
   { type: 'ward', weight: 2 },
   { type: 'volley', weight: 2 },
   { type: 'mage', weight: 2 },
+  { type: 'splitter', weight: 2 },
+  { type: 'turtle', weight: 2 },
 ];
 
 /** hard's endless pool: the same, and the plate-armoured archer */
@@ -392,7 +511,7 @@ function pick(rng: Rng, d: Difficulty): EnemyType {
   return 'archer';
 }
 
-const ENDLESS_BOSSES: readonly BossKind[] = ['shields', 'giant', 'summoner', 'warden', 'magma', 'tempest'];
+const ENDLESS_BOSSES: readonly BossKind[] = ['shields', 'giant', 'summoner', 'warden', 'magma', 'tempest', 'thorn', 'prism', 'clock'];
 
 /**
  * The stage to play at a wave (endless stages are drawn from the wave rng). hard plays a
@@ -407,7 +526,7 @@ export function stageDef(wave: number, rng: Rng, d: Difficulty = 'classic'): Sta
     return { ...rest, ...hard };
   }
   const cycle = Math.floor((wave - ENDLESS_WAVE) / STAGES);
-  const bases = p.theme === 4 ? [D, B, C] : p.theme === 5 ? [E, A, C] : [A, B, C];
+  const bases = p.theme === 4 ? [D, B, C] : p.theme === 5 ? [E, A, C] : p.theme === 6 ? [F, A, C] : p.theme === 7 ? [G, B, C] : p.theme === 8 ? [H, A, B] : [A, B, C];
   if (p.stage === STAGES) {
     const boss = ENDLESS_BOSSES[cycle % ENDLESS_BOSSES.length]!;
     const def = CHAPTER_DEFS[ENDLESS_BOSSES.indexOf(boss)]!.stages[STAGES - 1]!;
@@ -422,14 +541,17 @@ export function stageDef(wave: number, rng: Rng, d: Difficulty = 'classic'): Sta
   const r = rng.next();
   // the caldera's world floats its ledges on the lava; the others slide or swing them
   if (p.theme === 4 && r < 0.65) ledges = with_(ledges, mover, (l) => bob(l, 40));
+  else if (p.theme === 8 && r < 0.65) ledges = with_(ledges, mover, (l) => orbit(l, 40));
   else if (r < 0.35) ledges = with_(ledges, mover, (l) => slide(l, 55));
   else if (r < 0.65) ledges = with_(ledges, mover, (l) => swing(l));
   const props: PropDef[] = [];
   if (rng.chance(0.5)) props.push({ kind: 'barrel', on: rng.int(0, n - 1) });
   if (rng.chance(0.4)) props.push({ kind: 'rock', above: rng.int(0, n - 1) });
+  // the worlds of chapters 7 … 9 float a treasure chest now and then
+  if (p.theme >= 6 && p.theme < CHAPTERS && rng.chance(0.5)) props.push({ kind: 'chest', above: rng.int(0, n - 1) });
   const def: StageDef = { enemies, ledges, props, elite: p.stage === 4 };
-  if (p.theme === 1 || p.theme === 5 || rng.chance(0.2)) def.wind = 160 + 15 * Math.min(8, cycle) + rng.range(0, 60);
-  if (p.theme === 5) def.gust = 5;
+  if (p.theme === 1 || p.theme === 5 || p.theme === 8 || rng.chance(0.2)) def.wind = 160 + 15 * Math.min(8, cycle) + rng.range(0, 60);
+  if (p.theme === 5 || p.theme === 8) def.gust = 5;
   return def;
 }
 
@@ -468,7 +590,7 @@ export function fieldSpan(wave: number, d: Difficulty = 'classic'): number {
  * hard (the 3D build): the field widens a little every chapter from the second, 1.3 in endless
  * (never narrower than classic's; classic keeps its own values above).
  */
-const HARD_SPANS: readonly number[] = [1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3];
+const HARD_SPANS: readonly number[] = [1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.25, 1.3, 1.3, 1.3];
 /** the biggest span a hard wave uses */
 export const HARD_MAX_SPAN = 1.3;
 /** the biggest span any classic wave uses (renderers size their bakes for it) */
@@ -511,13 +633,13 @@ export function growLayout(base: readonly LedgeDef[], span: number, extra = true
   const right = fieldRight(span) - EDGE_PAD;
   // room above for an archer, and never so high that a full-power shot cannot reach its head
   const top = Math.max(fieldTop(span) + TOP_PAD, HIGHEST);
-  const reach = (l: LedgeDef) => l.w + (l.slide?.amp ?? 0) + (l.swing?.amp ?? 0);
+  const reach = (l: LedgeDef) => l.w + (l.slide?.amp ?? 0) + (l.swing?.amp ?? 0) + (l.orbit?.amp ?? 0);
   // the strongest spread that keeps every island (and its slide, swing or bob) inside the view
   let k = 1 + (span - 1) * 2.6;
   for (const l of out) {
     const cx = l.x + l.w / 2;
-    const amp = (l.slide?.amp ?? 0) + (l.swing?.amp ?? 0);
-    const bob = l.bob?.amp ?? 0;
+    const amp = (l.slide?.amp ?? 0) + (l.swing?.amp ?? 0) + (l.orbit?.amp ?? 0);
+    const bob = (l.bob?.amp ?? 0) + (l.orbit?.amp ?? 0) * ORBIT_SQUASH;
     if (cx > BOW_X) k = Math.min(k, (right - l.w / 2 - amp - BOW_X) / (cx - BOW_X));
     if (l.y < BOW_Y) k = Math.min(k, (BOW_Y - top - bob) / (BOW_Y - l.y));
     if (l.y > BOW_Y) k = Math.min(k, (LOW_Y - bob - BOW_Y) / (l.y - BOW_Y));
@@ -528,7 +650,8 @@ export function growLayout(base: readonly LedgeDef[], span: number, extra = true
     l.y = Math.round(BOW_Y + (l.y - BOW_Y) * k);
   }
   const W = 140;
-  const clear = (m: LedgeDef) => out.every((o) => m.x + m.w + 44 < o.x - (o.slide?.amp ?? 0) - (o.swing?.amp ?? 0) || o.x + reach(o) + 44 < m.x || m.y + 160 < o.y - (o.bob?.amp ?? 0) || o.y + (o.bob?.amp ?? 0) + 160 < m.y);
+  const yAmp = (o: LedgeDef) => (o.bob?.amp ?? 0) + (o.orbit?.amp ?? 0) * ORBIT_SQUASH;
+  const clear = (m: LedgeDef) => out.every((o) => m.x + m.w + 44 < o.x - (o.slide?.amp ?? 0) - (o.swing?.amp ?? 0) - (o.orbit?.amp ?? 0) || o.x + reach(o) + 44 < m.x || m.y + 160 < o.y - yAmp(o) || o.y + yAmp(o) + 160 < m.y);
   // nor in the way of a shot: off the straight line from the player's bow to every archer, and
   // not right above an island (it would roof it over: no lob over a shield or a wall)
   const inWay = (m: LedgeDef) =>

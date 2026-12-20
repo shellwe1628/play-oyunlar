@@ -240,7 +240,7 @@ export interface ViewRange {
 }
 
 /** The stretch of the track a pose can show (for culling), clamped to what the pools hold. */
-export function viewRange(p: Pose, out: ViewRange = { below: 380, above: 1000 }): ViewRange {
+export function viewRange(p: Pose, out: ViewRange = { below: 380, above: 1000 }, viewH = VIEW_H): ViewRange {
   const m = poseMatrix(p, scratch);
   const det = m.a * m.d - m.b * m.c;
   let lo = 0;
@@ -248,7 +248,7 @@ export function viewRange(p: Pose, out: ViewRange = { below: 380, above: 1000 })
   if (Math.abs(det) > 0.05) {
     for (let k = 0; k < 4; k++) {
       const sx = (k & 1 ? VIEW_W : 0) - p.ax;
-      const sy = (k & 2 ? VIEW_H : 0) - p.ay;
+      const sy = (k & 2 ? viewH : 0) - p.ay;
       // Inverse of M: the normal-view offset whose image is this corner; ahead = -dy.
       const dy = (-m.b * sx + m.a * sy) / det;
       if (-dy > hi) hi = -dy;

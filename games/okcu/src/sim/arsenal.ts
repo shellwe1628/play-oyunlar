@@ -4,7 +4,7 @@
  * `SaveData.arsenal`; the old forged bow (`SaveData.bow`) stays for the 2D game and as the
  * migration source.
  */
-import { CHAPTERS } from './chapters';
+import { RUSH_CHAPTERS, SKY_CHAPTER } from './chapters';
 import { progressScore } from './progress';
 import { levelForBow, WEAPON_IDS, WEAPON_MAX, WEAPONS, weaponDamage, type WeaponId } from './weapons';
 import type { SaveData } from './meta';
@@ -95,12 +95,12 @@ const nat = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 const dayStr = (v: unknown): string => (typeof v === 'string' && DAY_FORMAT.test(v) ? v : '');
 
 /**
- * Any stored value → a valid mode save: bests whole and non-negative, at most CHAPTERS bosses, no
+ * Any stored value → a valid mode save: bests whole and non-negative, at most RUSH_CHAPTERS bosses, no
  * time without a boss; the chest count only with a real day key.
  */
 export function repairModeSave(v: unknown): ModeSave {
   const o = obj(v);
-  const rush = Math.min(CHAPTERS, nat(o.rush));
+  const rush = Math.min(RUSH_CHAPTERS, nat(o.rush));
   const t = typeof o.rushTime === 'number' && Number.isFinite(o.rushTime) && o.rushTime > 0 ? Math.round(o.rushTime * 10) / 10 : 0;
   const chestDay = dayStr(o.chestDay);
   return { blitz: nat(o.blitz), rush, rushTime: rush > 0 ? t : 0, chestDay, chestsUsed: chestDay ? nat(o.chestsUsed) : 0 };
@@ -171,7 +171,7 @@ export function migrateArsenal(save: SaveData): void {
     if (c !== null && (save.bosses[c] ?? 0) > 0) a.weapons[id].owned = true;
   }
   // the sky boss (chapter index 5) beaten before the arsenal: its celestial look comes along
-  if ((save.bosses[CHAPTERS - 1] ?? 0) > 0) a.celestial = true;
+  if ((save.bosses[SKY_CHAPTER] ?? 0) > 0) a.celestial = true;
   a.chests.push('gold');
   a.welcome = true;
   a.migrated = true;

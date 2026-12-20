@@ -44,6 +44,9 @@ interface Slot {
   sizeSet: number;
 }
 
+/** the lowest row of the in-run HUD (paint.ts HUD.top 64 + objective line at +158 + its height) */
+const HUD_FLOOR = 270;
+
 export class TextFx {
   private readonly layer: HTMLDivElement;
   private readonly hits: Slot[] = [];
@@ -71,6 +74,11 @@ export class TextFx {
     for (let i = 0; i < HITS; i++) this.hits.push(make('num'));
     for (let i = 0; i < CALLS; i++) this.calls.push(make('call'));
     for (let i = 0; i < FLOATS; i++) this.floats.push(make('float'));
+  }
+
+  /** Hit numbers and words stay under the HUD (health, coins, pause, wave line, stage track) and inside the edges. */
+  private static clampX(x: number): number {
+    return Math.min(LOGICAL_W - 110, Math.max(110, x));
   }
 
   private find(id: number, kind: Slot['kind']): Slot | undefined {
@@ -115,8 +123,8 @@ export class TextFx {
     s.id = id;
     s.total = dmg;
     s.life = 0.95;
-    s.x = x + 34;
-    s.y = y - 40;
+    s.x = TextFx.clampX(x + 34);
+    s.y = Math.max(HUD_FLOOR + 40, y - 40);
     s.size = big ? 54 : 44;
     s.stroke = 9;
     s.scale = 1.4;
@@ -131,8 +139,8 @@ export class TextFx {
     s.id = id;
     s.total = 0;
     s.life = 0.9;
-    s.x = x;
-    s.y = y - 120;
+    s.x = TextFx.clampX(x);
+    s.y = this.freeY(this.hits, 'word', s, s.x, Math.max(HUD_FLOOR, y - 120), size);
     s.size = size;
     s.stroke = 9;
     s.scale = 0.5;
@@ -144,7 +152,8 @@ export class TextFx {
     const s = this.take(this.calls);
     s.life = 1.08;
     s.x = LOGICAL_W / 2;
-    s.y = 450;
+    // two call-outs at once (a loot word and a streak) stack instead of printing over each other
+    s.y = this.freeY(this.calls, 'call', s, s.x, 450, size);
     s.size = size;
     s.stroke = Math.round(size / 5);
     s.tilt = -6 + Math.random() * 12;
@@ -161,6 +170,17 @@ export class TextFx {
     s.stroke = 8;
     s.rise = rise;
     this.show(s, text, color);
+  }
+
+  /** The first height from `y` down where a new text of `size` clears the live ones of its kind. */
+  private freeY(list: Slot[], kind: Slot['kind'], self: Slot, x: number, y: number, size: number): number {
+    let at = y;
+    for (let tries = 0; tries < 6; tries++) {
+      const hit = list.find((o) => o !== self && o.active && (o.kind === kind || kind === 'call') && Math.abs(o.x - x) < 420 && Math.abs(o.y - at) < (o.size + size) * 0.5);
+      if (!hit) return at;
+      at = hit.y + (hit.size + size) * 0.55;
+    }
+    return at;
   }
 
   clear(): void {

@@ -19,6 +19,8 @@ export const CORE_STRINGS = defineStrings({
     'core.noAd': 'No ad available right now, try again later',
     /** the privacy policy link on the main menu (openExternal) */
     'core.privacy': 'Privacy',
+    /** the App Store "write a review" link on the main menu (iOS store builds, review.ts) */
+    'core.rate': 'Rate ★',
   },
   tr: {
     'core.play': 'Oyna',
@@ -35,6 +37,7 @@ export const CORE_STRINGS = defineStrings({
     'core.ad': 'REKLAM',
     'core.noAd': 'Şu an reklam yok, sonra tekrar dene',
     'core.privacy': 'Gizlilik',
+    'core.rate': 'Değerlendir ★',
   },
 });
 export type CoreStringKey = keyof typeof CORE_STRINGS.en;

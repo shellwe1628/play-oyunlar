@@ -1,6 +1,7 @@
 import { createSaveStore, memoryStorage } from '@oyun/core/pure';
 import { describe, expect, it } from 'vitest';
 import { repairSave, saveOptions, SAVE_VERSION } from '../../src/save';
+import { CHAPTERS } from '../../src/sim/chapters';
 import { bowDamage } from '../../src/sim/bow';
 import { applyRunResult, buyUpgrade, freshRecords } from '../../src/sim/meta';
 
@@ -40,7 +41,7 @@ describe('game save', () => {
     // the new progress fields start fresh
     expect(s.data.records).toEqual(freshRecords());
     expect(s.data.feats).toEqual([]);
-    expect(s.data.bosses).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(s.data.bosses).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(s.data.chapter).toBe(0);
   });
 
@@ -72,7 +73,7 @@ describe('game save', () => {
     const r = repairSave(s.data);
     expect(r.upgrades.starter).toBe(0);
     expect(r.bow).toEqual({ level: 3, heat: 0, tries: 0 });
-    expect(r.records.chapter.length).toBe(6);
+    expect(r.records.chapter.length).toBe(CHAPTERS);
   });
 
   it('rejects a save whose coins are not a number', () => {

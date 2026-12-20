@@ -540,6 +540,19 @@ export class Outfit {
       this.ring.renderOrder = 5;
       this.group.add(this.ring);
     }
+    if (look.shell) {
+      // a domed shell on the back, a rim of horn round it (combat.ts SHELL: lob onto it)
+      this.wear('Spine1', mesh(geo('shellDome', () => new THREE.SphereGeometry(27, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 1.2, 0.75).translate(0, 126, -12)), shellMat ??= new THREE.MeshStandardMaterial({ color: 0x3fa34e, roughness: 0.45, metalness: 0.05, emissive: 0x16441e })));
+      this.wear('Spine1', mesh(geo('shellRim', () => new THREE.TorusGeometry(27, 2.6, 6, 22).scale(1, 1.2, 1).translate(0, 126, -12)), k.bone));
+      for (const [x, y] of [[0, 140], [-12, 120], [12, 120], [0, 108]] as const) {
+        this.wear('Spine1', mesh(geo(`shellPlate${x},${y}`, () => new THREE.CylinderGeometry(6.5, 7.5, 2, 6).rotateX(Math.PI / 2).translate(x, y, -12 - 19 + Math.abs(x) * 0.25 + Math.abs(y - 126) * 0.18)), k.bone));
+      }
+    }
+    if (look.pod) {
+      // a seed pod slung on the back, splitting along its seam (two imps inside)
+      this.wear('Spine1', mesh(geo('pod', () => new THREE.SphereGeometry(15, 14, 10).scale(1, 1.35, 0.9).translate(0, 132, -26)), k.leaf));
+      this.wear('Spine1', mesh(geo('podSeam', () => new THREE.TorusGeometry(15.2, 1.1, 5, 18).scale(1, 1.35, 1).rotateY(Math.PI / 2).translate(0, 132, -26)), podMat ??= new THREE.MeshBasicMaterial({ color: 0xffd84a })));
+    }
     if (look.sash) {
       this.wear('Spine1', mesh(geo('sash', () => new THREE.TorusGeometry(17.5, 1.9, 5, 20).scale(1, 1, 0.8).rotateZ(0.75).rotateX(Math.PI / 2 - 0.9).translate(0, 128, 0)), k.gold));
     }
@@ -613,5 +626,7 @@ export class Outfit {
   }
 }
 let healMat: THREE.Material | null = null;
+let shellMat: THREE.Material | null = null;
+let podMat: THREE.Material | null = null;
 let hexMat: THREE.Material | null = null;
 let wardMat: THREE.Material | null = null;

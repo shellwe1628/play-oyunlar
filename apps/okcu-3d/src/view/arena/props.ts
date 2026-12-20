@@ -111,6 +111,36 @@ function barrelGeometry(): THREE.BufferGeometry {
   return barrelGeo;
 }
 
+let chestGeo: THREE.BufferGeometry | null = null;
+/**
+ * The floating treasure chest (chapters 7 … 9), radius 1 (scaled to the simulation's radius):
+ * a wooden box with a domed lid, gold bands and lock, and a pair of little wings that flap.
+ */
+function chestGeometry(): THREE.BufferGeometry {
+  if (chestGeo) return chestGeo;
+  const WOOD = 0x9a5a2c;
+  const GOLDC = 0xffd04a;
+  const parts: THREE.BufferGeometry[] = [];
+  parts.push(solid(roundedBox(1.5, 0.8, 0.95, 0.08, 2).translate(0, -0.3, 0), WOOD));
+  parts.push(solid(new THREE.CylinderGeometry(0.48, 0.48, 1.5, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).scale(1, 0.9, 1).translate(0, 0.1, 0), tintHex(WOOD, 0.12)));
+  for (const x of [-0.5, 0.5]) {
+    parts.push(solid(new THREE.BoxGeometry(0.14, 0.84, 1.0).translate(x, -0.3, 0), GOLDC));
+    parts.push(solid(new THREE.CylinderGeometry(0.5, 0.5, 0.14, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).scale(1, 0.9, 1).translate(x, 0.1, 0), GOLDC));
+  }
+  parts.push(solid(roundedBox(0.3, 0.34, 0.12, 0.04, 1).translate(0, 0.02, 0.5), GOLDC));
+  parts.push(solid(new THREE.SphereGeometry(0.05, 6, 4).translate(0, -0.02, 0.57), INK));
+  chestGeo = merge(parts);
+  return chestGeo;
+}
+let wingGeo: THREE.BufferGeometry | null = null;
+function wingGeometry(): THREE.BufferGeometry {
+  if (wingGeo) return wingGeo;
+  const parts: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 3; k++) parts.push(solid(new THREE.SphereGeometry(0.34 - k * 0.06, 8, 5).scale(1, 0.32, 0.08).translate(0.32 + k * 0.08, -k * 0.13, 0), 0xffffff));
+  wingGeo = merge(parts);
+  return wingGeo;
+}
+
 const rockGeos = new Map<string, THREE.BufferGeometry>();
 /** A faceted boulder of radius 1 with a rope sling (scaled to the simulation's radius). */
 function rockGeometry(th: Theme, sling: boolean): THREE.BufferGeometry {
@@ -298,6 +328,8 @@ interface PropView {
   group: THREE.Group;
   barrel: THREE.Mesh;
   spark: THREE.Sprite;
+  chest: THREE.Group;
+  wings: [THREE.Mesh, THREE.Mesh];
   rock: THREE.Mesh;
   rope: THREE.Mesh;
   cutT: number;
@@ -388,10 +420,21 @@ export function createProps(scene: THREE.Scene, camera: THREE.Camera): PropsView
     spark.position.set(-m(18) * 0.4, m(46) / 2 + 0.12, 0.02);
     barrel.add(spark);
     const rock = shadowed(new THREE.Mesh(new THREE.BufferGeometry(), solidMat));
-    group.add(barrel, rock);
+    const chest = new THREE.Group();
+    chest.add(shadowed(new THREE.Mesh(chestGeometry(), solidMat)));
+    const wl = new THREE.Mesh(wingGeometry(), solidMat);
+    const wr = new THREE.Mesh(wingGeometry(), solidMat);
+    wl.position.set(0.7, 0.05, -0.1);
+    wr.position.set(-0.7, 0.05, -0.1);
+    wr.scale.x = -1;
+    const shine = new THREE.Sprite(sparkMat);
+    shine.scale.setScalar(2.6);
+    shine.position.z = -0.3;
+    chest.add(wl, wr, shine);
+    group.add(barrel, rock, chest);
     group.visible = false;
     scene.add(group);
-    return { group, barrel, spark, rock, rope: newRope(), cutT: -1, cutY: 0, theme: -1, pop: 0, on: false };
+    return { group, barrel, spark, chest, wings: [wl, wr], rock, rope: newRope(), cutT: -1, cutY: 0, theme: -1, pop: 0, on: false };
   }
 
   function makeWall(): WallView {
@@ -518,7 +561,19 @@ export function createProps(scene: THREE.Scene, camera: THREE.Camera): PropsView
         const k = 0.5 + 0.5 * easeOutBack(v.pop);
         v.group.visible = true;
         v.on = true;
-        if (p.kind === 'barrel') {
+        v.chest.visible = p.kind === 'chest';
+        if (p.kind === 'chest') {
+          // floats where the sim says, rocking a little; wings flap (reduced motion: still)
+          v.barrel.visible = false;
+          v.rock.visible = false;
+          v.rope.visible = false;
+          v.group.scale.setScalar(m(p.w) * k);
+          v.group.position.set(sx(p.x), sy(p.y), 0);
+          v.group.rotation.z = Math.sin(time * 1.7 + p.x) * 0.08;
+          const flap = Math.sin(time * 14 + p.x) * 0.55;
+          v.wings[0].rotation.z = flap;
+          v.wings[1].rotation.z = -flap;
+        } else if (p.kind === 'barrel') {
           v.barrel.visible = true;
           v.rock.visible = false;
           v.rope.visible = false;

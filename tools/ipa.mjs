@@ -218,7 +218,8 @@ function buildWeb(app, work) {
   run(join(BIN, 'vite'), ['build', '--base', './', '--outDir', join(work, 'www'), '--emptyOutDir'], {
     cwd: join(ROOT, app.source),
     // VITE_OYUN_STORE=1: no test hook, no URL switches, no web-portal adapter (tools/store-check.mjs)
-    env: { VITE_OYUN_PLATFORM: app.platform, ...admobViteEnv(app.ads), ...STORE_VITE_ENV },
+    // VITE_OYUN_VERSION/_BUNDLE: the "new version is out" card compares the build with the App Store (core update.ts)
+    env: { VITE_OYUN_PLATFORM: app.platform, VITE_OYUN_VERSION: app.version, VITE_OYUN_BUNDLE: app.bundleId, VITE_OYUN_APPLE_ID: app.ios?.appleId ?? '', ...admobViteEnv(app.ads), ...STORE_VITE_ENV },
   });
   const www = join(work, 'www');
   const js = filesUnder(www).filter((f) => f.endsWith('.js'));
@@ -300,11 +301,11 @@ function patchNative(app, work, info, sign) {
       return x.replace(re, 'rootViewController = OyunViewController()');
     });
   }
-  const sources = ['OyunViewController.swift'];
-  writeFileSync(
-    join(appDir, 'OyunViewController.swift'),
-    readFileSync(join(HERE, 'OyunViewController.swift'), 'utf8').replace('/*__PLUGINS__*/', gc ? 'bridge?.registerPluginInstance(GameCenterPlugin())' : '// no in-app plugins'),
-  );
+  // ReviewPlugin (the App Store's own rating prompt, core review.ts) goes into every app
+  const sources = ['OyunViewController.swift', 'ReviewPlugin.swift'];
+  copyFileSync(join(HERE, 'ReviewPlugin.swift'), join(appDir, 'ReviewPlugin.swift'));
+  const plugins = ['bridge?.registerPluginInstance(ReviewPlugin())', ...(gc ? ['bridge?.registerPluginInstance(GameCenterPlugin())'] : [])];
+  writeFileSync(join(appDir, 'OyunViewController.swift'), readFileSync(join(HERE, 'OyunViewController.swift'), 'utf8').replace('/*__PLUGINS__*/', plugins.join('\n        ')));
   if (gc) {
     copyFileSync(join(HERE, 'GameCenterPlugin.swift'), join(appDir, 'GameCenterPlugin.swift'));
     sources.push('GameCenterPlugin.swift');

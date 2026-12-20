@@ -273,7 +273,7 @@ async function sampleWalls(page: Page, track: Track): Promise<Sample[]> {
       const kx = bmp.width / window.innerWidth;
       return points.map((p) => {
         const px = Math.round((rect.left + (p.x / 720) * rect.width) * kx);
-        const py = Math.round((rect.top + (p.y / 1280) * rect.height) * kx);
+        const py = Math.round((rect.top + (p.y / 720) * rect.width) * kx);
         const q = c.getImageData(px, py, 1, 1).data;
         return Math.round(0.299 * q[0]! + 0.587 * q[1]! + 0.114 * q[2]!);
       });

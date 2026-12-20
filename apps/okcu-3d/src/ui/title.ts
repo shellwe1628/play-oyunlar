@@ -23,9 +23,9 @@ import { powerOf } from '@sim/arsenal';
 import { CHAPTERS, RECOMMENDED_POWER } from '@sim/chapters';
 import { dailyChallenge, liveStreak } from '@sim/progress';
 import type { World } from '@sim/world';
-import { externalLink } from '@oyun/core/pure';
-import { calmMotion, EASE, el, fitText, iconCanvas, Label, pressable, roundButton, TAB_BAR_H, textWidth } from './dom';
-import { css, Gfx, rgba } from './gfx';
+import { externalLink, storeReviewUrl } from '@oyun/core/pure';
+import { calmMotion, EASE, el, fitText, iconCanvas, Label, pressable, roundButton, TAB_BAR_H } from './dom';
+import { css, type Gfx, rgba } from './gfx';
 import { PRIVACY_URL } from './online';
 import { todayKey } from './save';
 import type { Ui } from './screens';
@@ -61,7 +61,8 @@ export const EASY_COLOR = 0x7cf29c;
 export const TOUGH_COLOR = 0xffa23a;
 
 /** One colour per world (chapter theme order), for the chapter picker's island and rim. */
-const WORLD_TINT = [0x6fdc4f, 0x9fe8ff, 0xffb24a, 0x8f7bff, 0xff6b3a, 0xf5e27a, 0xff6fb5];
+// chapters 1-9, then endless (index 9)
+const WORLD_TINT = [0x6fdc4f, 0x9fe8ff, 0xffb24a, 0x8f7bff, 0xff6b3a, 0xf5e27a, 0x3fd27a, 0xb58bff, 0xe0a85a, 0xff6fb5];
 
 const STYLE = `
 .ok-m-part{position:absolute;width:0;height:0}
@@ -91,7 +92,7 @@ const STYLE = `
 .ok-m-play::after{content:'';position:absolute;top:-20px;bottom:-20px;width:90px;left:-140px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.7),rgba(255,255,255,0));transform:skewX(-18deg);animation:okm-shine 3.4s ease-in-out 1.2s infinite;pointer-events:none}
 @keyframes okm-shine{0%,62%{left:-140px}88%,100%{left:560px}}
 .ok-m-daily{position:absolute;border-radius:40px;border:4px solid ${css(PALETTE.gold)}}
-.ok-m-priv{position:absolute;left:-130px;top:-42px;width:260px;height:84px;display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none;font-size:26px;color:${css(PALETTE.cream)};text-decoration:underline;text-underline-offset:5px;text-shadow:0 2px 0 ${css(INK)},0 0 6px ${css(INK)};white-space:nowrap}
+.ok-m-priv{position:absolute;left:-90px;top:-26px;width:180px;height:52px;display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none;font-size:21px;color:${css(PALETTE.cream)};text-decoration:none;border-radius:26px;background:${rgba(INK, 0.42)};box-shadow:inset 0 0 0 2px ${rgba(0xffffff, 0.18)};white-space:nowrap}
 `;
 
 let styled = false;
@@ -217,93 +218,32 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     const played = game.mode;
     const where = played ? `${t(`mode.${played}`)} · ${t('mode.arena')}` : daily ? t('title.dailyOn', { d: todayKey() }) : chapter >= CHAPTERS ? t(`chapter.${CHAPTERS}`) : `${t('title.chapter', { n: chapter + 1 })} · ${t(`chapter.${chapter}`)}`;
 
-    // ---- the hanging sign: two ropes, a plank, the name in wobbly letters, an arrow stuck in it
+    // ---- the logo: the first word small and spaced in gold, the name big in white-to-gold metal
     const signTop = top + 112;
-    const signP = part(menuG, CX, signTop, 'translateY(-520px) rotate(-6deg)', 40);
-    const swing = el('div', 'ok-m-part', signP);
-    swing.style.cssText = 'left:0;top:0;transform-origin:0 -300px';
-    const BW = 548;
-    const BH = 214;
-    for (const x of [-BW / 2 + 70, BW / 2 - 80]) {
-      const rope = el('div', 'ok-m-rope', swing);
-      rope.style.cssText = `left:${x}px;top:-420px;height:440px`;
-    }
-    const board = el('div', 'ok-m-board', swing);
-    board.style.cssText = `left:${-BW / 2}px;top:0;width:${BW}px;height:${BH}px`;
+    const BH = 250;
+    const logoP = part(menuG, CX, signTop + 44, 'translateY(-90px)', 40);
+    const logo = el('div', 'ok-m-logo', logoP);
     const name = t('title.name');
     const cut = name.indexOf(' ');
-    const lines = cut > 0 ? [name.slice(0, cut), name.slice(cut + 1)] : [name];
-    const looks = lines.length > 1
-      ? [
-          { size: 58, color: PALETTE.cream, y: 60, stroke: 14, tilt: -2.5 },
-          { size: 96, color: PALETTE.gold, y: 146, stroke: 20, tilt: 1.5 },
-        ]
-      : [{ size: 84, color: PALETTE.gold, y: BH / 2, stroke: 18, tilt: 0 }];
-    const letterHosts: { host: HTMLElement; i: number }[] = [];
-    // two passes (outlines under every fill) so a letter's outline never covers its neighbour
-    for (const pass of ['under', 'over'] as const) {
-      let n = 0;
-      lines.forEach((line, li) => {
-        const lk = looks[li]!;
-        const fit = Math.min(1, (BW - 60) / Math.max(1, textWidth(line, lk.size)));
-        const size = lk.size * fit;
-        const total = textWidth(line, size);
-        const row = el('div', 'ok-m-part', swing);
-        row.style.cssText = `left:0;top:${lk.y}px;transform:rotate(${lk.tilt}deg)`;
-        let x = -total / 2;
-        for (const ch of Array.from(line)) {
-          const cw = textWidth(ch, size);
-          const host = el('div', 'ok-m-part', row);
-          host.style.left = `${x + cw / 2}px`;
-          host.style.top = '0px';
-          x += cw;
-          if (ch !== ' ') {
-            L(
-              pass === 'under'
-                ? new Label(host, 0, 0, ch, { size, color: INK, stroke: lk.stroke * fit, strokeColor: INK, shadowY: li === lines.length - 1 ? 8 : 5, shadowColor: 0x5a2d12 })
-                : new Label(host, 0, 0, ch, { size, color: lk.color }),
-            );
-          }
-          letterHosts.push({ host, i: n });
-          n += 1;
-        }
-      });
-    }
-    // the noodle wobble: every letter bobs and tilts on its own beat (both passes in step)
-    for (const { host, i } of calm ? [] : letterHosts) {
-      host.animate([{ transform: 'translateY(4px) rotate(-5deg)' }, { transform: 'translateY(-5px) rotate(5deg)' }], { duration: 1150, delay: -i * 140, direction: 'alternate', iterations: Infinity, easing: EASE.sine });
-    }
-    if (!calm) swing.animate([{ transform: 'rotate(-2deg)' }, { transform: 'rotate(2deg)' }], { duration: 2300, direction: 'alternate', iterations: Infinity, easing: EASE.sine });
-    // the arrow stuck in the plank's corner, which boings now and then
-    const arrow = el('canvas', '', swing);
-    const apx = 3;
-    arrow.width = 150 * apx;
-    arrow.height = 130 * apx;
-    arrow.style.cssText = `position:absolute;width:150px;height:130px;left:${BW / 2 - 40 - 30}px;top:${122 - 100}px;transform-origin:30px 100px`;
-    const ag = new Gfx(arrow.getContext('2d')!);
-    ag.ctx.setTransform(apx * 1.3, 0, 0, apx * 1.3, 30 * apx, 100 * apx);
-    ag.lineStyle(9, INK, 1).lineBetween(0, 0, 54, -40);
-    ag.lineStyle(5, PALETTE.shaftLight, 1).lineBetween(0, 0, 54, -40);
-    ag.fillStyle(INK, 1).fillTriangle(42, -40, 60, -27, 64, -56);
-    ag.fillStyle(PALETTE.fletch, 1).fillTriangle(45, -39, 58, -30, 61, -51);
-    const boing = (): void => {
-      arrow.animate([{ transform: 'rotate(-14deg)' }, { transform: 'rotate(7deg)', offset: 0.3 }, { transform: 'rotate(-3deg)', offset: 0.55 }, { transform: 'rotate(1deg)', offset: 0.78 }, { transform: 'rotate(0deg)' }], { duration: 700, easing: 'ease-out' });
-    };
-    if (!calm) intervals.push(window.setInterval(boing, 3400));
-    // a tap on the sign wobbles it (and the arrow)
-    const signHit = el('div', '', board);
-    signHit.style.cssText = 'position:absolute;inset:0;pointer-events:auto';
-    pressable(signHit, on('menu'), ui.unlock, () => {
-      ui.audio.playPreset(SFX.boing, { volume: 0.7 });
-      board.animate([{ transform: 'scale(1.08, 0.9)' }, { transform: 'scale(0.96, 1.05)', offset: 0.4 }, { transform: 'none' }], { duration: 420, easing: EASE.backOut });
-      boing();
+    if (cut > 0) el('small', '', logo).textContent = name.slice(0, cut).toLocaleUpperCase(document.documentElement.lang || 'tr');
+    const big = el('b', '', logo);
+    fitText(big, (cut > 0 ? name.slice(cut + 1) : name).toLocaleUpperCase(document.documentElement.lang || 'tr'), 124, 640);
+    el('i', '', logo);
+    if (!calm) logo.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-8px)' }], { duration: 2600, direction: 'alternate', iterations: Infinity, easing: EASE.sine });
+    // a tap on the logo: a little bounce
+    pressable(logo, on('menu'), ui.unlock, () => {
+      ui.audio.playPreset(SFX.boing, { volume: 0.5 });
+      big.animate([{ transform: 'scale(1.08, 0.92)' }, { transform: 'scale(0.97, 1.04)', offset: 0.4 }, { transform: 'none' }], { duration: 420, easing: EASE.backOut });
     });
 
-    // ---- chapter card (or the daily card), under the sign
-    const cardY = signTop + BH + 92;
+    // ---- the start deck at the bottom, in the thumb's reach: the chapter card (or the daily card)
+    // right over PLAY, which sits on the tab bar; the sky and the archer stay clear between
+    const playY = bot - TAB_BAR_H - 96;
+    const cardY = playY - 168;
+    const infoY = signTop + BH + 10;
     if (daily) {
       const ch = dailyChallenge(todayKey());
-      const dP = part(menuG, CX, cardY + 22, 'scale(0.6)', 160);
+      const dP = part(menuG, CX, cardY - 20, 'scale(0.6)', 160);
       const box = el('div', 'ok-m-daily ok-m-glass', dP);
       box.style.cssText = 'left:-320px;top:-92px;width:640px;height:184px';
       L(new Label(dP, 0, -50, t('title.dailyOn', { d: todayKey() }), { size: 36, color: PALETTE.gold, stroke: 8 }));
@@ -362,7 +302,7 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
       // the best wave, and the starting hand a later chapter deals
       const facts = [save.best > 0 ? t('title.best', { n: save.best }) : '', w.startChapter > 0 ? t('title.hand', { n: w.cards.length }) : ''].filter(Boolean).join('  ·  ');
       if (facts) {
-        const fP = part(menuG, CX, cardY + 100, 'translateY(-20px)', 220);
+        const fP = part(menuG, CX, infoY, 'translateY(-20px)', 220);
         const f = L(new Label(fP, 0, 0, facts, { size: 28, color: PALETTE.cream, stroke: 9 }));
         if (f.width > 600) f.setScale(600 / f.width);
       }
@@ -370,16 +310,24 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
 
     // ---- the privacy policy (App Store 5.1.1, Play user data policy): a plain link the native
     // app hands to the system browser (@oyun/core link.ts); a press on it never draws the bow
-    const prP = part(menuG, CX, cardY + 162, 'translateY(-20px)', 240);
+    const rateUrl = storeReviewUrl();
+    const prP = part(menuG, rateUrl ? CX - 100 : CX, infoY + 56, 'translateY(-20px)', 240);
     const priv = externalLink(el('a', 'ok-m-priv', prP), PRIVACY_URL);
     priv.textContent = t('core.privacy');
     priv.dataset.testid = 'title-privacy';
     priv.dataset.ui = '1';
     for (const type of ['pointerdown', 'pointerup'] as const) priv.addEventListener(type, (ev) => ev.stopPropagation());
     priv.addEventListener('pointerdown', () => ui.unlock());
+    // iOS store build: "Rate ★" (the App Store review page) beside Privacy
+    if (rateUrl) {
+      const rP = part(menuG, CX + 100, infoY + 56, 'translateY(-20px)', 260);
+      const rate = externalLink(el('a', 'ok-m-priv', rP), rateUrl);
+      rate.textContent = t('core.rate');
+      rate.dataset.ui = '1';
+      for (const type of ['pointerdown', 'pointerup'] as const) rate.addEventListener(type, (ev) => ev.stopPropagation());
+    }
 
     // ---- PLAY: the one big action, sitting on the tab bar
-    const playY = bot - TAB_BAR_H - 104;
     const pP = part(menuG, CX, playY, 'scale(0.3)', 260);
     const breathe = el('div', 'ok-m-part', pP);
     breathe.style.cssText = 'left:0;top:0';

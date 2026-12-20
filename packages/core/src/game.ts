@@ -7,6 +7,8 @@ import { createI18n, pickLanguage, type StringTable } from './i18n';
 import { capacitorBridge, createPlatform, detectPlatform, pageAddress, type Platform, type PlatformName, type WebPlatform } from './platform';
 import { createRng } from './rng';
 import { STORE_BUILD } from './store';
+import { checkForUpdate } from './update';
+import { startReviewClock } from './review';
 import { BootScene } from './scenes/BootScene';
 import { PauseScene } from './scenes/PauseScene';
 import { webStorage, type StorageAdapter } from './storage';
@@ -14,7 +16,7 @@ import { CORE_STRINGS } from './strings';
 import { createTestHook, installTestHook, parseTestParams, type JsonValue } from './testhook';
 import { followsRealTime, realTimeDelta } from './time';
 import type { TextureRecipe } from './textures';
-import { logicalSize, safeInsetsToLogical, type Insets, type Orientation } from './ui/layout';
+import { fitLogicalSize, logicalSize, safeInsetsToLogical, type Insets, type Orientation } from './ui/layout';
 import { cssColor, resolveTheme, type ThemeOverrides } from './ui/theme';
 
 export interface OyunGameConfig {
@@ -85,7 +87,9 @@ export async function createGame(config: OyunGameConfig): Promise<OyunGame> {
   const test = parseTestParams(search);
   const storage = config.storage ?? webStorage();
   const theme = resolveTheme(config.theme);
-  const size = logicalSize(config.orientation);
+  // the logical canvas keeps its 720 px short side and grows along the long side to the screen's
+  // shape (up to a 21:9 phone), so a tall phone is filled edge to edge instead of letterboxed
+  const size = fitLogicalSize(logicalSize(config.orientation), window.innerWidth, window.innerHeight);
   const info: ResolvedGameInfo = {
     id: config.id,
     title: config.title,
@@ -123,6 +127,9 @@ export async function createGame(config: OyunGameConfig): Promise<OyunGame> {
   const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   await loadFonts(theme.fontFamily);
+  // iOS store builds: a card when a newer version is live on the App Store (update.ts)
+  if (STORE_BUILD) checkForUpdate();
+  startReviewClock();
 
   document.body.style.backgroundColor = cssColor(theme.colors.background);
   const game = new Phaser.Game({

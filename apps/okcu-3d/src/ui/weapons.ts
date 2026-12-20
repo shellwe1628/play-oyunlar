@@ -133,7 +133,8 @@ const STYLE = `
 .ok-w-btn.p{background:#ffc93c;color:${css(INK)}}
 .ok-w-btn.s{background:#6b4ca8;color:#fff}
 .ok-w-btn.down{transform:scale(.94)}
-.ok-w-btn.off{opacity:.45;cursor:default}
+.ok-w-btn.off{opacity:1;cursor:default;background:#cfc8dc;color:#3a3150;box-shadow:0 5px 0 rgba(30,22,48,.45)}
+.ok-w-btn.off::after{display:none}
 .ok-w-btn.sel{opacity:1;background:${rgba(PALETTE.heal, 0.14)};color:${css(PALETTE.heal)};box-shadow:inset 0 0 0 4px ${rgba(PALETTE.heal, 0.8)}}
 .ok-w-btn.sel::after{display:none}
 .ok-w-btn.rdy{overflow:hidden}

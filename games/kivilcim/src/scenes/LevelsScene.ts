@@ -80,8 +80,14 @@ export class LevelsScene extends OyunScene {
       const g = this.add.graphics();
       const label = bigText(this, 0, -8, this.t('world.n', { n: w }), 28);
       fitText(label, tw - 18, 28);
-      const stars = bigText(this, 0, 22, `★ ${worldStars(save, w)}/30`, 24, PALETTE.gold);
-      const lock = this.add.image(tw / 2 - 26, -26, 'ic-lock').setScale(0.38).setVisible(!worldUnlocked(save, w));
+      // A locked world shows its lock in the stars line, in place of the star, so it never sits on the name.
+      const shut = !worldUnlocked(save, w);
+      const stars = bigText(this, 0, 22, shut ? `${worldStars(save, w)}/30` : `★ ${worldStars(save, w)}/30`, 24, shut ? PALETTE.white : PALETTE.gold);
+      const lock = this.add.image(0, 22, 'ic-lock').setScale(0.32).setVisible(shut);
+      if (shut) {
+        stars.setX(13).setAlpha(0.8);
+        lock.setX(13 - stars.width / 2 - 15);
+      }
       const tab = this.add.container(x, L.top + 210, [g, label, stars, lock]);
       tab.setData('g', g);
       const hit = touchHitSize(tw - 8, 80);

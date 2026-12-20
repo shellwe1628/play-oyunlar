@@ -16,6 +16,21 @@ export interface Insets {
   left: number;
 }
 
+/**
+ * Stretch the logical size along its long side to the screen's shape: the short side stays
+ * (720), the long side grows from 1280 up to `maxLong` so FIT scaling leaves no bars on a tall
+ * phone. A screen squarer than 9:16 keeps 1280 (and gets side bars, as before).
+ */
+export function fitLogicalSize(base: Size, screenW: number, screenH: number, maxLong = 1720): Size {
+  if (!(screenW > 0 && screenH > 0)) return base;
+  if (base.height >= base.width) {
+    const h = Math.round(Math.min(maxLong, Math.max(base.height, (base.width * screenH) / screenW)));
+    return { width: base.width, height: h };
+  }
+  const w = Math.round(Math.min(maxLong, Math.max(base.width, (base.height * screenW) / screenH)));
+  return { width: w, height: base.height };
+}
+
 /** Smallest touch target edge, in logical px of the 720×1280 canvas (≈ 48 CSS px on a 390 px phone). */
 export const MIN_TOUCH = 88;
 

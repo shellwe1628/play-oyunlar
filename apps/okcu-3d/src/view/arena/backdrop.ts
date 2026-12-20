@@ -2,8 +2,9 @@
  * The world behind the action, per theme: a gradient sky, sun or moon, stars, far ranges, near
  * hills with their trees / pines / cacti / lantern strings, a foreground rise, mist between the
  * layers, distant floating islands, drifting clouds and the ambient weather (pollen, snow, sand,
- * fireflies; the 2D game's worlds.ts in depth). The seventh world, Sunset Canyon, is the modes'
- * arena and exists only here (./themes.ts).
+ * fireflies; the 2D game's worlds.ts in depth), and for the 2026-12 chapters a vine jungle with a
+ * waterfall, a crystal cavern of glowing prisms and a clockwork keep with turning gears. The tenth
+ * world, Sunset Canyon, is the modes' arena and exists only here (./themes.ts).
  *
  * Every layer is a group at its own depth, scaled so that it is authored in the gameplay plane's
  * logical px (like the 2D art) yet sits far behind it: the camera's sway, kick, zoom and shake
@@ -695,6 +696,299 @@ function buildSky(set: WorldSet, th: Theme): void {
   }
 }
 
+/** Chapter 7: a steamy jungle: misty green hills, giant trees hung with vines, a waterfall far off, ferns in front. */
+function buildJungle(set: WorldSet, th: Theme): void {
+  const sky = th.skyBottom;
+  const far2 = makeLayer(set.root, 300);
+  const yFar2 = (x: number): number => H * 0.56 - Math.abs(Math.sin(x * 0.006 + 0.4)) * 120 - Math.sin(x * 0.017) * 16;
+  const f2: THREE.BufferGeometry[] = [ridge(yFar2, mixHex(th.far, sky, 0.5), mixHex(th.far, sky, 0.6), mixHex(th.far, sky, 0.75), 170)];
+  // a waterfall down the far cliff: a pale ribbon and its spray
+  const fx = W * 0.62;
+  f2.push(flatC(new THREE.PlaneGeometry(m(26), m(220)).translate(sx(fx), sy(yFar2(fx) + 110), 0.02), mixHex(0xe8fff4, sky, 0.3)));
+  f2.push(blob(fx, yFar2(fx) + 225, 40, mixHex(0xffffff, sky, 0.3), mixHex(0xd8f0e4, sky, 0.3), 0.5, 0.03));
+  addMesh(far2, merge(f2));
+  const far = makeLayer(set.root, 190);
+  addMesh(far, ridge((x) => H * 0.61 - Math.abs(Math.sin(x * 0.008 + 1.3)) * 80 - Math.sin(x * 0.023) * 12, tintHex(th.far, 0.1), th.far, th.farShade, 110));
+  addMesh(makeLayer(set.root, 150), mist(H * 0.52, H * 0.64, H * 0.8, mixHex(sky, 0xc8f0b0, 0.3), 0.6), mistMat);
+
+  // near: giant trees, their crowns in layers, vines looping between them
+  const near = makeLayer(set.root, 80);
+  const yNear = (x: number): number => H * 0.75 - Math.abs(Math.sin(x * 0.01 + 1)) * 44 - Math.sin(x * 0.025) * 10;
+  const np: THREE.BufferGeometry[] = [ridge(yNear, tintHex(th.near, 0.14), th.near, th.nearShade, 80)];
+  const bark = shadeHex(th.bodyDark, 0.9);
+  const crownLit = mixHex(th.near, 0x7ad06a, 0.35);
+  const crownShade = shadeHex(th.nearShade, 0.85);
+  const tops: [number, number][] = [];
+  for (let i = -2; i < 8; i++) {
+    const x = 20 + i * 150 + ((i * 47) % 40);
+    const y = yNear(x) + 8;
+    const h = 210 + ((i * 31) % 3) * 50;
+    np.push(baked(new THREE.CylinderGeometry(m(9), m(14), m(h), 7).translate(sx(x), sy(y) + m(h) / 2, 0), tintHex(bark, 0.15), shadeHex(bark, 0.7), true));
+    for (let k = 0; k < 3; k++) {
+      const r = 46 - k * 9;
+      np.push(blob(x + (k - 1) * 30, y - h + k * 22, r, crownLit, crownShade, 0.7));
+    }
+    tops.push([x, y - h + 40]);
+  }
+  for (let i = 0; i + 1 < tops.length; i++) {
+    const [x0, y0] = tops[i]!;
+    const [x1, y1] = tops[i + 1]!;
+    let px = x0;
+    let py = y0;
+    for (let k = 1; k <= 6; k++) {
+      const u = k / 6;
+      const x = x0 + (x1 - x0) * u;
+      const y = y0 + (y1 - y0) * u + Math.sin(u * Math.PI) * 60;
+      np.push(bar(px, py, x, y, 3, shadeHex(th.nearShade, 0.7)));
+      px = x;
+      py = y;
+    }
+  }
+  addMesh(near, merge(np));
+  set.layers.push(far2, far, near);
+  addMesh(makeLayer(set.root, 52), mist(H * 0.72, H * 0.82, H * 0.96, mixHex(sky, th.near, 0.4), 0.42), mistMat);
+
+  // fore: ferns and broad leaves
+  const fore = makeLayer(set.root, 30);
+  const yFore = (x: number): number => H * 0.9 - Math.abs(Math.sin(x * 0.0062 + 2.2)) * 40 - Math.sin(x * 0.019) * 8;
+  const foreC = mixHex(th.nearShade, 0x14301c, 0.3);
+  const fp: THREE.BufferGeometry[] = [ridge(yFore, tintHex(foreC, 0.12), foreC, shadeHex(foreC, 0.6), 80)];
+  const leafLit = mixHex(foreC, 0x5ab84e, 0.5);
+  const leafShade = shadeHex(foreC, 0.8);
+  for (let i = 0; i < 9; i++) {
+    const x = -120 + i * 120 + ((i * 53) % 40);
+    const y = yFore(x) + 6;
+    for (let k = 0; k < 5; k++) {
+      const a = (k - 2) * 0.42;
+      const g = new THREE.SphereGeometry(m(30), 7, 4).scale(0.28, 1, 0.12).translate(0, m(28), 0).rotateZ(a).translate(sx(x), sy(y), 0);
+      fp.push(baked(g, leafLit, leafShade, true));
+    }
+  }
+  addMesh(fore, merge(fp));
+  set.layers.push(fore);
+
+  addIslands(set, th, [
+    [105, 320, 42, 130],
+    [262, 600, 26, 165],
+    [648, 220, 32, 150],
+  ], th.cap);
+
+  // butterflies (bright specks) flitting over the canopy
+  const flyLayer = makeLayer(set.root, 70);
+  set.layers.push(flyLayer);
+  const flyMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffe066, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9 });
+  const flies: THREE.Sprite[] = [];
+  for (let i = 0; i < 6; i++) {
+    const s = new THREE.Sprite(flyMat);
+    s.scale.setScalar(m(16));
+    flyLayer.group.add(s);
+    flies.push(s);
+  }
+  set.animate = (t) => {
+    for (let i = 0; i < flies.length; i++) {
+      const x = ((t * (12 + i * 3) + i * 170) % (W + 200)) - 100;
+      const y = 430 + i * 38 + Math.sin(t * 2.3 + i) * 26;
+      flies[i]!.position.set(sx(x), sy(y), 0.1);
+      flies[i]!.scale.setScalar(m(12 + Math.abs(Math.sin(t * 9 + i)) * 8));
+    }
+  };
+}
+
+/** Chapter 8: a crystal cavern: stalactites from the dark, glowing prisms on the rock, a still pool below. */
+function buildCrystal(set: WorldSet, th: Theme): void {
+  const sky = th.skyBottom;
+  const CYAN = 0x8ff0ff;
+  const PINKC = 0xd59cff;
+  const gemMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const glowCyan = new THREE.SpriteMaterial({ map: glowTexture(), color: CYAN, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 });
+  const glowPink = new THREE.SpriteMaterial({ map: glowTexture(), color: PINKC, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 });
+  const prism = (x: number, y: number, r: number, h: number, tilt: number, color: number, seed: number): THREE.BufferGeometry =>
+    baked(jitter(new THREE.ConeGeometry(m(r), m(h), 5).translate(0, m(h) / 2, 0), 0.05, seed).rotateZ(tilt).translate(sx(x), sy(y), 0), tintHex(color, 0.25), shadeHex(color, 0.6), true);
+
+  // far: the cavern's far wall with columns, hazed violet
+  const far2 = makeLayer(set.root, 300);
+  const f2: THREE.BufferGeometry[] = [ridge((x) => H * 0.58 - Math.abs(Math.sin(x * 0.009 + 0.3)) * 60 - Math.abs(Math.sin(x * 0.031)) * 24, mixHex(th.far, sky, 0.4), mixHex(th.far, sky, 0.5), mixHex(th.far, sky, 0.7), 160, 12)];
+  for (let i = -2; i < 9; i++) {
+    const x = 40 + i * 110 + ((i * 37) % 30);
+    f2.push(baked(new THREE.CylinderGeometry(m(14), m(22), m(1400), 6).translate(sx(x), sy(H * 0.58 - 700), 0), mixHex(th.far, sky, 0.45), mixHex(th.farShade, sky, 0.4), true));
+  }
+  addMesh(far2, merge(f2));
+  // stalactites hanging from the dark above (the view grows upward in the later chapters)
+  const roof = makeLayer(set.root, 200);
+  const rp: THREE.BufferGeometry[] = [];
+  for (let i = -3; i < 14; i++) {
+    const x = -60 + i * 70 + ((i * 29) % 30);
+    const len = 120 + ((i * 53) % 5) * 60;
+    rp.push(baked(jitter(new THREE.ConeGeometry(m(22 + (i % 3) * 6), m(len), 6).rotateX(Math.PI), 0.08, i + 5).translate(sx(x), sy(-420 + len / 2 + ((i * 41) % 60)), 0), mixHex(th.far, sky, 0.2), shadeHex(th.farShade, 0.8), true));
+  }
+  rp.push(box(W / 2, -560, 2200, 300, 60, shadeHex(th.farShade, 0.8), shadeHex(th.farShade, 0.6)));
+  addMesh(roof, merge(rp));
+  const far = makeLayer(set.root, 180);
+  const yFar = (x: number): number => H * 0.63 - Math.abs(Math.sin(x * 0.008 + 1.7)) * 50 - Math.sin(x * 0.027) * 10;
+  addMesh(far, ridge(yFar, tintHex(th.far, 0.1), th.far, th.farShade, 100));
+  const gemsFar: THREE.BufferGeometry[] = [];
+  for (let i = -1; i < 7; i++) {
+    const x = 60 + i * 140 + ((i * 43) % 50);
+    const y = yFar(x) + 10;
+    for (let k = 0; k < 3; k++) gemsFar.push(prism(x + (k - 1) * 18, y, 12 - k * 2, 70 + k * 22 - (k === 1 ? 0 : 20), (k - 1) * 0.35, i % 2 ? CYAN : PINKC, i * 3 + k));
+    const s = new THREE.Sprite(i % 2 ? glowCyan : glowPink);
+    s.position.set(sx(x), sy(y - 40), 0.1);
+    s.scale.setScalar(m(150));
+    far.group.add(s);
+    set.glows.push(s);
+  }
+  addMesh(far, merge(gemsFar), gemMat);
+  addMesh(makeLayer(set.root, 150), mist(H * 0.56, H * 0.68, H * 0.82, mixHex(sky, 0x8a5ad2, 0.4), 0.4), mistMat);
+
+  // near: rock shelves bristling with crystals
+  const near = makeLayer(set.root, 80);
+  const yNear = (x: number): number => H * 0.76 - Math.abs(Math.sin(x * 0.011 + 1)) * 46 - Math.abs(Math.sin(x * 0.04)) * 12;
+  addMesh(near, ridge(yNear, tintHex(th.near, 0.16), th.near, th.nearShade, 80, 16));
+  const gemsNear: THREE.BufferGeometry[] = [];
+  for (let i = -2; i < 9; i++) {
+    const x = 20 + i * 105 + ((i * 59) % 40);
+    const y = yNear(x) + 8;
+    for (let k = 0; k < 4; k++) gemsNear.push(prism(x + (k - 1.5) * 14, y, 9 + (k % 2) * 4, 46 + ((k * 17 + i * 7) % 40), (k - 1.5) * 0.3, (i + k) % 3 ? CYAN : PINKC, i * 5 + k + 50));
+  }
+  addMesh(near, merge(gemsNear), gemMat);
+  set.layers.push(far2, roof, far, near);
+  addMesh(makeLayer(set.root, 52), mist(H * 0.74, H * 0.84, H * 0.97, mixHex(sky, CYAN, 0.15), 0.35), mistMat);
+
+  // fore: a still pool mirroring the glow, stalagmites at its edge
+  const fore = makeLayer(set.root, 30);
+  const yFore = (x: number): number => H * 0.91 - Math.abs(Math.sin(x * 0.0062 + 2.2)) * 36 - Math.sin(x * 0.019) * 8;
+  const foreC = mixHex(th.nearShade, 0x0a0618, 0.4);
+  const fp: THREE.BufferGeometry[] = [ridge(yFore, tintHex(foreC, 0.12), foreC, shadeHex(foreC, 0.6), 70)];
+  for (let i = 0; i < 7; i++) {
+    const x = -100 + i * 160 + ((i * 47) % 50);
+    fp.push(cone(x, yFore(x) + 8, 14 + (i % 3) * 4, 60 + (i % 4) * 22, 6, tintHex(foreC, 0.16), shadeHex(foreC, 0.6), undefined, i + 70));
+  }
+  addMesh(fore, merge(fp));
+  addMesh(fore, ridge((x) => H * 0.965 + Math.sin(x * 0.03) * 3, mixHex(CYAN, foreC, 0.45), mixHex(0x4a3a8c, foreC, 0.4), shadeHex(foreC, 0.7), 30), gemMat);
+  set.layers.push(fore);
+
+  addIslands(set, th, [
+    [110, 340, 40, 130],
+    [262, 610, 24, 165],
+    [640, 240, 30, 150],
+  ], th.cap);
+
+  set.animate = (t) => {
+    for (let i = 0; i < set.glows.length; i++) set.glows[i]!.scale.setScalar(m(130 + Math.sin(t * 1.4 + i * 1.3) * 26));
+    glowCyan.opacity = 0.5 + Math.sin(t * 0.9) * 0.08;
+    glowPink.opacity = 0.45 + Math.sin(t * 1.1 + 1) * 0.08;
+  };
+}
+
+/** Chapter 9: a clockwork keep at dusk: towers and a great clock face far off, turning gears in front. */
+function buildClock(set: WorldSet, th: Theme): void {
+  const sky = th.skyBottom;
+  const BRASS = 0xd9a64e;
+  const lampMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const gear = (r: number, teeth: number, lit: number, shade: number): THREE.BufferGeometry => {
+    const parts: THREE.BufferGeometry[] = [baked(new THREE.CylinderGeometry(m(r), m(r), m(10), 24).rotateX(Math.PI / 2), lit, shade, true)];
+    for (let k = 0; k < teeth; k++) {
+      const a = (k / teeth) * Math.PI * 2;
+      parts.push(baked(new THREE.BoxGeometry(m(r * 0.28), m(r * 0.24), m(10)).translate(0, m(r * 1.08), 0).rotateZ(a), lit, shade, true));
+    }
+    parts.push(baked(new THREE.CylinderGeometry(m(r * 0.22), m(r * 0.22), m(14), 12).rotateX(Math.PI / 2), shadeHex(lit, 0.7), shadeHex(shade, 0.7), true));
+    return merge(parts);
+  };
+
+  // far: the keep's skyline, and its great clock tower with a lit face and turning hands
+  const far2 = makeLayer(set.root, 300);
+  const pale = mixHex(th.far, sky, 0.45);
+  const f2: THREE.BufferGeometry[] = [ridge((x) => H * 0.62 - Math.abs(Math.sin(x * 0.005 + 0.8)) * 40, tintHex(pale, 0.1), pale, mixHex(pale, sky, 0.3), 140)];
+  for (const [x, w, h] of [[W * 0.12, 60, 200], [W * 0.3, 44, 150], [W * 0.78, 56, 230], [W * 0.92, 40, 160], [W * 1.1, 60, 190]] as const) {
+    f2.push(box(x, H * 0.6 - h / 2, w, h, 30, tintHex(pale, 0.06), shadeHex(pale, 0.85)));
+    f2.push(cone(x, H * 0.6 - h, w * 0.62, w * 1.1, 4, mixHex(0x6a4a5c, sky, 0.35), mixHex(0x4a3242, sky, 0.35)));
+  }
+  const tx = W * 0.55;
+  const tw = 110;
+  const th2 = 380;
+  f2.push(box(tx, H * 0.6 - th2 / 2, tw, th2, 40, tintHex(pale, 0.1), shadeHex(pale, 0.8)));
+  f2.push(cone(tx, H * 0.6 - th2, tw * 0.72, 120, 4, mixHex(0x6a4a5c, sky, 0.3), mixHex(0x4a3242, sky, 0.3)));
+  addMesh(far2, merge(f2));
+  const faceY = H * 0.6 - th2 + 70;
+  addMesh(far2, flatC(new THREE.CircleGeometry(m(40), 28).translate(sx(tx), sy(faceY), m(21)), mixHex(0xfff0c0, sky, 0.15)), lampMat);
+  addMesh(far2, flatC(new THREE.TorusGeometry(m(41), m(4), 6, 28).translate(sx(tx), sy(faceY), m(21.5)), mixHex(BRASS, sky, 0.2)));
+  const handMat = new THREE.MeshBasicMaterial({ color: mixHex(0x2a1e24, sky, 0.1), toneMapped: false });
+  const hourHand = new THREE.Mesh(new THREE.BoxGeometry(m(4), m(24), m(1)).translate(0, m(11), 0), handMat);
+  const minHand = new THREE.Mesh(new THREE.BoxGeometry(m(3), m(34), m(1)).translate(0, m(16), 0), handMat);
+  for (const h of [hourHand, minHand]) {
+    h.position.set(sx(tx), sy(faceY), m(23));
+    far2.group.add(h);
+  }
+  const towerGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd88e, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.45 }));
+  towerGlow.position.set(sx(tx), sy(faceY), m(26));
+  towerGlow.scale.setScalar(m(170));
+  far2.group.add(towerGlow);
+  set.glows.push(towerGlow);
+
+  const far = makeLayer(set.root, 190);
+  addMesh(far, ridge((x) => H * 0.66 - (Math.sin(x * 0.012) > 0.3 ? 50 : 20) - (Math.sin(x * 0.031 + 1) > 0.6 ? 26 : 0), tintHex(th.far, 0.1), th.far, th.farShade, 100, 10));
+  addMesh(makeLayer(set.root, 150), mist(H * 0.58, H * 0.68, H * 0.82, mixHex(sky, 0xffc08a, 0.3), 0.45), mistMat);
+
+  // near: rooftops with lit windows and great gears turning in the wall
+  const near = makeLayer(set.root, 80);
+  const yNear = (x: number): number => H * 0.76 - (Math.sin(x * 0.014 + 0.5) > 0 ? 40 : 10);
+  const np: THREE.BufferGeometry[] = [ridge(yNear, tintHex(th.near, 0.14), th.near, th.nearShade, 80, 8)];
+  const windows: THREE.BufferGeometry[] = [];
+  for (let i = -2; i < 9; i++) {
+    const x = 30 + i * 120;
+    const y = yNear(x);
+    np.push(baked(new THREE.ConeGeometry(m(44), m(40), 4).rotateY(Math.PI / 4).scale(1, 1, 0.6).translate(sx(x), sy(y - 18), 0), tintHex(th.nearShade, 0.2), shadeHex(th.nearShade, 0.7), true));
+    if (i % 2 === 0) windows.push(flatC(new THREE.BoxGeometry(m(10), m(14), m(2)).translate(sx(x + 24), sy(y + 30), m(8)), 0xffd88e));
+  }
+  addMesh(near, merge(np));
+  addMesh(near, merge(windows), lampMat);
+  const gears: { mesh: THREE.Mesh; speed: number }[] = [];
+  for (const [x, y, r, teeth, speed] of [[120, H * 0.72, 70, 12, 0.25], [232, H * 0.7, 40, 9, -0.44], [560, H * 0.71, 86, 14, -0.2], [690, H * 0.69, 46, 10, 0.38]] as const) {
+    const g = addMesh(near, gear(r, teeth, mixHex(BRASS, sky, 0.15), mixHex(shadeHex(BRASS, 0.6), sky, 0.15)));
+    g.position.set(sx(x), sy(y), -m(10));
+    gears.push({ mesh: g, speed });
+  }
+  set.layers.push(far2, far, near);
+  addMesh(makeLayer(set.root, 52), mist(H * 0.74, H * 0.84, H * 0.97, mixHex(sky, th.near, 0.4), 0.38), mistMat);
+
+  // fore: chimneys and pipes puffing steam
+  const fore = makeLayer(set.root, 30);
+  const yFore = (x: number): number => H * 0.91 - Math.abs(Math.sin(x * 0.0062 + 2.2)) * 30;
+  const foreC = mixHex(th.nearShade, 0x1a1218, 0.35);
+  const fp: THREE.BufferGeometry[] = [ridge(yFore, tintHex(foreC, 0.12), foreC, shadeHex(foreC, 0.6), 70)];
+  const steam: THREE.Mesh[] = [];
+  for (let i = 0; i < 5; i++) {
+    const x = -80 + i * 210 + ((i * 47) % 50);
+    const y = yFore(x) + 4;
+    fp.push(box(x, y - 30, 22, 70, 22, tintHex(foreC, 0.14), shadeHex(foreC, 0.65)));
+    fp.push(box(x, y - 66, 30, 8, 30, mixHex(BRASS, foreC, 0.5), shadeHex(foreC, 0.6)));
+    const puff = addMesh(fore, blob(0, 0, 18, mixHex(0xffffff, sky, 0.3), mixHex(0xd8c8c8, sky, 0.3), 0.8));
+    puff.position.set(sx(x), sy(y - 90), 0);
+    steam.push(puff);
+  }
+  addMesh(fore, merge(fp));
+  set.layers.push(fore);
+
+  addIslands(set, th, [
+    [110, 320, 40, 130],
+    [262, 600, 24, 165],
+    [652, 220, 30, 150],
+  ], th.cap);
+
+  set.animate = (t) => {
+    for (const g of gears) g.mesh.rotation.z = CALM ? 0 : t * g.speed;
+    minHand.rotation.z = -t * 0.5;
+    hourHand.rotation.z = -t * 0.5 / 12 - 1.2;
+    towerGlow.scale.setScalar(m(160 + Math.sin(t * 1.2) * 14));
+    for (let i = 0; i < steam.length; i++) {
+      const k = ((t * 0.35 + i * 0.27) % 1);
+      const p = steam[i]!;
+      p.position.y = sy(yFore(-80 + i * 210 + ((i * 47) % 50)) - 90 - k * 120);
+      p.scale.setScalar(0.6 + k * 1.4);
+    }
+  };
+}
+
 /** logical x of the canyon's low sun: the far stone arch stands around it */
 const CANYON_SUN_X = W * 0.33;
 
@@ -870,7 +1164,7 @@ function buildCanyon(set: WorldSet, th: Theme): void {
   };
 }
 
-const BUILDERS = [buildMeadow, buildSnow, buildDesert, buildNight, buildVolcano, buildSky, buildCanyon] as const;
+const BUILDERS = [buildMeadow, buildSnow, buildDesert, buildNight, buildVolcano, buildSky, buildJungle, buildCrystal, buildClock, buildCanyon] as const;
 
 // ---------------------------------------------------------------- lighting per world
 
@@ -890,6 +1184,12 @@ const LIGHTS: readonly LightPreset[] = [
   { sun: 0xffb887, sunI: 2.5, sky: 0xd09a90, ground: 0xc0502e, hemiI: 1.45 },
   // the citadel: bright warm sunrise, white cloud bounce from below
   { sun: 0xfff0d8, sunI: 2.6, sky: 0xe0ecff, ground: 0xf2ece0, hemiI: 1.45 },
+  // the jungle: a warm hazy sun, a green canopy fill, a mossy bounce
+  { sun: 0xfff0c0, sunI: 2.5, sky: 0xd6f0c8, ground: 0x6a9a5a, hemiI: 1.4 },
+  // the crystal caverns: no sun, a cold violet key off the crystals, a cyan bounce from the pool
+  { sun: 0xc8c0ff, sunI: 1.9, sky: 0xb8a8f0, ground: 0x5ac8d8, hemiI: 1.6 },
+  // the clockwork keep: a low amber dusk sun, a rosy fill, brass bouncing up
+  { sun: 0xffd09a, sunI: 2.6, sky: 0xf0c8c0, ground: 0xb08a5a, hemiI: 1.3 },
   // the canyon: a low orange sun, a rosy sky fill and red rock bouncing up from the floor
   { sun: 0xffd2a4, sunI: 2.7, sky: 0xffd6c4, ground: 0xb4685c, hemiI: 1.3 },
 ];
@@ -935,7 +1235,7 @@ export function createBackdrop(scene: THREE.Scene): Backdrop {
   let clock = 0;
 
   const sunPos = (th: Theme): [number, number, number] =>
-    th.id === 'desert' ? [W * 0.5, H * 0.5, 110] : th.id === 'volcano' ? [W * 0.22, H * 0.2, 74] : th.id === 'sky' ? [W * 0.3, H * 0.46, 92] : th.id === 'canyon' ? [CANYON_SUN_X, H * 0.5, 128] : [W * 0.74, H * 0.17, 56];
+    th.id === 'desert' ? [W * 0.5, H * 0.5, 110] : th.id === 'volcano' ? [W * 0.22, H * 0.2, 74] : th.id === 'sky' ? [W * 0.3, H * 0.46, 92] : th.id === 'canyon' ? [CANYON_SUN_X, H * 0.5, 128] : th.id === 'crystal' ? [W * 0.5, -600, 10] : th.id === 'clock' ? [W * 0.2, H * 0.48, 84] : th.id === 'jungle' ? [W * 0.7, H * 0.22, 64] : [W * 0.74, H * 0.17, 56];
 
   function blendTo(i: number, k: number): void {
     const th = THEMES[i]!;

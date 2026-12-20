@@ -1,5 +1,5 @@
 Pull back, let go and knock wobbly archers off their floating islands, in 3D.
-Fight through six worlds and six bosses, unlock six weapons and level them up with shards from chests.
+Fight through nine worlds and nine bosses, unlock six weapons and level them up with shards from chests.
 
 Noodle Archers is a bright, bouncy archery game in 3D with ragdoll physics. Your first arrow is in the air within seconds: drag anywhere to aim, watch the dotted arc, release to shoot.
 
@@ -11,9 +11,9 @@ HOW IT PLAYS
 • Every archer is a 3D character on a ragdoll: a hit shoves them, a knockout sends them flying.
 • Three camera angles, Side, Angled and Low: the camera button in play switches between them.
 
-SIX CHAPTERS
-• Sunny Meadow, Frozen Peaks, Sunset Dunes, Lantern Night, Ember Caldera and Sky Citadel, seven stages each, then endless waves.
-• An elite with loot in the middle of every chapter and a boss at the end: the Bramble Baron, the Frost Giant, the Sand Sultan, the Night Warden, the Cinder King and the Storm Caller. Each one changes tactics at half health.
+NINE CHAPTERS
+• Sunny Meadow, Frozen Peaks, Sunset Dunes, Lantern Night, Ember Caldera, Sky Citadel, Vine Jungle, Crystal Caverns and Clockwork Keep, seven stages each, then endless waves.
+• An elite with loot in the middle of every chapter and a boss at the end: the Bramble Baron, the Frost Giant, the Sand Sultan, the Night Warden, the Cinder King, the Storm Caller, the Vine Witch, the Crystal Sentinel and the Clockwork Marshal. Each one changes tactics at half health.
 • A bonus round after every chapter: target gallery, apple rain or defend the ledge, with medals.
 • Sliding ledges, ledges hanging on ropes you can cut, rocks to drop, explosive barrels and wind you have to aim into.
 • New rivals: healers, archers behind cover walls, arrow-catchers and lantern knights.
@@ -35,7 +35,7 @@ CHESTS
 BIG MOMENTS
 • Headshot chains, multi-kills, knockout streaks and critical hits, each with its own callout.
 • Fill the focus meter and tap the eye for a powered-up shot.
-• Pick one of three trick cards after every stage: 20 tricks, from split shot and fire arrows to seeker arrows and chain sparks, and six combos that unlock when two tricks meet.
+• Pick one of three trick cards after every stage: over 25 tricks, from split shot and fire arrows to seeker arrows and chain sparks, and six combos that unlock when two tricks meet.
 
 YOUR PROGRESS
 • Climb a personal ladder of 14 ranks, from Recruit to Eternal Archer.

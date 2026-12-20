@@ -41,7 +41,11 @@ export function checkForUpdate(opts: { storage?: Storage; delayMs?: number } = {
   window.setTimeout(() => {
     void (async () => {
       try {
-        const res = await fetch(`https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(BUNDLE)}&t=${Date.now()}`, { cache: 'no-store' });
+        // the bundle URL check (tools/ipa.mjs ALLOWED_URLS) allows exactly this address
+        const url = new URL('https://itunes.apple.com/lookup');
+        url.searchParams.set('bundleId', BUNDLE);
+        url.searchParams.set('t', String(Date.now()));
+        const res = await fetch(url.href, { cache: 'no-store' });
         if (!res.ok) return;
         const json = (await res.json()) as { results?: { version?: string; trackId?: number }[] };
         const live = json.results?.[0];

@@ -1,1 +1,1 @@
-New in-game leaderboard: see the world's top players, your place and the players around you, right inside the game. Game Center sign-in is fixed and the ranking is one tap away from the home screen.
+The game now fills tall phone screens. The game tells you when a new version is out, and the main menu has a Rate link. Visual and text fixes.

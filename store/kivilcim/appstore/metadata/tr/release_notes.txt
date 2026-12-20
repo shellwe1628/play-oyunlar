@@ -1,1 +1,1 @@
-Yeni oyun içi sıralama tablosu: dünyanın en iyi oyuncularını, kendi yerini ve çevrendeki oyuncuları oyunun içinde gör. Game Center girişi düzeltildi; sıralama ana ekranda tek dokunuş uzağında.
+Oyun artık uzun ekranlı telefonlarda tam ekran. Devam ettikten sonra kıvılcım iki saniye yavaş başlıyor, böylece hemen düşmüyorsun. Yeni sürüm bildirimi ve ana menüde Değerlendir bağlantısı.

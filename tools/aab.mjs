@@ -39,7 +39,7 @@ const OUT_DIR = join(ROOT, 'build');
 const MIN_TARGET_SDK = 35;
 /** Same allow-list as tools/apk.mjs: XML namespaces and Phaser's (disabled) banner link. */
 // + the games' own privacy policy pages, linked from the online panel (App Store 5.1.1)
-const ALLOWED_URLS = new Set(['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'https://phaser.io', 'https://phaser.io/', ...['fosil', 'kivilcim', 'okcu'].map((s) => `https://oyunlar.carsihani.me/gizlilik/${s}/`)]);
+const ALLOWED_URLS = new Set(['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'https://phaser.io', 'https://phaser.io/', 'https://itunes.apple.com/lookup', ...['fosil', 'kivilcim', 'okcu'].map((s) => `https://oyunlar.carsihani.me/gizlilik/${s}/`)]);
 /** com.google.android.gms:play-services-games-v2, pinned (apps with a playGames block only). */
 const PLAY_GAMES_V2 = '21.0.0';
 const SIGNING_ENV =['OYUN_UPLOAD_KEYSTORE', 'OYUN_UPLOAD_KEYSTORE_PASSWORD', 'OYUN_UPLOAD_KEY_ALIAS'];

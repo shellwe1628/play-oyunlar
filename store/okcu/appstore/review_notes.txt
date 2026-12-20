@@ -1,5 +1,11 @@
 Thank you for reviewing Noodle Archers.
 
+NEW IN THIS VERSION (nothing hidden, nothing switched on remotely)
+- "New version available" card: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only, no user data). Only when a newer version is live on the App Store does a card appear with "Update" (opens this app's App Store page) and "Later". It cannot appear for the version under review, because no newer version is live.
+- Ratings use Apple's own SKStoreReviewController / AppStore.requestReview prompt only, after about 15 minutes of play, at a happy moment (a boss beaten), at most once every 45 days. There is no rating prompt of our own.
+- The main menu has a "Rate" link beside Privacy that opens this app's App Store review page.
+- Three new chapters (7 Vine Jungle, 8 Crystal Caverns, 9 Clockwork Keep) with bosses, two new enemies (seedpod, shellback), flying chests (earned coins only) and orbiting platforms. Focus slows enemy shots and powers up arrows. Seven new cards appear only in the hard difficulty. New interface style.
+
 ACCOUNT, SERVER, CONTENT
 - No account, no login and no sign-in is needed to play. There is no server of ours and no remote configuration: the whole game (3D, drawn with WebGL) is bundled in the app and works offline. Progress is saved on the device only.
 - Every player gets the same features. Nothing is unlocked, switched on or changed remotely; chapters, weapons and modes open only through play on the device.
@@ -12,7 +18,7 @@ CONTROLS
 
 HOW TO REACH EVERY MODE AND SCREEN
 - The app opens on the Home tab of the main menu. Tabs along the bottom: Shop, Weapons, Home, Ranks, Events. Home has Play, the chapter card (arrows to pick any chapter already reached), the free chest button, the daily button and the Privacy link.
-- Chapters: 6 chapters of 7 stages; each ends with a boss. A chapter becomes selectable on Home once a run has reached it.
+- Chapters: 9 chapters of 7 stages; each ends with a boss. A chapter becomes selectable on Home once a run has reached it.
 - Weapons tab: six weapons. The bow is owned from the start; the crossbow, spear, boomerang, firework tube and sling unlock by beating chapter bosses (the sling can also come from chest shards). Weapons are levelled with shards and coins.
 - Camera angles: in play, the camera button at the top left switches between Side, Angled and Low.
 - Events tab: the daily challenge, and the two modes played in Sunset Canyon. Blitz (60 seconds against endless archers) opens after the first run (as soon as one arrow has been fired in a run). Boss Rush (all six bosses back to back) opens once the chapter 1 boss has been beaten. Until then their cards show a lock with this condition.

@@ -66,7 +66,7 @@ describe('the modes in the save', () => {
     expect(freshSave().arsenal.modes).toEqual(fresh);
     expect(repairArsenal({ ...freshArsenal(), modes: { blitz: 17, rush: 4, rushTime: 83.46, chestDay: DAY, chestsUsed: 2 } }).modes).toEqual({ blitz: 17, rush: 4, rushTime: 83.5, chestDay: DAY, chestsUsed: 2 });
     // fractions floor, a rush cannot beat more bosses than there are, a time needs a boss
-    expect(repairModeSave({ blitz: 9.8, rush: 99, rushTime: 12 })).toEqual({ ...fresh, blitz: 9, rush: CHAPTERS, rushTime: 12 });
+    expect(repairModeSave({ blitz: 9.8, rush: 99, rushTime: 12 })).toEqual({ ...fresh, blitz: 9, rush: RUSH_BOSSES, rushTime: 12 });
     expect(repairModeSave({ blitz: -3, rush: 0, rushTime: 40 })).toEqual(fresh);
     expect(repairModeSave({ blitz: 'many', rush: null, rushTime: Number.NaN })).toEqual(fresh);
     // the day's chest count needs a real day key
@@ -118,7 +118,7 @@ describe('the modes in the save', () => {
     expect(s.arsenal.modes).toEqual(freshModeSave());
     expect(s.coins).toBe(4321);
     expect(s.best).toBe(19);
-    expect(s.bosses).toEqual([3, 1, 0, 0, 0, 0]);
+    expect(s.bosses).toEqual([3, 1, 0, 0, 0, 0, 0, 0, 0]);
     expect(s.arsenal.selected).toBe('crossbow');
     expect(s.arsenal.weapons.bow).toEqual({ owned: true, level: 6, shards: 2 });
     expect(s.arsenal.chests).toEqual(['wood', 'silver']);
@@ -735,7 +735,7 @@ describe('boss rush', { timeout: 600_000 }, () => {
     expect(w.player.alive).toBe(true);
     expect(events.filter((e) => e.t === 'modeEnd').length).toBe(1);
     expect(events.some((e) => e.t === 'bonusStart' || e.t === 'dying')).toBe(false);
-    expect(events.filter((e) => e.t === 'waveStart').map((e) => (e.t === 'waveStart' ? e.boss : null))).toEqual([...BOSS_KINDS]);
+    expect(events.filter((e) => e.t === 'waveStart').map((e) => (e.t === 'waveStart' ? e.boss : null))).toEqual(BOSS_KINDS.slice(0, RUSH_BOSSES));
     const r = modeResult(w)!;
     expect(r.mode).toBe('bossrush');
     expect(r.score).toBe(RUSH_BOSSES);

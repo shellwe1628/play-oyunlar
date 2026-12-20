@@ -28,6 +28,10 @@ export interface Look {
   sash: boolean;
   /** full steel plate and a closed helm (the armored archer: arrows glance off it) */
   armour?: boolean;
+  /** a domed shell on its back (the shellback: only a lob gets through, combat.ts SHELL) */
+  shell?: boolean;
+  /** a seed pod on its back (the seedpod: two imps burst out of it, world.ts SPLIT) */
+  pod?: boolean;
 }
 
 const WOOD = 0xb9713a;
@@ -45,6 +49,14 @@ function bossLook(kind: string | null): Look {
       return { body: 0x4a3236, accent: 0xff6a1a, hat: 'ember', bow: BOWS.dark, fletch: 0xff8a3a, plate: true, sash: false };
     case 'tempest':
       return { body: 0x5fb4e8, accent: 0xfff6c8, hat: 'halo', bow: BOWS.ice, fletch: 0xffffff, plate: true, sash: false };
+    // chapters 7 … 9 (2026-12): a vine witch in a crown of leaves, a crystal sentinel with a lantern
+    // of glass, a clockwork marshal in a brass plume
+    case 'thorn':
+      return { body: 0x3f8a3a, accent: 0xff7ab8, hat: 'leafcrown', bow: BOWS.leaf, fletch: 0xff7ab8, plate: true, sash: false, pod: true };
+    case 'prism':
+      return { body: 0x7a6ad8, accent: 0x9ef0ff, hat: 'lantern', bow: BOWS.ice, fletch: 0x9ef0ff, plate: true, sash: false };
+    case 'clock':
+      return { body: 0xb08a4a, accent: 0xffe08a, hat: 'plume', bow: BOWS.gold, fletch: 0xffe08a, plate: true, sash: true };
     default:
       return { body: PALETTE.boss, accent: PALETTE.bossPlate, hat: 'horns', bow: BOWS.dark, fletch: PALETTE.bossScarf, plate: true, sash: false };
   }
@@ -85,6 +97,10 @@ export function lookFor(a: Archer): Look {
     case 'armored':
       // gunmetal cloth under bright steel plate, a cold rim: it reads as metal at phone size
       return { ...enemy, body: 0x4a5368, accent: 0xcfe2ff, hat: 'none', bow: BOWS.dark, armour: true };
+    case 'splitter':
+      return { ...enemy, body: 0x7cc24a, accent: 0xffd84a, hat: 'leafcrown', bow: BOWS.leaf, pod: true };
+    case 'turtle':
+      return { ...enemy, body: 0x3f7a5a, accent: 0xd8f0a0, hat: 'none', bow: BOWS.wood, shell: true };
   }
 }
 

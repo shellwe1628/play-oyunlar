@@ -13,14 +13,14 @@
  * - the daily goal: a gold chest in place of the 2D game's coins (the streak counts as before).
  */
 import { markUnseen, type ChestKind } from './arsenal';
-import { CHAPTERS } from './chapters';
+import { CHAPTERS, SKY_CHAPTER } from './chapters';
 import { runChest } from './chests';
 import type { RunBank, SaveData } from './meta';
 import { meetDailyGoal } from './progress';
 import { WEAPON_IDS, WEAPONS } from './weapons';
 
-/** chapter index of the sky (chapter 6) boss, whose first knockout grants the celestial look */
-export const SKY_CHAPTER = CHAPTERS - 1;
+/** chapter index of the sky (chapter 6) boss, whose first knockout grants the celestial look (chapters.ts) */
+export { SKY_CHAPTER };
 
 const RUN_CHEST_ORDER: readonly ChestKind[] = ['wood', 'silver', 'gold'];
 

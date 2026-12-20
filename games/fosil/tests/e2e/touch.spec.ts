@@ -34,7 +34,7 @@ async function touch(page: Page, p: Pt): Promise<void> {
     const b = document.querySelector('canvas')!.getBoundingClientRect();
     return { x: b.x, y: b.y, w: b.width, h: b.height };
   });
-  await page.touchscreen.tap(r.x + (p.x / 720) * r.w, r.y + (p.y / 1280) * r.h);
+  await page.touchscreen.tap(r.x + (p.x / 720) * r.w, r.y + (p.y / 720) * r.w);
 }
 
 /**

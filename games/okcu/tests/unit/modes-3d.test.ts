@@ -172,7 +172,7 @@ describe('3D tracker: mode runs', { timeout: 300_000 }, () => {
     expect(d.arsenal.runChest).toBe(-1);
     expect(d.arsenal.modes).toEqual({ blitz: 0, rush: 0, rushTime: 0, chestDay: '', chestsUsed: 0 });
     expect([d.runs, d.best, d.chapter]).toEqual([12, 9, 1]);
-    expect(d.bosses).toEqual([2, 0, 0, 0, 0, 0]);
+    expect(d.bosses).toEqual([2, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
   it('the rush result names the boss that stopped it, and nobody when that boss had already fallen', () => {

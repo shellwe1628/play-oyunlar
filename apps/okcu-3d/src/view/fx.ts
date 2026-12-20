@@ -53,6 +53,8 @@ const ENEMY_TINT: Record<EnemyType, number> = {
   volley: PALETTE.volley,
   mage: PALETTE.mage,
   armored: 0x8a94a8,
+  splitter: 0x8fd05a,
+  turtle: 0x5aa87a,
 };
 
 const BEAMS = 8;
@@ -424,6 +426,30 @@ export function createFx(stage: Stage): FxView {
         fx.streaks(e.x, e.y, 0, 2.2, e.broke ? 10 : 5, PALETTE.fireCore, 760);
         shake(e.broke ? 0.4 : 0.15);
         break;
+      case 'chest':
+        // the chest bursts: gold coins and glints spray out, a soft green puff for the heal
+        fx.ring(e.x, e.y, PALETTE.gold, 1.8, 0.3);
+        fx.flash(e.x, e.y, PALETTE.gold, 260, 0.2, 0.9);
+        fx.sparks(e.x, e.y, 18, PALETTE.gold, 460);
+        fx.streaks(e.x, e.y, 0, 6.28, 10, PALETTE.fireCore, 820);
+        fx.shards(e.x, e.y, -Math.PI / 2, 0x9a5a2c, 8, 380);
+        if (e.heal > 0) fx.puffs(e.x, e.y, 4, PALETTE.grassLight, 120);
+        text.float(e.x, e.y - 40, e.coins > 0 ? `+${e.coins}` : `+${e.heal}`, PALETTE.gold, 44);
+        shake(0.25);
+        break;
+      case 'split':
+        // the seedpod bursts: leaf shards and a green ring where the imps come out
+        fx.ring(e.x, e.y, 0x8fd05a, 1.4, 0.28);
+        fx.shards(e.x, e.y, -Math.PI / 2, 0x56b84e, 12, 360);
+        fx.puffs(e.x, e.y, 5, PALETTE.grassLight, 140);
+        break;
+      case 'shell':
+        // a flat shot glances off the shell: sparks, a clang ring, "SHELL!"
+        fx.sparks(e.x, e.y, 8, PALETTE.metalLight, 320);
+        fx.ring(e.x, e.y, 0x5aa87a, e.left > 0 ? 0.9 : 1.6, 0.2);
+        if (e.left <= 0) fx.shards(e.x, e.y, -Math.PI / 2, 0x5aa87a, 10, 360);
+        text.float(e.x, e.y - 46, t('hud.shell'), 0x9fe0b0, 36);
+        break;
       case 'plate':
         fx.sparks(e.x, e.y, 8, PALETTE.bossPlate, 360);
         fx.ring(e.x, e.y, PALETTE.bossPlate, 1, 0.2);
@@ -638,6 +664,8 @@ export function createFx(stage: Stage): FxView {
           shake(0.3);
           slowT = Math.max(slowT, 0.18);
           callout(t('hud.focus'), PALETTE.focus, 90);
+          // what it does, once, under the big word: the enemies slow, the arrows pierce
+          callout(t('hud.focusHint'), PALETTE.frost, 34);
           const p = w.player.body;
           const cx = (p.x[PT.neck]! + p.x[PT.pelvis]!) / 2;
           const cy = (p.y[PT.neck]! + p.y[PT.pelvis]!) / 2 - 20;
@@ -786,6 +814,39 @@ export function createFx(stage: Stage): FxView {
       const y = cy + r * 0.8 - ph * r * 1.7;
       const s = (6 + (i % 4) * 3) * Math.sin(ph * Math.PI);
       under.put(4 + i, sx(x), sy(y), 0, m(s * 2.2), m(s * 2.2), skyT * 2 + i, PALETTE.focus, 0.85 * focusK * Math.sin(ph * Math.PI), i % 3 === 0 ? TILE.glint : TILE.blob, 1);
+    }
+    drawSlowed(w);
+  }
+
+  /**
+   * Focus slows the enemies (sim/focus.ts FOCUS.enemySlow): each one standing wears a cold,
+   * slowly turning clock ring (twelve ticks and a hand that creeps round), so the slow motion
+   * reads as theirs, not the game's.
+   */
+  function drawSlowed(w: World): void {
+    for (const e of w.enemies) {
+      if (!e.alive || e.gone || e.brain === 'spawn' || e.veil > 0) continue;
+      const b = e.body;
+      const cx = (b.x[PT.neck]! + b.x[PT.pelvis]!) / 2;
+      const cy = (b.y[PT.neck]! + b.y[PT.pelvis]!) / 2;
+      const r = 62 * e.scale * (0.8 + 0.2 * focusK);
+      const spin = skyT * 0.35 + e.id;
+      lines.strip();
+      for (let i = 0; i <= 32; i++) {
+        const a = (i / 32) * Math.PI * 2 + spin;
+        lines.point(sx(cx + Math.cos(a) * r), sy(cy + Math.sin(a) * r), 0, m(2.4), PALETTE.frost, 0.55 * focusK, 0.5, 0.2);
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + spin;
+        lines.strip();
+        lines.point(sx(cx + Math.cos(a) * r * 0.82), sy(cy + Math.sin(a) * r * 0.82), 0, m(3), PALETTE.frost, 0.8 * focusK, 0.6, 0.1);
+        lines.point(sx(cx + Math.cos(a) * r * 1.02), sy(cy + Math.sin(a) * r * 1.02), 0, m(3), PALETTE.frost, 0.8 * focusK, 0.6, 0.1);
+      }
+      // the hand: one slow turn every eight seconds
+      const h = skyT * ((Math.PI * 2) / 8) - Math.PI / 2;
+      lines.strip();
+      lines.point(sx(cx), sy(cy), 0, m(3.5), PALETTE.white, 0.7 * focusK, 0.6, 0.1);
+      lines.point(sx(cx + Math.cos(h) * r * 0.7), sy(cy + Math.sin(h) * r * 0.7), 0, m(2.5), PALETTE.white, 0.7 * focusK, 0.6, 0.1);
     }
   }
 

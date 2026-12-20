@@ -1,6 +1,6 @@
 /**
- * The 3D build's arena themes: the game's six worlds (games/okcu/src/anim/themes.ts, one per
- * chapter) and a seventh that is in no chapter, the modes' arena (sim/modes.ts `MODE_THEME`):
+ * The 3D build's arena themes: the game's nine worlds (games/okcu/src/anim/themes.ts, one per
+ * chapter) and a tenth that is in no chapter, the modes' arena (sim/modes.ts `MODE_THEME`):
  * Sunset Canyon. It lives here, not in the game's table, because the 2D build has no modes and
  * bakes a background for every entry of its own table.
  *
@@ -42,7 +42,7 @@ export const CANYON: ArenaTheme = {
   dark: false,
 };
 
-/** index = `w.theme`: 0 … 5 the chapters' worlds, 6 the modes' arena */
+/** index = `w.theme`: 0 … 8 the chapters' worlds, 9 the modes' arena */
 export const ARENA_THEMES: readonly ArenaTheme[] = [...THEMES, CANYON];
 export const CANYON_INDEX = MODE_THEME;
 

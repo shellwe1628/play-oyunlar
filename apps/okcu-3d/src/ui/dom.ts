@@ -9,6 +9,7 @@ import '@fontsource/nunito/latin-800.css';
 import '@fontsource/nunito/latin-ext-800.css';
 import { DEFAULT_THEME } from '@oyun/core/pure';
 import { PALETTE } from '@okcu/textures';
+import { THEME_CSS } from './theme';
 import { DEV_CALM, DEV_FX_OFF } from '../dev';
 import { css, Gfx, rgba } from './gfx';
 
@@ -81,7 +82,7 @@ export function injectStyle(): void {
   if (styled) return;
   styled = true;
   const s = document.createElement('style');
-  s.textContent = STYLE;
+  s.textContent = STYLE + THEME_CSS;
   document.head.appendChild(s);
 }
 
@@ -178,8 +179,9 @@ export class Label {
     this.o = {
       size: opts.size ?? 40,
       color: opts.color ?? PALETTE.white,
-      stroke: opts.stroke ?? 0,
-      strokeColor: opts.strokeColor ?? PALETTE.ink,
+      // the night-gold look: a thin deep-navy outline (half the old cartoon ink) under a soft shadow
+      stroke: Math.round((opts.stroke ?? 0) * 0.5),
+      strokeColor: opts.strokeColor ?? 0x0d1030,
       wrap: opts.wrap,
       align: opts.align ?? 'center',
       originX: opts.originX ?? 0.5,
@@ -245,7 +247,7 @@ export class Label {
     const lh = asc + desc;
     const widths = lines.map((l) => measurer.measureText(l).width);
     const tw = Math.max(1, ...widths);
-    const pad = o.stroke / 2 + 2;
+    const pad = o.stroke / 2 + 2 + (o.stroke > 0 ? 6 : 0);
     const w = tw + pad * 2;
     const h = lines.length * lh + pad * 2;
     this.width = w;
@@ -279,7 +281,13 @@ export class Label {
       });
     };
     if (o.shadowY > 0) pass(o.shadowY, css(o.shadowColor), css(o.shadowColor));
+    if (o.stroke > 0) {
+      c.shadowColor = 'rgba(5,6,20,.55)';
+      c.shadowBlur = Math.max(4, o.size * 0.16);
+      c.shadowOffsetY = Math.max(2, o.size * 0.06);
+    }
     pass(0, css(o.strokeColor), null);
+    c.shadowColor = 'transparent';
     pass(0, null, css(o.color));
   }
 
@@ -341,7 +349,7 @@ export function button(parent: HTMLElement, x: number, y: number, text: string, 
   const h = Math.max(opts.height ?? 112, 88);
   const primary = (opts.variant ?? 'primary') === 'primary';
   const size = opts.fontSize ?? 44;
-  const e = el('div', 'ok-btn', parent);
+  const e = el('div', primary ? 'ok-btn p' : 'ok-btn s', parent);
   const r = Math.min(THEME.radius, h / 2);
   e.style.cssText = `left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px;border-radius:${r}px;background:${css(primary ? THEME.primary : THEME.secondary)};color:${css(primary ? THEME.primaryText : THEME.secondaryText)};box-shadow:0 8px 0 ${rgba(THEME.shadow, 0.55)};padding-bottom:4px`;
   const label = el('span', '', e);

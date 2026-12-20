@@ -52,12 +52,13 @@ const summary = (over: Partial<RunSummary> = {}): RunSummary => ({
 });
 
 describe('chapters 5 and 6', () => {
-  it('six chapters, endless after the last; the bosses are in chapter order', () => {
-    expect(CHAPTERS).toBe(6);
-    expect(ENDLESS_WAVE).toBe(43);
+  it('nine chapters (three more since 2026-12), endless after the last; the bosses are in chapter order', () => {
+    expect(CHAPTERS).toBe(9);
+    expect(ENDLESS_WAVE).toBe(64);
     expect(chapterStart(4)).toBe(29);
     expect(chapterStart(5)).toBe(36);
-    expect(chapterStart(6)).toBe(ENDLESS_WAVE);
+    expect(chapterStart(6)).toBe(43);
+    expect(chapterStart(9)).toBe(ENDLESS_WAVE);
     expect(BOSS_KINDS).toEqual(CHAPTER_DEFS.map((c) => c.boss));
   });
 
@@ -198,7 +199,7 @@ describe("the 3D build's setting plays through", () => {
 
 describe('the difficulty curve carries on smoothly', () => {
   it('levels rise every stage; the steps into and through chapters 5, 6 and endless are no bigger than a stage of chapter 4', () => {
-    for (let w = 2; w <= 60; w++) {
+    for (let w = 2; w <= 90; w++) {
       const d = levelOf(w) - levelOf(w - 1);
       expect(d).toBeGreaterThan(0);
       if (w >= 29) expect(d).toBeLessThanOrEqual(1 + 1e-9);
@@ -231,7 +232,7 @@ describe('longer progression', () => {
     expect(total).toBe(129406);
   });
 
-  it('new achievements for the new bosses, all six, the forge and long streaks', () => {
+  it('new achievements for the new bosses, all of them, the forge and long streaks', () => {
     const ids = FEATS.map((f) => f.id);
     for (const id of ['boss5', 'boss6', 'allBosses', 'forge20', 'forge25', 'chain10', 'streak20']) expect(ids).toContain(id);
     const s = freshSave();
@@ -239,7 +240,11 @@ describe('longer progression', () => {
     expect(unlockFeats(s, null)).toEqual(expect.arrayContaining(['boss5']));
     expect(s.feats).not.toContain('allBosses');
     s.bosses[5] = 1;
-    expect(unlockFeats(s, null)).toEqual(expect.arrayContaining(['boss6', 'allBosses']));
+    expect(unlockFeats(s, null)).toEqual(expect.arrayContaining(['boss6']));
+    // every boss: the three later chapters' too
+    expect(s.feats).not.toContain('allBosses');
+    s.bosses = [1, 1, 1, 1, 1, 1, 1, 1, 1];
+    expect(unlockFeats(s, null)).toEqual(expect.arrayContaining(['allBosses']));
   });
 
   it('the ranks reach further: the top needs the new chapters', () => {
@@ -261,7 +266,7 @@ describe('longer progression', () => {
     const s = freshSave();
     const bank = { coins: 0, startBest: 0, started: true, bosses: 0, feats: [], startRank: 0, chest: null };
     bankRecords(s, bank, summary({ reached: 43, bossKills: [{ kind: 4, time: 40 }, { kind: 5, time: 55 }], chapterStage: [0, 0, 0, 0, 8, 8] }), '2026-11-20');
-    expect(s.bosses).toEqual([0, 0, 0, 0, 1, 1]);
+    expect(s.bosses).toEqual([0, 0, 0, 0, 1, 1, 0, 0, 0]);
     expect(s.chapter).toBe(6);
     expect(s.records.chapter[5]!.n).toBe(8);
     expect(s.records.bossTime[4]!.n).toBe(40);
@@ -300,9 +305,9 @@ describe('old saves', () => {
     expect([d.best, d.coins, d.runs, d.cosmetic, d.rank]).toEqual([37, 1234, 60, 'laurel', 8]);
     expect(d.upgrades).toEqual({ hp: 8, coins: 6, reroll: 1, starter: 1 });
     expect(d.bow).toEqual({ level: 14, heat: 0.3, tries: 40 });
-    expect(d.bosses).toEqual([9, 5, 3, 2, 0, 0]);
-    expect(d.records.chapter.map((r) => r.n)).toEqual([8, 8, 8, 8, 0, 0]);
-    expect(d.records.bossTime.map((r) => r.n)).toEqual([20, 30, 40, 50, 0, 0]);
+    expect(d.bosses).toEqual([9, 5, 3, 2, 0, 0, 0, 0, 0]);
+    expect(d.records.chapter.map((r) => r.n)).toEqual([8, 8, 8, 8, 0, 0, 0, 0, 0]);
+    expect(d.records.bossTime.map((r) => r.n)).toEqual([20, 30, 40, 50, 0, 0, 0, 0, 0]);
     expect(d.feats).toContain('endless');
     // the chapter select now offers chapters 1 … 5; chapter 5 starts at wave 29
     expect(d.chapter).toBe(4);
@@ -317,11 +322,11 @@ describe('old saves', () => {
 
 describe('field widths per chapter (hard, the 3D build)', () => {
   it('widens from chapter 2, endless 1.3, never narrower than classic, classic unchanged', () => {
-    const want = [1, 1.05, 1.1, 1.15, 1.2, 1.25];
+    const want = [1, 1.05, 1.1, 1.15, 1.2, 1.25, 1.25, 1.3, 1.3];
     for (let c = 0; c < CHAPTERS; c++) expect(fieldSpan(chapterStart(c), 'hard')).toBe(want[c]);
     expect(fieldSpan(ENDLESS_WAVE, 'hard')).toBe(1.3);
     expect(fieldSpan(ENDLESS_WAVE + 30, 'hard')).toBe(1.3);
-    for (let wave = 1; wave <= 60; wave++) expect(fieldSpan(wave, 'hard')).toBeGreaterThanOrEqual(fieldSpan(wave));
+    for (let wave = 1; wave <= 90; wave++) expect(fieldSpan(wave, 'hard')).toBeGreaterThanOrEqual(fieldSpan(wave));
     expect(fieldSpan(chapterStart(1))).toBe(1);
     expect(fieldSpan(chapterStart(4))).toBe(1.15);
     expect(fieldSpan(chapterStart(5))).toBe(1.22);

@@ -92,7 +92,8 @@ const STYLE = `
 .ok-sh-btn::after{content:'';position:absolute;left:10px;right:10px;top:6px;height:32%;background:rgba(255,255,255,.2);border-radius:14px;pointer-events:none}
 .ok-sh-btn.s{background:#6b4ca8;color:#fff}
 .ok-sh-btn.down{transform:scale(.94)}
-.ok-sh-btn.off{opacity:.45;cursor:default}
+.ok-sh-btn.off{opacity:1;cursor:default;background:#cfc8dc;color:#3a3150;box-shadow:0 5px 0 rgba(30,22,48,.45)}
+.ok-sh-btn.off::after{display:none}
 .ok-sh-btn.got{opacity:1;background:${rgba(PALETTE.heal, 0.14)};color:${css(PALETTE.heal)};box-shadow:inset 0 0 0 4px ${rgba(PALETTE.heal, 0.8)};cursor:default}
 .ok-sh-btn.got::after{display:none}
 .ok-sh-btn .red{color:${css(PALETTE.danger)}}

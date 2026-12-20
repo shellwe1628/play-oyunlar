@@ -14,7 +14,7 @@
  * games: VITE_OYUN_PLATFORM at build time (the Play / App Store builds pass "capacitor": AdMob
  * rewarded ads), else the native shell, else (web builds only) ?platform=, else web (?test=1 always web).
  */
-import { capacitorBridge, createAdPacing, createPlatform, createRng, createVibration, detectPlatform, hashSeed, pacePlatform, pageAddress, pickLanguage, startPlayClock, STORE_BUILD, webStorage, type HapticKind } from '@oyun/core/pure';
+import { capacitorBridge, checkForUpdate, createAdPacing, createPlatform, createRng, createVibration, detectPlatform, hashSeed, pacePlatform, pageAddress, pickLanguage, startPlayClock, startReviewClock, STORE_BUILD, webStorage, type HapticKind } from '@oyun/core/pure';
 import { CAREFUL, planShot } from '@sim/aimbot';
 import { BOW_MAX } from '@sim/bow';
 import { bowEquivalent, levelForBow, WEAPON_IDS } from '@sim/weapons';
@@ -367,6 +367,9 @@ async function start(): Promise<void> {
   let frames = 0;
 
   // the dev hook for the e2e and screenshot tools (web builds only, never in a store build)
+  // iOS store builds: a card when a newer version is live on the App Store (core update.ts)
+  if (STORE_BUILD) checkForUpdate();
+  startReviewClock();
   if (!STORE_BUILD) {
     const hook = {
       ready: true,

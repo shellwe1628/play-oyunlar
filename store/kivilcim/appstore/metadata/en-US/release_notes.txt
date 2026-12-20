@@ -1,1 +1,1 @@
-New in-game leaderboard: see the world's top players, your place and the players around you, right inside the game. Game Center sign-in is fixed and the ranking is one tap away from the home screen.
+The game now fills tall phone screens. After you continue, the spark starts slow for two seconds so you are not knocked out at once. New-version notice and a Rate link on the main menu.

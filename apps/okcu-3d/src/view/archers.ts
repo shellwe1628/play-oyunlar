@@ -54,6 +54,8 @@ function animKind(t: Archer['type']): Kind {
     case 'imp':
     case 'volley':
     case 'armored':
+    case 'splitter':
+    case 'turtle':
       return 'archer';
     case 'elite':
       return 'boss';

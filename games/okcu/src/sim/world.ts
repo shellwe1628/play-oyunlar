@@ -14,9 +14,10 @@
 import { createRng, type Rng } from '@oyun/core/pure';
 import { flyArrow, hitParts, sweepCapsule } from './arrow';
 import { addVelocity, createBody, stepBody, translateBody, type Body, type Ledge } from './body';
-import { draftPick, drawOffer, statsFor, type CardId, type PlayerStats } from './cards';
-import { AFFIX, bonusAfter, CHAPTERS, chapterStart, eliteAffixes, ENDLESS_WAVE, fieldSpan, fieldTop, growLayout, levelOf, objectiveFor, RECOMMENDED_POWER, STAGES, stageDef, stageEnemies, stageOf, type BonusKind, type BossKind, type EliteAffix, type LedgeDef, type ObjectiveKind, type StageMod } from './chapters';
-import { armourShare, ENEMY_DAMAGE, resolveHit, type EnemyType, type HitPart } from './combat';
+import { draftPick, drawOffer, FINISHER_HP, HARVEST_HEAD, statsFor, type CardId, type PlayerStats } from './cards';
+import { FOCUS } from './focus';
+import { AFFIX, bonusAfter, bossBase, CHAPTERS, chapterStart, eliteAffixes, ENDLESS_WAVE, fieldSpan, fieldTop, growLayout, levelOf, objectiveFor, ORBIT_SQUASH, RECOMMENDED_POWER, STAGES, stageDef, stageEnemies, stageOf, type BonusKind, type BossKind, type EliteAffix, type LedgeDef, type ObjectiveKind, type StageMod } from './chapters';
+import { armourShare, ENEMY_DAMAGE, resolveHit, SHELL, shellBlocks, type EnemyType, type HitPart } from './combat';
 import { clamp, solveLaunchAngle, sweepAabb } from './geom';
 import { NO_META, type MetaLevels, type RunBank } from './meta';
 import { BLITZ, BLITZ_LEDGES, BLITZ_SPAN, blitzEvery, blitzHeadKo, blitzHp, blitzLevel, MODE_THEME, RUSH_BOSSES, rushLevel, rushWave, type Mode } from './modes';
@@ -33,7 +34,7 @@ export type KoCause = 'shot' | 'head' | 'fall' | 'burn' | 'bomb' | 'blast' | 'cr
 type BrainState = 'wait' | 'draw' | 'cool' | 'jump' | 'spawn';
 
 /** chapter bosses in chapter order (index = chapter, and the index of `save.bosses`) */
-export const BOSS_KINDS: readonly BossKind[] = ['shields', 'giant', 'summoner', 'warden', 'magma', 'tempest'];
+export const BOSS_KINDS: readonly BossKind[] = ['shields', 'giant', 'summoner', 'warden', 'magma', 'tempest', 'thorn', 'prism', 'clock'];
 
 export interface Archer {
   id: number;
@@ -108,6 +109,8 @@ export interface Archer {
   blinkCd: number;
   /** fog stage: seconds until it comes out of the fog (0 = seen); unseen, it cannot be hit and keeps still */
   veil: number;
+  /** shellback: flat hits its shell can still turn before it cracks open (combat.ts SHELL.cracks; 0 = no shell) */
+  shell: number;
   /** hard: an elite's affixes (chapters.ts eliteAffixes): swift draws and rests sooner, tough has more health, regen mends */
   affixes: readonly EliteAffix[];
 }
@@ -171,6 +174,8 @@ export interface Arrow {
   turnT: number;
   /** boomerang: archers already hit on this pass (cleared when it turns) */
   hitIds: number[];
+  /** player: times this arrow has ricocheted on to another archer (ricochet card) */
+  rico: number;
 }
 
 export interface Apple {
@@ -182,10 +187,10 @@ export interface Apple {
   t: number;
 }
 
-/** A ledge that moves: slides on a rail, swings on two ropes from the top of the sky, or bobs up and down on the lava. */
+/** A ledge that moves: slides on a rail, swings on two ropes from the top of the sky, bobs up and down on the lava, or rides round a clockwork wheel (orbit). */
 export interface Mover {
   index: number;
-  kind: 'slide' | 'swing' | 'bob';
+  kind: 'slide' | 'swing' | 'bob' | 'orbit';
   x0: number;
   y0: number;
   amp: number;
@@ -210,7 +215,8 @@ export function ropeTop(span: number): number {
 
 export interface Prop {
   active: boolean;
-  kind: 'barrel' | 'rock';
+  /** chest (chapters 7 … 9): floats and bobs (y about `pivotY`); an arrow bursts it for coins (CHEST) */
+  kind: 'barrel' | 'rock' | 'chest';
   x: number;
   y: number;
   vy: number;
@@ -219,7 +225,7 @@ export interface Prop {
   h: number;
   /** rock: still hanging on its rope */
   hanging: boolean;
-  /** rock: where its rope hangs from */
+  /** rock: where its rope hangs from; chest: the height it bobs about */
   pivotY: number;
 }
 
@@ -304,6 +310,12 @@ export type GameEvent =
   /** the wind turns around (a gusty stage, or the storm caller); `by` is the boss's id or -1 */
   | { t: 'gust'; wind: number; by: number; x: number; y: number }
   | { t: 'barrel'; x: number; y: number; kills: number }
+  /** a floating treasure chest burst open (coins paid, health given) */
+  | { t: 'chest'; x: number; y: number; coins: number; heal: number }
+  /** a seedpod burst: two imps jump out of it (ids of the imps) */
+  | { t: 'split'; id: number; x: number; y: number; imps: number[] }
+  /** a shellback's shell turned an arrow that did not come down onto it (`left`: turns before it cracks open, 0 = cracked) */
+  | { t: 'shell'; id: number; x: number; y: number; left: number }
   | { t: 'rope'; x: number; y: number; kind: 'swing' | 'rock'; riders: number }
   | { t: 'rockHit'; x: number; y: number; id: number }
   | { t: 'rockBreak'; x: number; y: number }
@@ -423,6 +435,8 @@ export interface World {
   treasure: boolean;
   rerollsLeft: number;
   shieldLeft: number;
+  /** aegis card: seconds since the bubble last popped (it grows back at stats.shieldRegen) */
+  shieldRegenT: number;
   reload: number;
   volleyQueue: number;
   volleyT: number;
@@ -487,15 +501,7 @@ const SHIELD_PARTS: readonly Part[] = [{ a: 0, b: 1, r: 15, kind: 'body' }];
 const BODY_PART: Part = PARTS.find((p) => p.kind === 'body')!;
 
 export const FX = {
-  /** focus meter gains */
-  focusBody: 0.06,
-  focusHead: 0.16,
-  focusKo: 0.06,
-  focusMulti: 0.12,
-  /** powered-up shots: damage, extra pierce, extra crit chance, reload */
-  focusDmg: 1.5,
-  focusCrit: 0.25,
-  focusReload: 0.6,
+  /** (focus: its meter gains and powered-up numbers are FOCUS's, focus.ts) */
   /** seconds between knockouts that still count as one multi-kill */
   multiWindow: 1.2,
   /** knockout streaks called out at these counts */
@@ -573,6 +579,7 @@ function newArrow(): Arrow {
     blast: false,
     turnT: 0,
     hitIds: [],
+    rico: 0,
   };
 }
 
@@ -651,6 +658,7 @@ function makeArcher(w: World, type: ArcherType, x: number, ledgeTop: number, fac
     chill: 0,
     blinkCd: 0,
     veil: 0,
+    shell: type === 'turtle' ? SHELL.cracks : 0,
   };
   if (type === 'shield') {
     const sx = x + facing * 30;
@@ -767,6 +775,7 @@ export function createWorld(opts: WorldOptions): World {
     treasure: false,
     rerollsLeft: 0,
     shieldLeft: 0,
+    shieldRegenT: 0,
     reload: 0,
     volleyQueue: 0,
     volleyT: 0,
@@ -893,10 +902,10 @@ function addProp(w: World, kind: Prop['kind'], x: number, y: number): Prop | nul
   p.x = x;
   p.y = y;
   p.vy = 0;
-  p.w = kind === 'barrel' ? 36 : FX.rockRadius;
-  p.h = kind === 'barrel' ? 46 : FX.rockRadius;
+  p.w = kind === 'barrel' ? 36 : kind === 'chest' ? CHEST.radius : FX.rockRadius;
+  p.h = kind === 'barrel' ? 46 : kind === 'chest' ? CHEST.radius : FX.rockRadius;
   p.hanging = kind === 'rock';
-  p.pivotY = ropeTop(w.span);
+  p.pivotY = kind === 'chest' ? y : ropeTop(w.span);
   return p;
 }
 
@@ -937,6 +946,8 @@ function spawnWave(w: World, wave: number, instant: boolean): void {
     if (l.slide) w.movers.push({ index: i + 1, kind: 'slide', x0: l.x, y0: l.y, amp: l.slide.amp, speed: l.slide.speed, theta: w.waveRng.range(0, Math.PI * 2), pivotX: 0, pivotY, len: 0, cut: false, vy: 0 });
     if (l.swing) w.movers.push({ index: i + 1, kind: 'swing', x0: l.x, y0: l.y, amp: l.swing.amp, speed: l.swing.speed, theta: w.waveRng.range(0, Math.PI * 2), pivotX: l.x + l.w / 2, pivotY, len: l.y - pivotY, cut: false, vy: 0 });
     if (l.bob) w.movers.push({ index: i + 1, kind: 'bob', x0: l.x, y0: l.y, amp: l.bob.amp, speed: l.bob.speed, theta: w.waveRng.range(0, Math.PI * 2), pivotX: 0, pivotY, len: 0, cut: false, vy: 0 });
+    // (orbit phases are fixed, not drawn: the wave rng's sequence stays what it was for the older stages)
+    if (l.orbit) w.movers.push({ index: i + 1, kind: 'orbit', x0: l.x, y0: l.y, amp: l.orbit.amp, speed: l.orbit.speed, theta: i * 2.1, pivotX: 0, pivotY, len: 0, cut: false, vy: 0 });
   });
   // wind: the stage's strength, a seeded direction (the daily's wind modifier blows everywhere)
   const windBase = def.wind ?? (w.mod === 'wind' ? 140 : 0);
@@ -958,7 +969,8 @@ function spawnWave(w: World, wave: number, instant: boolean): void {
       const lap = pos.endless ? Math.floor((wave - ENDLESS_WAVE) / STAGES) + 1 : 0;
       e.bossKind = kind;
       e.hp = e.maxHp = Math.round(bossHp(kind, lap, w.difficulty) * (w.mod === 'giants' ? 1.3 : 1));
-      e.special = kind === 'summoner' ? 3.5 : kind === 'magma' ? 4.5 : kind === 'tempest' ? 4 : 2.5;
+      const base = bossBase(kind);
+      e.special = base === 'summoner' ? 3.5 : base === 'magma' ? 4.5 : base === 'tempest' ? 4 : 2.5;
     }
     if (type === 'cover') {
       // a rock wall in front (toward the player): it stops arrows aimed at the body
@@ -979,12 +991,19 @@ function spawnWave(w: World, wave: number, instant: boolean): void {
     if (p.kind === 'barrel') {
       const L = w.ledges[p.on + 1];
       if (L) addProp(w, 'barrel', L.x + L.w / 2 - 58, L.y - 46);
+    } else if (p.kind === 'chest') {
+      // floating above an island, clear of its archer's head
+      const L = w.ledges[p.above + 1];
+      if (L) addProp(w, 'chest', L.x + L.w / 2 + 40, Math.max(fieldTop(w.span) + 120, L.y - CHEST.lift));
     } else {
       const L = w.ledges[p.above + 1];
       if (L) addProp(w, 'rock', L.x + L.w / 2, Math.max(fieldTop(w.span) + 150, L.y - 250));
     }
   }
   w.shieldLeft = w.stats.shieldCharges;
+  w.shieldRegenT = 0;
+  // calm: every wave starts with some focus in the meter
+  if (w.stats.focusStart > 0 && w.focusT <= 0 && w.focus < w.stats.focusStart) gainFocus(w, (w.stats.focusStart - w.focus) / w.stats.focusGain);
   const kind = objectiveFor(wave, w.waveRng);
   // (a mode has no objectives: it pays for knockouts only; the draw above keeps the rng in step)
   w.objective = kind && !w.mode ? { kind, limit: 10 + 5 * w.enemies.length, hit: false, heads: 0, multi: false } : null;
@@ -1249,7 +1268,7 @@ export function shoot(w: World, angle: number, power: number): boolean {
   if (w.phase === 'title') startRun(w);
   const a = effectiveAngle(w, clamp(angle, -Math.PI * 0.62, Math.PI * 0.3));
   w.run.shots += 1;
-  w.reload = w.stats.reload * (w.focusT > 0 ? FX.focusReload : 1);
+  w.reload = w.stats.reload * (w.focusT > 0 ? FOCUS.reload : 1);
   w.player.aim = a;
   w.player.draw = 0;
   fireVolley(w, a, power, true);
@@ -1282,13 +1301,13 @@ function fireVolley(w: World, angle: number, power: number, first: boolean): voi
     const extra = w.difficulty === 'hard' ? (k !== 0 ? HARD_SIDE_ARROW : 1) * (first ? 1 : HARD_EXTRA_VOLLEY) : 1;
     ar.gravityMul = w.stats.gravityMul;
     ar.windMul = WEAPONS[w.stats.weapon].windMul;
-    ar.dmgMul = w.stats.dmgMul * (over ? w.stats.overdraw : 1) * (focus ? FX.focusDmg : 1) * extra;
+    ar.dmgMul = w.stats.dmgMul * (over ? w.stats.overdraw : 1) * (focus ? FOCUS.dmg : 1) * extra;
     // hard: the forged bow pushes as well as it hurts (a stronger bow sends archers flying)
     ar.impulseMul = w.stats.impulseMul * (over && w.stats.siege ? 1.5 : 1) * (w.difficulty === 'hard' ? weaponDamage(w.meta.wlevel) * WEAPONS[w.stats.weapon].impulseMul : 1);
     ar.fire = w.stats.fireDps > 0;
     ar.frost = w.stats.frostTime > 0;
     ar.blast = w.stats.blastShare > 0;
-    ar.pierce = w.stats.pierce + (focus ? 1 : 0);
+    ar.pierce = w.stats.pierce + (focus ? FOCUS.pierce : 0);
     if (ar.kind === 'spear') ar.life = SPEAR_LIFE;
     if (ar.kind === 'boomerang') ar.turnT = BOOM.turnBase + BOOM.turnPower * clamp(power, 0, 1);
     // a rocket always bursts on contact: it never bounces, whatever cards are held
@@ -1356,6 +1375,7 @@ function spawnArrow(w: World, owner: 'player' | 'enemy', kind: Arrow['kind'], x:
   a.blast = false;
   a.turnT = 0;
   a.hitIds.length = 0;
+  a.rico = 0;
   return a;
 }
 
@@ -1374,6 +1394,53 @@ function gainFocus(w: World, k: number): void {
   if (w.focusT > 0 || w.focus >= 1) return;
   w.focus = Math.min(1, w.focus + k * w.stats.focusGain);
   if (w.focus >= 1) w.events.push({ t: 'focusReady' });
+}
+
+/** The share of normal speed the enemies' clocks run at: slowed while focus is up (FOCUS.enemySlow, calm: slower). */
+export function enemyClock(w: World): number {
+  return w.focusT > 0 && !w.blitz ? w.stats.focusSlow : 1;
+}
+
+/**
+ * The share of normal speed enemy projectiles fly at: bullet time while focus is up (FOCUS.shotSlow,
+ * calm: slower). Not in Blitz: there the clock is the opponent and its knockout bands (modes.ts)
+ * were measured on the plain powered-up shots; slow motion there only inflated the score.
+ */
+export function shotClock(w: World): number {
+  return w.focusT > 0 && !w.blitz ? FOCUS.shotSlow * (w.stats.focusSlow / FOCUS.enemySlow) : 1;
+}
+
+/** Ricochet card: a copy of a knockout arrow flies straight on from the hit to the nearest other archer's chest. */
+export const RICOCHET_SPEED = 1300;
+function ricochet(w: World, a: Arrow, from: Archer, hx: number, hy: number): void {
+  let best: Archer | null = null;
+  let bd = Infinity;
+  for (const e of w.enemies) {
+    if (!e.alive || e.gone || e === from || e.brain === 'spawn' || e.veil > 0) continue;
+    const t = targetPoint(e, 'chest');
+    const d = Math.hypot(t.x - hx, t.y - hy);
+    if (d < bd) {
+      bd = d;
+      best = e;
+    }
+  }
+  if (!best) return;
+  const t = targetPoint(best, 'chest');
+  const ang = Math.atan2(t.y - hy, t.x - hx);
+  const r = spawnArrow(w, 'player', a.kind, hx, hy, Math.cos(ang) * RICOCHET_SPEED, Math.sin(ang) * RICOCHET_SPEED);
+  if (!r) return;
+  r.gravityMul = 0;
+  r.windMul = 0;
+  r.dmgMul = a.dmgMul * w.stats.ricochetShare;
+  r.impulseMul = a.impulseMul;
+  r.fire = a.fire;
+  r.frost = a.frost;
+  r.blast = a.blast;
+  r.focus = a.focus;
+  r.ignore = from.id;
+  r.rico = a.rico + 1;
+  r.life = 1.5;
+  w.events.push({ t: 'bounce', x: hx, y: hy });
 }
 
 // ---------------------------------------------------------------- cards
@@ -1484,6 +1551,14 @@ function tick(w: World): void {
       w.events.push({ t: 'focus', on: false });
     }
   }
+  // aegis: a popped bubble grows back while the wave is being played
+  if (w.stats.shieldRegen > 0 && w.shieldLeft < w.stats.shieldCharges && w.phase === 'play' && w.player.alive) {
+    w.shieldRegenT += DT;
+    if (w.shieldRegenT >= w.stats.shieldRegen) {
+      w.shieldRegenT = 0;
+      w.shieldLeft += 1;
+    }
+  } else w.shieldRegenT = 0;
   if (w.volleyQueue > 0) {
     w.volleyT -= DT;
     if (w.volleyT <= 0) {
@@ -1630,6 +1705,11 @@ function updateMovers(w: World): void {
       m.theta += m.speed * DT;
       if (m.kind === 'slide') L.x = m.x0 + m.amp * Math.sin(m.theta);
       else if (m.kind === 'bob') L.y = m.y0 + m.amp * Math.sin(m.theta);
+      else if (m.kind === 'orbit') {
+        // round the wheel's hub (the layout spot), the circle squashed to an ellipse
+        L.x = m.x0 + m.amp * Math.cos(m.theta);
+        L.y = m.y0 + m.amp * ORBIT_SQUASH * Math.sin(m.theta);
+      }
       else {
         const ang = (m.amp / m.len) * Math.sin(m.theta);
         L.x = m.pivotX + m.len * Math.sin(ang) - L.w / 2;
@@ -1723,8 +1803,24 @@ function cutRopes(w: World, x0: number, y0: number, x1: number, y1: number): voi
 
 // ---------------------------------------------------------------- props
 
+/**
+ * Floating treasure chests (chapters 7 … 9): `radius` px, floating `lift` px over an island; an
+ * arrow bursts one for `coins` + `perChapter` × chapter coins (× the coin multiplier, none in a
+ * mode) and `heal` health. They bob `bob` px at `speed` rad/s.
+ */
+export const CHEST = { radius: 26, lift: 230, coins: 18, perChapter: 3, heal: 8, bob: 12, speed: 1.7 } as const;
+
+function openChest(w: World, p: Prop): void {
+  p.active = false;
+  const coins = w.mode ? 0 : Math.round((CHEST.coins + CHEST.perChapter * Math.min(CHAPTERS, w.chapter)) * coinMul(w));
+  w.run.coins += coins;
+  heal(w, CHEST.heal);
+  w.events.push({ t: 'chest', x: p.x, y: p.y, coins, heal: CHEST.heal });
+}
+
 function updateProps(w: World): void {
   for (const p of w.props) {
+    if (p.active && p.kind === 'chest') p.y = p.pivotY + Math.sin(w.time * CHEST.speed + p.x * 0.01) * CHEST.bob;
     if (!p.active || p.kind !== 'rock' || p.hanging) continue;
     p.vy += 1900 * DT;
     const y0 = p.y;
@@ -1964,10 +2060,12 @@ function knockOut(w: World, a: Archer, cause: KoCause): void {
   if (r.multiN >= 2) {
     r.multiBest = Math.max(r.multiBest, r.multiN);
     w.events.push({ t: 'multi', n: r.multiN, x: hx, y: hy });
-    gainFocus(w, FX.focusMulti);
+    gainFocus(w, FOCUS.gainMulti);
     if (w.objective) w.objective.multi = true;
   }
-  gainFocus(w, FX.focusKo);
+  gainFocus(w, FOCUS.gainKo);
+  // harvest: every knockout feeds the player (a head knockout more)
+  if (w.stats.koHeal > 0) heal(w, Math.round(w.stats.koHeal * (head ? HARVEST_HEAD : 1)));
   if (head && w.objective) w.objective.heads += 1;
   // loot bursts out of bosses and elites (a mode pays for the knockout only, modes.ts: its
   // bosses burst for the show, with no coins in it)
@@ -1988,11 +2086,37 @@ function knockOut(w: World, a: Archer, cause: KoCause): void {
     // the summoner's spell breaks: its imps go down with it
     for (const e of w.enemies) if (e.alive && e.type === 'imp') knockOut(w, e, 'blast');
     for (const p of w.plates) p.active = false;
+  }
+  if (a.type === 'splitter') split(w, a);
+  if (a.type === 'boss') {
     // Boss Rush: what the boss loosed and is still in the air goes with it (its arrows, orbs and
     // lava rocks): the score is bosses beaten, and a beaten boss must not end the run
     if (w.rush) for (const ar of w.arrows) if (ar.active && ar.owner === 'enemy' && ar.state === 0) ar.active = false;
   }
   if (w.stats.boomDmg > 0 && cause !== 'fall') boom(w, a);
+}
+
+/**
+ * The seedpod (chapters 7 … 9): knocked out, it bursts and SPLIT.imps imps jump out onto its
+ * island (one each side of it), already drawn, after SPLIT.delay s. Not when its island fell
+ * (a cut rope) or it went down off the edge.
+ */
+export const SPLIT = { imps: 2, spread: 34, delay: 1.1 } as const;
+
+function split(w: World, a: Archer): void {
+  const L = w.ledges[a.ledge];
+  if (!L || a.koCause === 'fall' || L.y > 1400 || w.movers.some((m) => m.index === a.ledge && m.cut)) return;
+  const cx = clamp(a.anchorX, L.x + SPLIT.spread, L.x + L.w - SPLIT.spread);
+  const ids: number[] = [];
+  for (let i = 0; i < SPLIT.imps; i++) {
+    const x = clamp(cx + (i === 0 ? -1 : 1) * SPLIT.spread, L.x + 16, L.x + L.w - 16);
+    const e = makeArcher(w, 'imp', x, L.y, -1, a.ledge);
+    e.brain = 'wait';
+    e.timer = SPLIT.delay + i * 0.35;
+    w.enemies.push(e);
+    ids.push(e.id);
+  }
+  w.events.push({ t: 'split', id: a.id, x: a.anchorX, y: L.y - 60, imps: ids });
 }
 
 /** The boom card: a knocked-out enemy bursts, hurting (and with inferno burning) its neighbours. */
@@ -2058,7 +2182,7 @@ function checkBossPhase(w: World, e: Archer): void {
   e.bossPhase = 2;
   e.stagger = Math.max(e.stagger, 0.6);
   const m = w.movers.find((q) => q.index === e.ledge);
-  if (m && e.bossKind === 'giant') m.speed *= 1.8;
+  if (m && bossBase(e.bossKind) === 'giant') m.speed *= 1.8;
   w.events.push({ t: 'bossPhase', id: e.id, kind: e.bossKind ?? 'shields', x: e.body.x[PT.head]!, y: e.body.y[PT.head]! });
 }
 
@@ -2130,8 +2254,8 @@ function brain(w: World, a: Archer): void {
     a.draw = 0;
     if (w.difficulty === 'hard') a.steady = true;
   }
-  // frost arrows: a chilled archer's clock runs slow (draw, cool-down, hops)
-  const slow = a.chill > 0 ? w.stats.frostSlow : 1;
+  // frost arrows: a chilled archer's clock runs slow (draw, cool-down, hops); focus slows every archer's
+  const slow = (a.chill > 0 ? w.stats.frostSlow : 1) * enemyClock(w);
   a.timer -= DT * slow;
   const timing = enemyTiming(w.level, w.difficulty);
   const drawTime = drawTimeOf(a, timing.draw);
@@ -2317,9 +2441,10 @@ function blaze(w: World, e: Archer): void {
 
 /** Boss mechanics that are not just "more health". */
 function bossSpecial(w: World, a: Archer): void {
-  if (a.bossKind === 'magma') return eruption(w, a);
-  if (a.bossKind === 'tempest') return tempest(w, a);
-  if (a.bossKind !== 'summoner') return;
+  const base = bossBase(a.bossKind);
+  if (base === 'magma') return eruption(w, a);
+  if (base === 'tempest') return tempest(w, a);
+  if (base !== 'summoner') return;
   a.special -= DT;
   if (a.special > 0) return;
   a.special = a.bossPhase === 2 ? 4 : 5.5;
@@ -2384,7 +2509,7 @@ function tempest(w: World, a: Archer): void {
 }
 
 function updatePlates(w: World): void {
-  const boss = w.enemies.find((e) => e.alive && e.bossKind === 'shields');
+  const boss = w.enemies.find((e) => e.alive && bossBase(e.bossKind) === 'shields');
   if (!boss) {
     for (const p of w.plates) p.active = false;
     return;
@@ -2432,7 +2557,7 @@ function tryJump(w: World, a: Archer): boolean {
 
 /** The frost giant's second phase throws a bomb every other time. */
 function giantBomb(a: Archer): boolean {
-  return a.bossKind === 'giant' && a.bossPhase === 2 && a.shotsFired % 2 === 1;
+  return bossBase(a.bossKind) === 'giant' && a.bossPhase === 2 && a.shotsFired % 2 === 1;
 }
 
 function enemySpeed(a: Archer): number {
@@ -2520,7 +2645,7 @@ export function enemyAimSolution(w: World, a: Archer): { angle: number; speed: n
 
 function beginDraw(w: World, a: Archer, drawTime: number): void {
   const acc = enemyAccuracy(w.level, w.difficulty);
-  if (a.bossKind === 'warden') {
+  if (bossBase(a.bossKind) === 'warden') {
     // the warden aims its orb fan straight at the player (orbs fly without gravity)
     const o = bowOrigin(a.stanceX, a.anchorY, a.aim, a.scale);
     a.aimGoal = Math.atan2(playerPelvisY() - 30 - o.y, playerX(w) - o.x) + gauss(w.brainRng) * acc.angle * 0.3 * (a.rage ? 0 : 1);
@@ -2568,7 +2693,7 @@ function release(w: World, a: Archer): void {
   let spread: readonly number[] = a.type === 'elite' && w.chapter >= CHAPTERS ? ELITE_SPREAD : ONE_ARROW;
   const speed = a.speedGoal;
   if (a.type === 'boss') {
-    switch (a.bossKind) {
+    switch (bossBase(a.bossKind)) {
       case 'shields':
         // its threat is the shield ring (three plates, faster, in phase 2), not volume of fire
         spread = a.bossPhase === 2 && stageOf(w.wave).endless ? BOSS_SPREAD : ONE_ARROW;
@@ -2715,7 +2840,7 @@ function steer(w: World, a: Arrow): void {
 }
 
 /** The wizard's hex turns toward the player's chest while it is still in front of the player. */
-function homeOrb(w: World, a: Arrow): void {
+function homeOrb(w: World, a: Arrow, dt: number): void {
   const p = w.player;
   if (!p.alive || a.x < playerX(w) + 30) return;
   const tx = (p.body.x[PT.neck]! + p.body.x[PT.pelvis]!) / 2 - a.x;
@@ -2724,7 +2849,7 @@ function homeOrb(w: World, a: Arrow): void {
   let diff = Math.atan2(ty, tx) - cur;
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
-  const turn = clamp(diff, -a.homing * DT, a.homing * DT);
+  const turn = clamp(diff, -a.homing * dt, a.homing * dt);
   const sp = Math.hypot(a.vx, a.vy);
   a.vx = Math.cos(cur + turn) * sp;
   a.vy = Math.sin(cur + turn) * sp;
@@ -2752,26 +2877,27 @@ function updateArrows(w: World): void {
       if (a.life <= 0) a.active = false;
       continue;
     }
-    // flying
+    // flying (focus: the enemies' arrows, orbs and bombs fly in slow motion, on the same paths)
     const x0 = a.x;
     const y0 = a.y;
+    const dt = a.owner === 'enemy' ? DT * shotClock(w) : DT;
     if (a.kind === 'orb') {
-      if (a.homing > 0) homeOrb(w, a);
-      a.x += a.vx * DT;
-      a.y += a.vy * DT;
+      if (a.homing > 0) homeOrb(w, a, dt);
+      a.x += a.vx * dt;
+      a.y += a.vy * dt;
     } else if (a.kind === 'boomerang') {
       if (flyBoomerang(w, a)) continue;
     } else {
       if (a.seek) steer(w, a);
-      flyArrow(a, DT, TUNING.gravity * a.gravityMul);
+      flyArrow(a, dt, TUNING.gravity * a.gravityMul);
       if (w.wind !== 0) {
         const wind = w.wind * a.windMul;
-        a.x += 0.5 * wind * DT * DT;
-        a.vx += wind * DT;
+        a.x += 0.5 * wind * dt * dt;
+        a.vx += wind * dt;
       }
     }
     a.angle = Math.atan2(a.vy, a.vx);
-    a.life -= DT;
+    a.life -= dt;
     if (a.kind === 'rocket' && a.age >= ROCKET.fuse - 1e-9) {
       burst(w, a, a.x, a.y, null);
       missed(w, a);
@@ -2976,7 +3102,7 @@ function playerArrowHits(w: World, a: Arrow, x0: number, y0: number): void {
   if (w.movers.length > 0 || w.props.some((p) => p.active && p.kind === 'rock')) cutRopes(w, x0, y0, a.x, a.y);
   // blockers: shields, plates, barrels, rocks, bodies, ledges and walls — the earliest wins
   let bestT = 2;
-  let what = 0; // 1 body, 2 shield, 3 plate, 4 barrel, 5 rock
+  let what = 0; // 1 body, 2 shield, 3 plate, 4 barrel, 5 rock, 6 chest
   let bestHost: Archer | null = null;
   let bestPart = -1;
   let bestProp: Prop | null = null;
@@ -3024,7 +3150,7 @@ function playerArrowHits(w: World, a: Arrow, x0: number, y0: number): void {
     else t = sweepCapsule(x0, y0, a.x, a.y, p.x, p.y, p.x, p.y, p.w);
     if (t >= 0 && t < bestT) {
       bestT = t;
-      what = p.kind === 'barrel' ? 4 : 5;
+      what = p.kind === 'barrel' ? 4 : p.kind === 'chest' ? 6 : 5;
       bestProp = p;
       hx = x0 + (a.x - x0) * t;
       hy = y0 + (a.y - y0) * t;
@@ -3061,6 +3187,11 @@ function playerArrowHits(w: World, a: Arrow, x0: number, y0: number): void {
         a.active = false;
         a.scored = true;
         explodeBarrel(w, bestProp!);
+        break;
+      case 6:
+        // (a chest is no miss: the headshot chain goes on)
+        a.active = false;
+        openChest(w, bestProp!);
         break;
       default:
         missed(w, a);
@@ -3147,6 +3278,15 @@ function hitEnemy(w: World, a: Arrow, e: Archer, part: Part, hx: number, hy: num
     w.events.push({ t: 'caught', id: e.id, x: e.body.x[PT.handF]!, y: e.body.y[PT.handF]! });
     return;
   }
+  // a shellback's shell turns what does not come down onto it from above (combat.ts shellBlocks)
+  // (each turn cracks it: after SHELL.cracks of them it is open for good, so no shellback is a wall)
+  if (e.alive && e.shell > 0 && a.owner === 'player' && shellBlocks(playerKind(a), vx, vy)) {
+    e.shell -= 1;
+    missed(w, a);
+    a.active = false;
+    w.events.push({ t: 'shell', id: e.id, x: hx, y: hy, left: e.shell });
+    return;
+  }
   // a lantern knight's ward pops on the first hit; a second hit soon after gets through
   if (e.alive && e.type === 'ward' && e.wardUp) {
     e.wardUp = false;
@@ -3174,10 +3314,12 @@ function hitEnemy(w: World, a: Arrow, e: Archer, part: Part, hx: number, hy: num
   }
   a.scored = true;
   w.run.hits += 1;
-  const crit = w.critRng.chance(w.stats.crit + (a.focus ? FX.focusCrit : 0));
+  const crit = w.critRng.chance(w.stats.crit + (a.focus ? FOCUS.crit : 0));
+  // finisher: a wounded archer takes more from the player's arrows
+  const finish = a.owner === 'player' && w.stats.finisherMul > 1 && e.hp <= e.maxHp * FINISHER_HP ? w.stats.finisherMul : 1;
   // the first chapter's boss relies on its shields, not its armour: body hits count four times
-  const armourK = e.bossKind === 'shields' && part.kind !== 'weak' ? 4 : 1;
-  const out = resolveHit(e.type, part.kind, a.dmgMul * (part.kind === 'head' && a.owner === 'player' ? w.stats.headMul : 1) * (crit ? w.stats.critMul : 1) * armourK, e.helmet, w.difficulty === 'hard', playerKind(a));
+  const armourK = bossBase(e.bossKind) === 'shields' && part.kind !== 'weak' ? 4 : 1;
+  const out = resolveHit(e.type, part.kind, a.dmgMul * (part.kind === 'head' && a.owner === 'player' ? w.stats.headMul : 1) * (crit ? w.stats.critMul : 1) * armourK * finish, e.helmet, w.difficulty === 'hard', playerKind(a));
   if (crit) w.run.crits += 1;
   e.hurt = 0;
   e.body.muscle = Math.min(e.body.muscle, e.type === 'boss' ? 0.35 : TUNING.hitMuscle);
@@ -3249,11 +3391,15 @@ function hitEnemy(w: World, a: Arrow, e: Archer, part: Part, hx: number, hy: num
       const coins = w.mode ? 0 : Math.round(r.chain * coinMul(w));
       r.coins += coins;
       w.events.push({ t: 'chain', n: r.chain, x: hx, y: hy, coins });
-      gainFocus(w, 0.04 * r.chain);
+      gainFocus(w, FOCUS.gainChain * r.chain);
     }
   } else r.chain = 0;
-  gainFocus(w, head ? FX.focusHead : FX.focusBody);
-  if (crit) gainFocus(w, 0.05);
+  gainFocus(w, head ? FOCUS.gainHead : FOCUS.gainBody);
+  if (crit) gainFocus(w, FOCUS.gainCrit);
+  // focus: a head hit buys a little more of it back
+  if (head && w.focusT > 0 && a.owner === 'player' && !w.blitz) w.focusT = Math.min(w.stats.focusTime, w.focusT + FOCUS.headExtend);
+  // deadeye: a head hit reloads at once
+  if (head && w.stats.headReload && a.owner === 'player') w.reload = 0;
   if (w.stats.lifesteal > 0) heal(w, w.stats.lifesteal);
   // chain lightning jumps to the nearest other enemy (storm: twice)
   if (w.stats.chainShare > 0) zap(w, e, out.damage * w.stats.chainShare, w.stats.chainJumps, playerKind(a));
@@ -3265,6 +3411,8 @@ function hitEnemy(w: World, a: Arrow, e: Archer, part: Part, hx: number, hy: num
     for (let i = 0; i < e.body.n; i++) addVelocity(e.body, i, vx * kick, Math.min(0, vy * kick) - TUNING.koHop, DT);
     addVelocity(e.body, PT.head, vx * kick * 0.8, vy * kick * 0.4, DT);
   }
+  // ricochet: the knockout arrow flies on to the nearest other archer
+  if (ko && a.owner === 'player' && a.rico < w.stats.ricochets && a.kind !== 'rocket' && a.kind !== 'boomerang') ricochet(w, a, e, hx, hy);
   stickOrPierce(w, a, e, part, hx, hy);
   if (a.kind === 'rocket' || w.stats.blastShare > 0) burst(w, a, hx, hy, e);
   // after the arrow is stuck: it travels with the wizard

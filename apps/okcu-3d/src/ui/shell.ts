@@ -35,19 +35,18 @@ import { PALETTE } from '@okcu/textures';
 import { markWeaponsSeen, powerOf } from '@sim/arsenal';
 import { chestRng, claimFreeChest, freeChestWait, openChest, openQueuedChest } from '@sim/chests';
 import type { ChestKind } from '@sim/arsenal';
-import type { SaveData } from '@sim/meta';
 import { progressScore, RANKS, rankOf } from '@sim/progress';
 import type { ChestPlay } from './chest';
-import { calmMotion, EASE, el, fitText, iconCanvas, mix, pressable, roundButton, TAB_BAR_H } from './dom';
+import { calmMotion, EASE, el, fitText, iconCanvas, pressable, roundButton, TAB_BAR_H } from './dom';
 import type { Mode } from '@sim/modes';
 import { createEventsPane, type EventsPane } from './events';
-import { css, Gfx, rgba } from './gfx';
+import { css, type Gfx, rgba } from './gfx';
 import { centreIn, countTo, flyTo, pop, rectIn, sparkle, tag } from './juice';
 import type { Ui } from './screens';
 import { clock, createShopPane, drawChestIcon, setShopView, type ShopPane } from './shop';
 import { openOnline } from './online';
-import { drawCalendarGlyph, drawGlobeGlyph } from './title';
-import { createWeaponsPane, drawWeaponIcon, type WeaponsPane } from './weapons';
+import { svgIcon, type IconName } from './icons';
+import { createWeaponsPane, type WeaponsPane } from './weapons';
 
 export type TabId = 'shop' | 'weapons' | 'home' | 'ranks' | 'events';
 export const TAB_IDS: readonly TabId[] = ['shop', 'weapons', 'home', 'ranks', 'events'];
@@ -94,10 +93,10 @@ const INK = PALETTE.ink;
 /** POWER went down (a weaker weapon chosen): the "tough" orange, never an alarm red */
 const TOUGH_DOWN = 0xffa23a;
 const W = 720;
-/** tab widths: four side tabs and the larger centre (Home) */
-const SIDE_W = 130;
+/** tab widths: five equal tabs (Home in the middle, no longer oversized) */
+const SIDE_W = 144;
 const HOME_W = W - 4 * SIDE_W;
-const TAB_TINT: Record<TabId, number> = { shop: 0x4cc96a, weapons: 0xff8a4c, home: PALETTE.gold, ranks: 0x58a6ff, events: 0xff6f9a };
+const TAB_ICON: Record<TabId, IconName> = { shop: 'shop', weapons: 'weapons', home: 'home', ranks: 'ranks', events: 'events' };
 const TAB_KEY: Record<TabId, string> = { shop: 'tab.shop', weapons: 'tab.weapons', home: 'tab.home', ranks: 'tab.ranks', events: 'tab.events' };
 
 const WOOD = `repeating-linear-gradient(180deg,rgba(0,0,0,0) 0 38px,rgba(66,30,10,.4) 38px 42px),repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 3px,rgba(0,0,0,.04) 3px 11px),linear-gradient(180deg,#d08a48,#a9632e)`;
@@ -198,7 +197,6 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
   let powerEl: HTMLElement | null = null;
   let coinsEl: HTMLElement | null = null;
   let chipEl: HTMLElement | null = null;
-  let weaponsMed: HTMLCanvasElement | null = null;
   /** the top bar's running counts (POWER, coins): cancelled when a newer change starts */
   let stopPower: () => void = () => undefined;
   let stopCoins: () => void = () => undefined;
@@ -237,7 +235,7 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
     eventsPane = null;
     stopPower();
     stopCoins();
-    sel = events = weapons = shop = dailyDot = powerEl = coinsEl = chipEl = weaponsMed = chestSheet = null;
+    sel = events = weapons = shop = dailyDot = powerEl = coinsEl = chipEl = chestSheet = null;
     sideParts = [];
     refreshPile = null;
   }
@@ -357,12 +355,12 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
     snd.el.setAttribute('aria-label', t(ui.audio.muted ? 'core.soundOff' : 'core.soundOn'));
 
     // ---- side buttons, left edge under the chapter card: free chest, daily
-    const sideY = top + 640;
+    const sideY = top + 470;
     const chestP = part(root, 76, sideY, 'translateX(-200px)', 140, quiet);
     const chest = el('div', 'ok-s-side', chestP);
     chest.dataset.testid = 'shell-chest';
     const chestPlank = el('div', 'ok-s-plank', chest);
-    iconCanvas(chestPlank, 112, 112, (g) => drawChestIcon(g, 'wood', 56, 60, 1));
+    chestPlank.innerHTML = svgIcon('chest', 58, 2.1);
     const chestLbl = el('span', '', el('div', 'lbl', chest));
     const refreshChest = (): void => {
       const wait = freeChestWait(ui.game.save.data.arsenal, Date.now());
@@ -386,7 +384,7 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
     const daily = el('div', 'ok-s-side', dailyP);
     daily.dataset.testid = 'title-daily';
     const dailyPlank = el('div', 'ok-s-plank', daily);
-    iconCanvas(dailyPlank, 112, 112, (g) => drawCalendarGlyph(g, 56, 58, false));
+    dailyPlank.innerHTML = svgIcon('events', 56, 2.1);
     el('span', '', el('div', 'lbl', daily)).textContent = t('title.daily');
     dailyDot = el('div', 'ok-s-dot', daily);
     dailyDot.textContent = '!';
@@ -399,7 +397,7 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
     const onlineSide = el('div', 'ok-s-side', onlineP);
     onlineSide.dataset.testid = 'shell-online';
     onlineSide.setAttribute('aria-label', t('shell.onlineAria'));
-    iconCanvas(el('div', 'ok-s-plank', onlineSide), 112, 112, (g) => drawGlobeGlyph(g, 56, 56));
+    el('div', 'ok-s-plank', onlineSide).innerHTML = svgIcon('globe', 56, 2.1);
     el('span', '', el('div', 'lbl', onlineSide)).textContent = t('shell.online');
     pressable(onlineSide, () => root !== null, ui.unlock, () => {
       ui.audio.play('tap');
@@ -437,6 +435,7 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
     sideParts = [
       { p: chestP, dir: -1 },
       { p: dailyP, dir: -1 },
+      { p: onlineP, dir: 1 },
       { p: pileP, dir: 1 },
     ];
 
@@ -457,22 +456,14 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
       tb.dataset.testid = `tab-${id}`;
       // the caption first: the element's text is its label (store/tools taps buttons by their text)
       const lbl = el('div', 'lbl', tb);
-      fitText(lbl, t(TAB_KEY[id]), id === 'home' ? 26 : 24, w - 8);
-      const size = id === 'home' ? 122 : 80;
+      fitText(lbl, t(TAB_KEY[id]), 22, w - 10);
       const med = el('div', 'ok-s-med', tb);
-      const tint = TAB_TINT[id];
-      med.style.background = `radial-gradient(circle at 34% 28%, ${css(mix(tint, 0xffffff, 0.45))}, ${css(tint)} 58%, ${css(mix(tint, INK, 0.25))})`;
       // the old title test ids ride on the tabs that took their place
       if (id === 'shop') med.dataset.testid = 'title-shop';
       if (id === 'weapons') med.dataset.testid = 'title-forge';
       if (id === 'ranks') med.dataset.testid = 'title-ranks';
-      const icon = iconCanvas(med, size, size, (g) => {
-        const c = size / 2;
-        const k = size / 80;
-        g.fillStyle(0xffffff, 0.22).fillCircle(c, c, 30 * k);
-        drawTabIcon(g, id, c, c, k, rank, save);
-      });
-      if (id === 'weapons') weaponsMed = icon;
+      // a line icon in the tab's colour (muted, ink on the gold of the open tab)
+      med.innerHTML = svgIcon(TAB_ICON[id], 46, 2.3);
       const dot = el('div', 'ok-s-dot', tb);
       dot.style.display = 'none';
       tabEls.set(id, tb);
@@ -774,16 +765,6 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
     const d = ui.game.save.data;
     const now = powerOf(d);
     bumpCoins(d.coins);
-    if (weaponsMed) {
-      const c = weaponsMed.getContext('2d')!;
-      const m = c.getTransform();
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      c.clearRect(0, 0, weaponsMed.width, weaponsMed.height);
-      c.setTransform(m);
-      const g = new Gfx(c);
-      g.fillStyle(0xffffff, 0.22).fillCircle(40, 40, 30);
-      drawTabIcon(g, 'weapons', 40, 40, 1, 0, d);
-    }
     const p = powerEl;
     if (!p) return;
     stopPower();
@@ -872,36 +853,6 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
 }
 
 // ---------------------------------------------------------------------------- drawings
-
-/** A tab's glyph, centred on (x, y); `k` scales the 80 px medallion design. */
-function drawTabIcon(g: Gfx, id: TabId, x: number, y: number, k: number, rank: number, save: SaveData): void {
-  if (id === 'shop') {
-    drawCoin(g.phaser, x - 12 * k, y + 8 * k, 15 * k);
-    drawCoin(g.phaser, x + 12 * k, y + 8 * k, 15 * k);
-    drawCoin(g.phaser, x, y - 10 * k, 16 * k);
-  } else if (id === 'weapons') {
-    // the selected weapon
-    const sel = save.arsenal.selected;
-    drawWeaponIcon(g, sel, x, y + 2 * k, 0.56 * k, { level: save.arsenal.weapons[sel].level });
-  } else if (id === 'ranks') {
-    drawBadge(g.phaser, x, y + 2 * k, 24 * k, rank, 0);
-  } else if (id === 'events') {
-    g.at(x, y, k * 0.85, k * 0.85, 0, () => drawCalendarGlyph(g, 0, 0, false));
-  } else {
-    drawHouse(g, x, y + 2 * k, k * 0.95);
-  }
-}
-
-/** The Home tab: a little cottage with a red roof and a round door. */
-function drawHouse(g: Gfx, x: number, y: number, k: number): void {
-  g.fillStyle(INK, 1).fillRoundedRect(x - 22 * k, y - 6 * k, 44 * k, 34 * k, 6 * k);
-  g.fillStyle(PALETTE.cream, 1).fillRoundedRect(x - 18 * k, y - 4 * k, 36 * k, 28 * k, 4 * k);
-  g.fillStyle(INK, 1).fillTriangle(x - 32 * k, y + 1 * k, x + 32 * k, y + 1 * k, x, y - 32 * k);
-  g.fillStyle(PALETTE.danger, 1).fillTriangle(x - 25 * k, y - 3 * k, x + 25 * k, y - 3 * k, x, y - 27 * k);
-  g.fillStyle(INK, 1).fillRoundedRect(x - 8 * k, y + 6 * k, 16 * k, 20 * k, 7 * k);
-  g.fillStyle(PALETTE.bowLight, 1).fillRoundedRect(x - 5 * k, y + 9 * k, 10 * k, 17 * k, 5 * k);
-  g.fillStyle(0xffffff, 0.45).fillTriangle(x - 18 * k, y - 5 * k, x - 4 * k, y - 5 * k, x - 4 * k, y - 18 * k);
-}
 
 /** The power bolt beside POWER. */
 function drawBolt(g: Gfx, x: number, y: number): void {

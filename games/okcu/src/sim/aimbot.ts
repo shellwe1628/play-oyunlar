@@ -47,7 +47,9 @@ export const CAREFUL: Profile = {
   heads: true,
   think: 0.6,
   loft: 1.04,
-  prefer: ['heavy', 'vitality', 'quick', 'shield', 'double', 'keen', 'split', 'vampire', 'pierce', 'chain', 'fire', 'zen', 'seeker', 'overdraw', 'boom', 'bounce', 'magnet', 'longsight'],
+  // (the 2026-12 hard-only cards last: a careful player still takes the classics first, but takes
+  // a new card over a pick it has no use for)
+  prefer: ['heavy', 'vitality', 'quick', 'shield', 'double', 'keen', 'split', 'vampire', 'pierce', 'chain', 'fire', 'zen', 'seeker', 'overdraw', 'boom', 'bounce', 'magnet', 'longsight', 'finisher', 'harvest', 'bounty', 'aegis', 'ricochet', 'calm', 'deadeye'],
   wind: 1,
   tactics: true,
 };
@@ -138,7 +140,9 @@ function solve(w: World, x: number, y: number, loft: number, windK: number, who?
   const arrow = f.kind === 'arrow';
   const maxT = f.kind === 'spear' ? SPEAR_LIFE : arrow ? 3 : 5;
   const steps: readonly number[] = arrow ? ARC_STEPS : [...ARC_STEPS, -0.25, -0.5, -0.75, -1];
-  for (const high of [false, true]) {
+  // a shellback's shell turns flat shots (combat.ts shellBlocks): lob onto it first (a spear goes through)
+  const arcs = who?.type === 'turtle' && f.kind !== 'spear' ? [true, false] : [false, true];
+  for (const high of arcs) {
     for (const step of steps) {
       let angle = -0.6;
       let speed = lo;

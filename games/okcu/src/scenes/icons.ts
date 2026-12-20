@@ -214,6 +214,76 @@ export function drawCardIcon(g: G, id: CardId, x: number, y: number): void {
       g.fillStyle(PALETTE.gold, 1).fillCircle(x, y - 4, 9);
       break;
     }
+    case 'ricochet': {
+      // an arrow glancing off a spark toward a second target
+      g.lineStyle(9, INK, 1).lineBetween(x - 40, y + 30, x - 4, y - 8).lineBetween(x - 4, y - 8, x + 18, y + 26);
+      g.lineStyle(4, PALETTE.white, 0.9).lineBetween(x - 40, y + 30, x - 4, y - 8).lineBetween(x - 4, y - 8, x + 18, y + 26);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        g.lineStyle(7, INK, 1).lineBetween(x - 4, y - 8, x - 4 + Math.cos(a) * 18, y - 8 + Math.sin(a) * 18);
+        g.lineStyle(3, PALETTE.crit, 1).lineBetween(x - 4, y - 8, x - 4 + Math.cos(a) * 16, y - 8 + Math.sin(a) * 16);
+      }
+      arrow(g, x + 22, y - 18, -0.9, 60);
+      break;
+    }
+    case 'finisher': {
+      // a cracked heart with an arrow through it
+      heart(g, x, y - 2, 1.25, PALETTE.danger);
+      g.lineStyle(6, INK, 1).lineBetween(x - 2, y - 22, x + 6, y - 6).lineBetween(x + 6, y - 6, x - 4, y + 6).lineBetween(x - 4, y + 6, x + 4, y + 20);
+      arrow(g, x + 4, y - 4, -0.4, 96);
+      break;
+    }
+    case 'harvest': {
+      // a scythe-curved soul flowing into a heart
+      heart(g, x + 12, y + 12, 0.9, PALETTE.heal);
+      g.lineStyle(10, INK, 1).beginPath().arc(x - 8, y - 6, 30, Math.PI * 0.95, Math.PI * 1.9, false).strokePath();
+      g.lineStyle(5, PALETTE.white, 1).beginPath().arc(x - 8, y - 6, 30, Math.PI * 0.95, Math.PI * 1.9, false).strokePath();
+      g.fillStyle(INK, 1).fillCircle(x - 38, y - 2, 11);
+      g.fillStyle(PALETTE.white, 1).fillCircle(x - 38, y - 2, 7);
+      break;
+    }
+    case 'calm': {
+      // a closed eye over still water: the focus colour, calm lines
+      g.fillStyle(INK, 1).fillEllipse(x, y - 8, 84, 48);
+      g.fillStyle(PALETTE.focus, 1).fillEllipse(x, y - 8, 74, 38);
+      g.lineStyle(7, INK, 1).beginPath().arc(x, y - 22, 30, Math.PI * 0.2, Math.PI * 0.8, false).strokePath();
+      for (const dy of [26, 40]) {
+        g.lineStyle(8, INK, 1).lineBetween(x - 34, y + dy, x + 34, y + dy);
+        g.lineStyle(4, PALETTE.frost, 1).lineBetween(x - 32, y + dy, x + 32, y + dy);
+      }
+      break;
+    }
+    case 'aegis': {
+      // a bubble with a circling arrow: it grows back
+      g.fillStyle(INK, 1).fillCircle(x, y, 40);
+      g.fillStyle(PALETTE.bubble, 1).fillCircle(x, y, 34);
+      g.fillStyle(PALETTE.white, 0.8).fillCircle(x - 12, y - 14, 8);
+      g.lineStyle(9, INK, 1).beginPath().arc(x, y, 46, -Math.PI * 0.2, Math.PI * 1.2, false).strokePath();
+      g.lineStyle(4, PALETTE.heal, 1).beginPath().arc(x, y, 46, -Math.PI * 0.2, Math.PI * 1.2, false).strokePath();
+      const ax = x + Math.cos(-Math.PI * 0.2) * 46;
+      const ay = y + Math.sin(-Math.PI * 0.2) * 46;
+      g.fillStyle(INK, 1).fillTriangle(ax - 12, ay + 4, ax + 10, ay + 6, ax + 2, ay - 14);
+      g.fillStyle(PALETTE.heal, 1).fillTriangle(ax - 7, ay + 3, ax + 6, ay + 4, ax + 1, ay - 8);
+      break;
+    }
+    case 'bounty':
+      coin(g, x - 16, y + 12, 22);
+      coin(g, x + 18, y + 2, 22);
+      coin(g, x, y - 22, 22);
+      break;
+    case 'deadeye': {
+      // crosshairs on a head
+      g.fillStyle(INK, 1).fillCircle(x, y, 30);
+      g.fillStyle(PALETTE.skin, 1).fillCircle(x, y, 25);
+      g.lineStyle(9, INK, 1).strokeCircle(x, y, 40);
+      g.lineStyle(4, PALETTE.danger, 1).strokeCircle(x, y, 40);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        g.lineStyle(9, INK, 1).lineBetween(x + dx * 26, y + dy * 26, x + dx * 50, y + dy * 50);
+        g.lineStyle(4, PALETTE.danger, 1).lineBetween(x + dx * 27, y + dy * 27, x + dx * 49, y + dy * 49);
+      }
+      g.fillStyle(PALETTE.danger, 1).fillCircle(x, y, 6);
+      break;
+    }
   }
 }
 

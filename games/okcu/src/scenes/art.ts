@@ -56,6 +56,11 @@ export function lookFor(a: Archer, cosmetic: Cosmetic): Look {
       return { body: PALETTE.volley, shade: PALETTE.volleyShade, hat: 'bandana', scarf: PALETTE.volleyBand, bow: 'wood' };
     case 'mage':
       return { body: PALETTE.mage, shade: PALETTE.mageShade, hat: 'wizard', scarf: PALETTE.mageStar, bow: 'dark' };
+    // the 3D build's chapter 7 … 9 enemies (never spawned in the 2D game)
+    case 'splitter':
+      return { body: 0x8fd05a, shade: 0x5a9a34, hat: 'leafcrown', scarf: 0xffd84a, bow: 'leaf' };
+    case 'turtle':
+      return { body: 0x5aa87a, shade: 0x3a7a56, hat: 'helmet', scarf: 0xd8c27a, bow: 'wood' };
   }
 }
 
@@ -72,6 +77,12 @@ export function bossLook(kind: string | null): Look {
       return { body: 0x4a3236, shade: 0x2a1a1e, hat: 'ember', scarf: 0xff6a1a, bow: 'dark' };
     case 'tempest':
       return { body: 0x5fb4e8, shade: 0x3a7cb0, hat: 'halo', scarf: 0xfff6c8, bow: 'ice' };
+    case 'thorn':
+      return { body: 0x3f8a3a, shade: 0x27602a, hat: 'leafcrown', scarf: 0xd94a8c, bow: 'leaf' };
+    case 'prism':
+      return { body: 0x7a6ad8, shade: 0x4e40a8, hat: 'lanternhelm', scarf: 0x9ef0ff, bow: 'ice' };
+    case 'clock':
+      return { body: 0xb08a4a, shade: 0x7a5e2e, hat: 'helmet', scarf: 0xf2d27a, bow: 'gold' };
     default:
       return { body: PALETTE.boss, shade: PALETTE.bossShade, hat: 'horns-boss', scarf: PALETTE.bossScarf, bow: 'dark' };
   }

@@ -121,6 +121,8 @@ const ENEMY_TINT: Record<EnemyType, number> = {
   volley: PALETTE.volley,
   mage: PALETTE.mage,
   armored: PALETTE.archer,
+  splitter: 0x8fd05a,
+  turtle: 0x5aa87a,
 };
 
 const W = 720;
@@ -2199,6 +2201,8 @@ function animKind(t: Archer['type']): Kind {
     case 'imp':
     case 'volley':
     case 'armored':
+    case 'splitter':
+    case 'turtle':
       return 'archer';
     case 'elite':
       return 'boss';

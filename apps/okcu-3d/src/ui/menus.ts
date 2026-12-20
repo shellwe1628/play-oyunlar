@@ -18,6 +18,7 @@ import { button, calmMotion, EASE, el, Label, roundButton, Sketch, type ButtonHa
 import { css, rgba } from './gfx';
 import { growBar } from './juice';
 import { openOnline } from './online';
+import { GLASS_ROW as ROW_FACE, RIM_ROW, ROOM } from './theme';
 import type { Ui } from './screens';
 
 const CX = 360;
@@ -134,7 +135,8 @@ export function createMenus(ui: Ui, parent: HTMLElement, hooks: MenuHooks): Menu
   // ---------------------------------------------------------------- ranks (RanksScene)
 
   function ranks(): Screen {
-    const root = screenRoot(parent, rgba(PALETTE.ink, 0.55));
+    // a full-screen page: the same solid room as the tab pages (theme.ts), the world never shows through
+    const root = screenRoot(parent, ROOM);
     const labels: Label[] = [];
     let tab: 'ladder' | 'records' | 'feats' = 'ladder';
     let clock = 0;
@@ -217,7 +219,8 @@ export function createMenus(ui: Ui, parent: HTMLElement, hooks: MenuHooks): Menu
         ];
         parts.forEach(([key, pts, per], i) => {
           const y = TOP + 410 + i * 42;
-          g.fillStyle(PALETTE.ink, 0.5).fillRoundedRect(60, y - 18, 600, 36, 14);
+          g.fillStyle(RIM_ROW, 0.35).fillRoundedRect(58, y - 20, 604, 40, 16);
+          g.fillStyle(ROW_FACE, 1).fillRoundedRect(60, y - 18, 600, 36, 14);
           // the 3D build's "bow" points also count the weapons owned past the bow (progressScore): one "Weapons" row, no single multiplier
           tx(80, y, key === 'bow' ? t('ranks.part.weapons') : t(`ranks.part.${key}`, { k: per }), 28, PALETTE.cream, 0);
           tx(640, y, String(pts), 30, PALETTE.gold, 1);
@@ -226,7 +229,9 @@ export function createMenus(ui: Ui, parent: HTMLElement, hooks: MenuHooks): Menu
           const x = 70 + Math.floor(i / perCol) * 330;
           const y = ladderTop + (i % perCol) * ladderRow;
           const here = i === r;
-          g.fillStyle(here ? PALETTE.gold : PALETTE.ink, here ? 0.35 : 0.5).fillRoundedRect(x - 40, y - ladderRow / 2 + 4, 310, ladderRow - 8, 16);
+          // a glass rung with a faint rim (a gold rim and warm face for the player's own)
+          g.fillStyle(here ? RIM_ROW : 0xffffff, here ? 0.9 : 0.1).fillRoundedRect(x - 42, y - ladderRow / 2 + 2, 314, ladderRow - 8, 18);
+          g.fillStyle(here ? 0x3a3220 : ROW_FACE, 1).fillRoundedRect(x - 40, y - ladderRow / 2 + 4, 310, ladderRow - 12, 16);
           if (here) {
             // the player's own rung: a gold rim that breathes (under the texts)
             const rim = document.createElement('div');
@@ -241,7 +246,8 @@ export function createMenus(ui: Ui, parent: HTMLElement, hooks: MenuHooks): Menu
         const rec = d.records;
         const none = t('rec.none');
         const row = (y: number, left: string, right: string, date: string, mid?: string): void => {
-          g.fillStyle(PALETTE.ink, 0.5).fillRoundedRect(40, y - 26, 640, 52, 16);
+          g.fillStyle(RIM_ROW, 0.35).fillRoundedRect(38, y - 28, 644, 56, 18);
+          g.fillStyle(ROW_FACE, 1).fillRoundedRect(40, y - 26, 640, 52, 16);
           tx(60, y, left, 28, PALETTE.cream, 0, mid === undefined ? 330 : 250);
           if (mid !== undefined) tx(440, y, mid, 26, mid === none ? PALETTE.locked : PALETTE.gold, 1, 120);
           tx(mid === undefined ? 560 : 580, y, right, 28, right === none ? PALETTE.locked : PALETTE.gold, 1, mid === undefined ? undefined : 120);

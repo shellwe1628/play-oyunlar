@@ -1,5 +1,5 @@
 import { type Button, button, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, STORE_BUILD, vibrateButton } from '@oyun/core';
-import type { PauseReason } from '@oyun/core/pure';
+import { storeReviewUrl, type PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { badgeKey } from '../art/badges';
 import { addCardLife } from '../fx/CardLife';
@@ -127,8 +127,12 @@ export class MenuScene extends MenuShell {
     muteButton(this, L.right - 76, L.top + 76).setDepth(50);
     // online ranking one tap from the menu, not only behind the Ranks screen's corner
     iconButton(this, L.right - 76, L.top + 186, 'globe', () => openOnline(this.oyun), 88).setDepth(50);
-    linkLabel(this, L.cx, linkY, this.t('core.privacy'), PRIVACY_URL, { size: 26, color: PALETTE.sand }).setDepth(50);
-    this.privacyAt = { x: Math.round(L.cx), y: Math.round(linkY) };
+    // iOS store build: "Rate ★" (the App Store review page) beside Privacy
+    const rateUrl = storeReviewUrl();
+    const privX = rateUrl ? L.cx - 120 : L.cx;
+    linkLabel(this, privX, linkY, this.t('core.privacy'), PRIVACY_URL, { size: 26, color: PALETTE.sand }).setDepth(50);
+    if (rateUrl) linkLabel(this, L.cx + 120, linkY, this.t('core.rate'), rateUrl, { size: 26, color: PALETTE.sand }).setDepth(50);
+    this.privacyAt = { x: Math.round(privX), y: Math.round(linkY) };
     this.drawMapButton(L.left + 68, L.top + 62);
     // daily and weekly quests, in the sky under the map (clear of the title and its tag line)
     this.drawQuestsButton(L.left + 68, L.top + 296);

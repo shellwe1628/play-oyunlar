@@ -2,8 +2,28 @@
 import type { PartKind } from './ragdoll';
 import type { Projectile } from './weapons';
 
-/** 'armored' (plate armour, the 3D build only, chapter 2 on): see ARMORED_RESIST. */
-export type EnemyType = 'archer' | 'shield' | 'jumper' | 'bomber' | 'boss' | 'healer' | 'cover' | 'catcher' | 'ward' | 'elite' | 'imp' | 'volley' | 'mage' | 'armored';
+/**
+ * 'armored' (plate armour, the 3D build only, chapter 2 on): see ARMORED_RESIST. From chapter 7:
+ * 'splitter' (the seedpod: two imps burst out of it when it is knocked out, world.ts SPLIT) and
+ * 'turtle' (the shellback: see `shellBlocks`).
+ */
+export type EnemyType = 'archer' | 'shield' | 'jumper' | 'bomber' | 'boss' | 'healer' | 'cover' | 'catcher' | 'ward' | 'elite' | 'imp' | 'volley' | 'mage' | 'armored' | 'splitter' | 'turtle';
+
+/**
+ * The shellback's shell covers its back, front and sides: only a projectile coming down onto it
+ * steeply enough (its fall share vy / speed at least `minDrop`, about 20° below level) gets
+ * through. A spear punches through it, a boomerang cuts in under the rim and a rocket's burst
+ * (like every blast, fire, lightning and falling rock) ignores it. Every turned shot cracks it:
+ * after `cracks` of them it breaks open and every hit lands (no shellback under a ledge is a wall).
+ */
+export const SHELL = { minDrop: 0.34, cracks: 4 } as const;
+
+/** Does the shellback's shell turn a projectile of `kind` flying at (vx, vy)? */
+export function shellBlocks(kind: Projectile | undefined, vx: number, vy: number): boolean {
+  if (kind === 'spear' || kind === 'boomerang' || kind === 'rocket') return false;
+  const sp = Math.hypot(vx, vy);
+  return sp <= 0 || vy / sp < SHELL.minDrop;
+}
 
 /** Enemies that carry a staff and cast orbs instead of loosing arrows (no bow drawn). */
 export function castsSpells(type: TargetKind): boolean {

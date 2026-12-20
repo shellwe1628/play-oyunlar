@@ -53,7 +53,8 @@ describe('weapon signatures', () => {
     const r2 = createRng(5);
     for (let i = 0; i < 400; i++) for (const c of drawOffer(r2, [], 4, Infinity, 'bow', true)) seen.add(c);
     expect(seen.has('mastery')).toBe(true);
-    expect(CARD_IDS.at(-1)).toBe('mastery');
+    // hard-only cards sit at the end of CARD_IDS (classic's draws walk the same pool as before)
+    expect(CARD_IDS.slice(CARD_IDS.indexOf('mastery'))).toEqual(HARD_ONLY_CARDS);
   });
 
   it('the bow fires a twin arrow on every n-th shot (hard only)', () => {

@@ -7,7 +7,7 @@ import { createRng } from '@oyun/core/pure';
 import { describe, expect, it } from 'vitest';
 import { solveShot } from '../../src/sim/aimbot';
 import { CARD_IDS, cardOpen, drawOffer, statsFor, type CardId } from '../../src/sim/cards';
-import { CHAPTER_DEFS, chapterStart, fieldRight, fieldSpan, fieldTop, GROW_WAVE, MAX_SPAN, stageDef, stageOf } from '../../src/sim/chapters';
+import { CHAPTER_DEFS, CHAPTERS, chapterStart, fieldRight, fieldSpan, fieldTop, GROW_WAVE, MAX_SPAN, stageDef, stageOf } from '../../src/sim/chapters';
 import { NO_META } from '../../src/sim/meta';
 import { LEG_HEIGHT } from '../../src/sim/ragdoll';
 import { advance, createWorld, enemyAimSolution, jumpToWave, shoot, takeEvents, targetPoint, type Archer, type GameEvent, type World } from '../../src/sim/world';
@@ -145,7 +145,8 @@ describe('new arrow cards', () => {
   const one = (id: CardId, n = 1) => statsFor(Array<CardId>(n).fill(id), NO_META);
 
   it('frost and blast are offered from their chapters on (snow and desert), never in the first', () => {
-    expect(CARD_IDS.slice(-3, -1)).toEqual(['frost', 'blast']);
+    const m = CARD_IDS.indexOf('mastery');
+    expect(CARD_IDS.slice(m - 2, m)).toEqual(['frost', 'blast']);
     expect(cardOpen('frost', 0)).toBe(false);
     expect(cardOpen('frost', 1)).toBe(true);
     expect(cardOpen('blast', 1)).toBe(false);
@@ -243,7 +244,7 @@ describe('the field grows (classic from chapter 4, hard from chapter 2)', () => 
     let fifth = 0;
     for (const difficulty of ['classic', 'hard'] as const) {
       // classic grows from chapter 4; hard (the 3D build) from chapter 2
-      for (let wave = difficulty === 'hard' ? chapterStart(1) : GROW_WAVE - 1; wave <= chapterStart(6) + 7; wave++) {
+      for (let wave = difficulty === 'hard' ? chapterStart(1) : GROW_WAVE - 1; wave <= chapterStart(CHAPTERS) + 7; wave++) {
         const w = createWorld({ seed: wave, difficulty });
         jumpToWave(w, wave);
         const span = w.span;
@@ -252,7 +253,9 @@ describe('the field grows (classic from chapter 4, hard from chapter 2)', () => 
         const base = !def.endless ? stageDef(wave, createRng(1), difficulty).ledges : null;
         if (span > 1) {
           // the fifth island needs the room of a 1.15 field (chapter 4 on)
-          if (span >= 1.15) {
+          // (counted on chapters 1 … 6 and endless: the 2026-12 chapters' own layouts fill the far
+          // side with moving islands and seldom leave room for a fifth; they are checked below all the same)
+          if (span >= 1.15 && (def.endless || def.chapter < 6)) {
             if (w.layout.length > (base?.length ?? 4)) fifth += 1;
             grown += 1;
           }

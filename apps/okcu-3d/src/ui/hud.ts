@@ -8,7 +8,7 @@
  * URL switches (web builds only, see ../dev.ts): ?lang=, ?markers=0 (hide the world markers this
  * module draws: enemy health pills, "!" telegraph, reload ring), ?safe=top,bottom.
  */
-import { CORE_STRINGS, createAudio, createI18n, pickLanguage, webStorage } from '@oyun/core/pure';
+import { CORE_STRINGS, createAudio, createI18n, pickLanguage, reviewMoment, webStorage } from '@oyun/core/pure';
 import { DRAG_DEAD } from '@okcu/scenes/keys';
 import { SFX } from '@okcu/sfx';
 import { PALETTE } from '@okcu/textures';
@@ -259,9 +259,10 @@ export function createHud(stage: Stage, game: Game): Module {
     toastBusy = true;
     const c = el('div', 'ok-anchor', toastGroup);
     c.style.left = `${CX}px`;
-    // on the menu the toast sits under the top bar: rank, POWER and coins stay readable while they count
+    // on the menu the toast sits under the top bar: rank, POWER and coins stay readable while they
+    // count; in play it covers the wave line for a moment, never the health bar, coins or pause
     const menu = game.w.phase === 'title';
-    const top = menu ? 172 : 62;
+    const top = menu ? 172 : HUD.top + 96;
     const away = `translateY(${-(top + 80)}px)`;
     c.style.top = `${top}px`;
     const bg = el('div', '', c);
@@ -579,7 +580,7 @@ export function createHud(stage: Stage, game: Game): Module {
   const MOD_TIPS = { fog: 'hud.fogTip', lowCeiling: 'hud.ceilingTip', movingBase: 'hud.baseTip' } as const;
 
   const hasIntro = (type: string): boolean =>
-    type === 'shield' || type === 'jumper' || type === 'bomber' || type === 'healer' || type === 'cover' || type === 'catcher' || type === 'ward' || type === 'elite' || type === 'volley' || type === 'mage' || type === 'armored';
+    type === 'shield' || type === 'jumper' || type === 'bomber' || type === 'healer' || type === 'cover' || type === 'catcher' || type === 'ward' || type === 'elite' || type === 'volley' || type === 'mage' || type === 'armored' || type === 'splitter' || type === 'turtle';
 
   function onWaveStart(w: World, e: Extract<GameEvent, { t: 'waveStart' }>): void {
     const wave = e.wave;
@@ -694,7 +695,11 @@ export function createHud(stage: Stage, game: Game): Module {
         case 'loot': {
           const s = hudPoint(e.x, e.y);
           audio.playPreset(SFX.loot);
-          if (e.kind === 'boss') audio.play('win');
+          if (e.kind === 'boss') {
+            audio.play('win');
+            // a boss beaten: the App Store rating prompt, when it is time (core review.ts)
+            reviewMoment();
+          }
           flyCoins(s.x, s.y, e.coins);
           break;
         }

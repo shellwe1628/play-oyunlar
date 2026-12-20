@@ -130,7 +130,7 @@ test('the title screen links the privacy policy; a tap on it opens the page and 
     return { x: b.x, y: b.y, w: b.width, h: b.height };
   });
   const popup = context.waitForEvent('page');
-  await page.touchscreen.tap(r.x + (d.privacy!.x / 720) * r.w, r.y + (d.privacy!.y / 1280) * r.h);
+  await page.touchscreen.tap(r.x + (d.privacy!.x / 720) * r.w, r.y + (d.privacy!.y / 720) * r.w);
   expect((await popup).url()).toBe('https://oyunlar.carsihani.me/gizlilik/kivilcim/');
   await page.waitForTimeout(300);
   expect(((await state(page)).data as { phase: string }).phase).toBe('title');

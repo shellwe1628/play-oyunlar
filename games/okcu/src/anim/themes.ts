@@ -4,7 +4,7 @@ import { stageOf } from '../sim/chapters';
 export type AmbientKind = 'meadow' | 'snow' | 'sand' | 'fireflies' | 'embers' | 'wisps';
 
 export interface Theme {
-  id: 'meadow' | 'snow' | 'desert' | 'night' | 'volcano' | 'sky';
+  id: 'meadow' | 'snow' | 'desert' | 'night' | 'volcano' | 'sky' | 'jungle' | 'crystal' | 'clock';
   skyTop: number;
   skyBottom: number;
   far: number;
@@ -170,6 +170,78 @@ export const THEMES: readonly Theme[] = [
     debris: 0xf2eee4,
     cloud: 0xffffff,
     cloudAlpha: 0.92,
+    dark: false,
+  },
+  {
+    // chapter 7: a steamy jungle under a green-gold haze, mossy islands hung with vines
+    id: 'jungle',
+    skyTop: 0x2f8e78,
+    skyBottom: 0xdaf3b4,
+    far: 0x6fb47e,
+    farShade: 0x4b9264,
+    near: 0x2f7a4c,
+    nearShade: 0x1d5836,
+    sun: 0xfff2a0,
+    moon: false,
+    stars: false,
+    cap: 0x52c449,
+    capLight: 0x94e26a,
+    body: 0x7a5636,
+    bodyDark: 0x513822,
+    under: 0x4f6e3c,
+    underDark: 0x2f4a26,
+    ambient: 'meadow',
+    debris: 0x6a8a3a,
+    cloud: 0xe8ffd8,
+    cloudAlpha: 0.6,
+    dark: false,
+  },
+  {
+    // chapter 8: a violet cavern lit by glowing crystals, glints drifting in the dark
+    id: 'crystal',
+    skyTop: 0x140b2c,
+    skyBottom: 0x4c2c7e,
+    far: 0x2f205c,
+    farShade: 0x201544,
+    near: 0x27194c,
+    nearShade: 0x170f31,
+    sun: 0xd6c6ff,
+    moon: false,
+    stars: true,
+    cap: 0x7ee6ff,
+    capLight: 0xc6f8ff,
+    body: 0x5a4a8c,
+    bodyDark: 0x3a2e64,
+    under: 0x8c5ad2,
+    underDark: 0x4a2e82,
+    ambient: 'fireflies',
+    debris: 0xa0e8ff,
+    cloud: 0x5c3c8c,
+    cloudAlpha: 0.4,
+    dark: true,
+  },
+  {
+    // chapter 9: a clockwork keep at dusk, brass platforms on great turning wheels
+    id: 'clock',
+    skyTop: 0x4a3a6c,
+    skyBottom: 0xf2b26e,
+    far: 0x8c6a6c,
+    farShade: 0x6a4a5c,
+    near: 0x5a4a4c,
+    nearShade: 0x3a2e36,
+    sun: 0xffd88e,
+    moon: false,
+    stars: false,
+    cap: 0xc99a48,
+    capLight: 0xf2ca72,
+    body: 0x7a6a64,
+    bodyDark: 0x4e4242,
+    under: 0x9a7a3a,
+    underDark: 0x5e4a26,
+    ambient: 'wisps',
+    debris: 0xc8a060,
+    cloud: 0xf2b8a0,
+    cloudAlpha: 0.55,
     dark: false,
   },
 ];

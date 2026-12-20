@@ -12,7 +12,7 @@
  * toScreen(). The HUD and the cards never move. Presentation only: the sim is not told.
  */
 import { button, followsRealTime, iconButton, linkLabel, MAX_FRAME_MS, muteButton, OyunScene, realTimeDelta, STORE_BUILD, toast, vibrateButton, type Button, type IconButton } from '@oyun/core';
-import type { Rng } from '@oyun/core/pure';
+import { reviewMoment, storeReviewUrl, type Rng } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { Music } from '../audio/Music';
 import { HoldInput } from '../input/HoldInput';
@@ -73,6 +73,8 @@ const SIGN_Y = 272;
 const DT_MS = DT * 1000;
 const FREEZE_MS = 80;
 const RETRY_LOCK_MS = 260;
+/** After a continue: how long the run takes to ease from slow motion back to full speed. */
+const REVIVE_EASE_MS = 2000;
 const FINISH_SLOWMO_MS = 1200;
 const NEXT_LOCK_MS = 700;
 /**
@@ -238,6 +240,10 @@ export class GameScene extends OyunScene {
   /** Gems the finish card shows (level gems + star and world bonuses, + the doubled part). */
   private finishTotal = 0;
   private continueUsed = false;
+  /** A continue is waiting for its first press: that run starts in slow motion. */
+  private revivePending = false;
+  /** Real time (ms) until which a continued run still eases from slow motion to full speed. */
+  private reviveStart = -1;
   private gateSnap: RunSim | null = null;
   private runGems = 0;
   private newBest = false;
@@ -380,6 +386,7 @@ export class GameScene extends OyunScene {
   private muteBtn!: IconButton;
   /** title only: the privacy policy, top centre between the rank chip and the sound button */
   private privacyLink!: Phaser.GameObjects.Container;
+  private rateLink: Phaser.GameObjects.Container | null = null;
 
   private input2!: HoldInput;
   private music!: Music;
@@ -836,6 +843,9 @@ export class GameScene extends OyunScene {
     // the free strip between the rank chip (ends at left + 304) and the online button (right - 218)
     const linkX = Math.round((L.left + 24 + 280 + L.right - 218) / 2);
     this.privacyLink = linkLabel(this, linkX, L.top + 70, this.t('core.privacy'), PRIVACY_URL, { size: 26, color: 0xd8c8ff }).setDepth(201);
+    // iOS store build: "Rate ★" (the App Store review page) under Privacy
+    const rateUrl = storeReviewUrl();
+    if (rateUrl) this.rateLink = linkLabel(this, linkX, L.top + 118, this.t('core.rate'), rateUrl, { size: 24, color: 0xd8c8ff }).setDepth(201);
     this.homeTile = new IconTile(this, L.left + 70, L.top + 70, 'ic-back', null, () => this.goHome(), { radius: 46, color: PALETTE.ui });
     this.homeTile.setDepth(201);
     // under the rank chip, left of the sign's low end: daily quests and the vibration switch
@@ -1076,8 +1086,10 @@ export class GameScene extends OyunScene {
     this.finishNext = fitText(bigText(this, L.cx, L.cy + 170, this.t('finish.next'), 56), L.width - 120);
     this.tweens.add({ targets: this.finishNext, scale: 1.08, alpha: 0.8, yoyo: true, repeat: -1, duration: 400, ease: 'Sine.easeInOut' });
     this.doubleBtn = button(this, L.cx, L.bottom - 170, this.t('finish.double'), () => void this.doubleGems(), { width: 440, height: 104, fontSize: 40, ad: true });
-    const adIcon = this.add.image(-180, 0, 'ic-ad').setScale(0.6).setTint(PALETTE.ink);
-    this.doubleBtn.add(adIcon);
+    // The reward itself, not a second ad mark: the "▶ AD" tag already says how it is earned
+    // (an ink-tinted ic-ad also turned its play triangle into a solid black block).
+    const doubleGem = this.add.image(-172, 0, 'gem').setScale(0.9);
+    this.doubleBtn.add(doubleGem);
     c.add([band, glowTop, glowBot, this.finishRays, this.finishTitle, pct, gemIcon, this.finishGems, this.finishStyle, this.finishBonus, ...this.finishStars, this.finishNext, this.doubleBtn]);
     this.finishUi = c;
   }
@@ -1086,11 +1098,19 @@ export class GameScene extends OyunScene {
     const L = this.layout;
     const c = this.add.container(0, 0).setDepth(190);
     const y = SPARK_Y + 150;
-    const l1 = bigText(this, L.cx - 170, y - 22, this.t('hint.release'), 40, PALETTE.white);
-    const l2 = bigText(this, L.cx - 170, y + 22, `← ${this.t('hint.left')}`, 28);
-    const r1 = bigText(this, L.cx + 170, y - 22, this.t('hint.hold'), 40, PALETTE.gold);
-    const r2 = bigText(this, L.cx + 170, y + 22, `${this.t('hint.right')} →`, 28);
-    c.add([l1, l2, r1, r2]).setAlpha(0);
+    // Two plates, each kept inside its half of the shaft so a long word ("BASILI TUT") never runs into the wall.
+    const half = Math.min(240, SHAFT_W / 3);
+    const dx = half / 2 + 12;
+    const plates = this.add.graphics();
+    for (const sx of [-1, 1]) {
+      plates.fillStyle(PALETTE.ink, 0.5).fillRoundedRect(L.cx + sx * dx - half / 2, y - 52, half, 104, 28);
+      plates.lineStyle(3, sx < 0 ? PALETTE.white : PALETTE.gold, 0.35).strokeRoundedRect(L.cx + sx * dx - half / 2, y - 52, half, 104, 28);
+    }
+    const l1 = fitText(bigText(this, L.cx - dx, y - 20, this.t('hint.release'), 40, PALETTE.white), half - 28, 40);
+    const l2 = fitText(bigText(this, L.cx - dx, y + 24, `← ${this.t('hint.left')}`, 28), half - 28, 28);
+    const r1 = fitText(bigText(this, L.cx + dx, y - 20, this.t('hint.hold'), 40, PALETTE.gold), half - 28, 40);
+    const r2 = fitText(bigText(this, L.cx + dx, y + 24, `${this.t('hint.right')} →`, 28), half - 28, 28);
+    c.add([plates, l1, l2, r1, r2]).setAlpha(0);
     this.hint = c;
   }
 
@@ -1197,7 +1217,7 @@ export class GameScene extends OyunScene {
     // Heading of the flight on screen (0 = up) and whether the view is mirrored.
     this.heading = Math.atan2(-m.c, m.d) / RAD;
     this.hand = m.a * m.d - m.b * m.c < 0 ? -1 : 1;
-    viewRange(p, this.range);
+    viewRange(p, this.range, this.layout.height);
     // On a track with twists the stretch just flown stays drawn: a fold shows it again at once.
     if (this.twistOn && this.track.twists.length) this.range.below = Math.max(this.range.below, 700);
     this.shaft.viewBelow = this.range.below;
@@ -1327,6 +1347,8 @@ export class GameScene extends OyunScene {
     this.lastPct = -1;
     this.lastEdge = 0;
     this.continueUsed = false;
+    this.revivePending = false;
+    this.reviveStart = -1;
     this.gateSnap = null;
     this.spark.setVisible(true).setAlpha(1);
     this.sparkGlow.setVisible(true);
@@ -1433,6 +1455,7 @@ export class GameScene extends OyunScene {
     else this.titleUi.setVisible(false);
     this.muteBtn.setVisible(p === 'title' || p === 'ready' || p === 'dead' || p === 'finished');
     this.privacyLink.setVisible(p === 'title');
+    this.rateLink?.setVisible(p === 'title');
     this.onlineTile.setVisible(p === 'title');
     this.questTile.setVisible(p === 'title');
     this.vibeBtn.setVisible(p === 'title');
@@ -1662,6 +1685,8 @@ export class GameScene extends OyunScene {
       // the Privacy link opens the policy; a press on it never starts a run
       const pl = this.privacyLink;
       if (pl.visible && Math.abs(x - pl.x) < pl.width / 2 && Math.abs(y - pl.y) < pl.height / 2) return true;
+      const rl = this.rateLink;
+      if (rl?.visible && Math.abs(x - rl.x) < rl.width / 2 && Math.abs(y - rl.y) < rl.height / 2) return true;
       if (this.onlineTile.visible && this.onlineTile.hits(x, y)) return true;
       if (this.questTile.visible && this.questTile.hits(x, y)) return true;
       if (this.vibeBtn.visible && Math.abs(x - this.vibeBtn.x) < 56 && Math.abs(y - this.vibeBtn.y) < 56) return true;
@@ -1771,6 +1796,10 @@ export class GameScene extends OyunScene {
     this.attempts += 1;
     this.runBest = this.mode === 'level' ? gameSave(this.oyun).data.levels[this.level - 1]!.best : -1;
     this.trialRun = this.trial >= 0;
+    // after a continue the spark is already at gate speed: the run eases in from slow motion so
+    // the press that starts it is not a crash
+    this.reviveStart = this.revivePending ? time : -1;
+    this.revivePending = false;
     this.showPhase('playing');
     if (from === 'ready' && !this.calm) {
       // The ready plate lifts away over the run that has already started.
@@ -2068,6 +2097,8 @@ export class GameScene extends OyunScene {
     this.finishAt = performance.now();
     this.oyun.platform.gameplayStop();
     this.oyun.platform.haptic('success');
+    // a level finished: the App Store rating prompt, when it is time (core review.ts)
+    reviewMoment();
     this.embers.emitting = false;
     const save = gameSave(this.oyun);
     let gained = 0;
@@ -2251,6 +2282,7 @@ export class GameScene extends OyunScene {
     sim.x = this.corridorCentre(sim.y);
     this.sim = sim;
     this.continueUsed = true;
+    this.revivePending = true;
     this.prevX = this.rx = sim.x;
     this.prevY = this.ry = this.lastRy = sim.y;
     // Twist banners between the gate and the place of death come up again.
@@ -2260,6 +2292,20 @@ export class GameScene extends OyunScene {
     this.spark.setVisible(true).clearTint().setScale(1);
     this.sparkGlow.setVisible(true);
     this.showPhase('ready');
+  }
+
+  /** Game speed after a continue: 30 % at the press, back to full over REVIVE_EASE_MS. */
+  private reviveScale(now: number): number {
+    if (this.reviveStart < 0) return 1;
+    const u = (now - this.reviveStart) / REVIVE_EASE_MS;
+    if (u >= 1) {
+      this.reviveStart = -1;
+      this.spark.setAlpha(1);
+      return 1;
+    }
+    // the spark blinks while the slow motion lasts
+    this.spark.setAlpha(Math.sin(u * 40) > 0 ? 1 : 0.45);
+    return 0.3 + 0.7 * u * u;
   }
 
   private corridorCentre(y: number): number {
@@ -2506,7 +2552,7 @@ export class GameScene extends OyunScene {
       // window is unfocused and for 120 frames after load/refocus), capped against hitches.
       const elapsed = realTimeDelta(now - this.lastFrameAt, this.frameCapMs);
       this.lastFrameAt = now;
-      if (this.juice.timeScale > 0) this.acc += elapsed;
+      if (this.juice.timeScale > 0) this.acc += elapsed * this.reviveScale(now);
       let guard = 0;
       while (this.acc >= DT_MS && this.phase === 'playing' && guard++ < 40) {
         this.acc -= DT_MS;

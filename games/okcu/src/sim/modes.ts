@@ -40,7 +40,7 @@
  * streak, and unlocks no weapon. Its personal best goes to `arsenal.modes`.
  */
 import { DAY_FORMAT, type ChestKind, type ModeSave } from './arsenal';
-import { CHAPTERS, levelOf, STAGES, type LedgeDef } from './chapters';
+import { CHAPTERS, levelOf, RUSH_CHAPTERS, STAGES, type LedgeDef } from './chapters';
 import type { RunBank, SaveData } from './meta';
 import { grantRunChest } from './rewards';
 import { storedDayHolds } from './shop';
@@ -142,8 +142,8 @@ export function blitzEvery(wlevel: number): number {
 
 // ---------------------------------------------------------------- boss rush
 
-/** bosses in a rush (one per chapter, in chapter order) */
-export const RUSH_BOSSES = CHAPTERS;
+/** bosses in a rush (one per chapter of the first six, in chapter order: chapters.ts RUSH_CHAPTERS) */
+export const RUSH_BOSSES = RUSH_CHAPTERS;
 
 /** The wave a rush boss is played as: its chapter's boss stage (so the chapter's power rule applies). */
 export function rushWave(boss: number): number {

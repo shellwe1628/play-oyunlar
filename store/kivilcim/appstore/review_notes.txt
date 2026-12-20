@@ -1,5 +1,11 @@
 Thank you for reviewing Sparkrise.
 
+NEW IN THIS VERSION (nothing hidden, nothing switched on remotely)
+- "New version available" card: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only, no user data). Only when a newer version is live on the App Store does a card appear with "Update" (opens this app's App Store page) and "Later". It cannot appear for the version under review, because no newer version is live.
+- Ratings use Apple's own SKStoreReviewController / AppStore.requestReview prompt only, after about 15 minutes of play, at a happy moment (a level finished), at most once every 45 days. There is no rating prompt of our own.
+- The main menu has a "Rate" link beside Privacy that opens this app's App Store review page.
+- The game now fills tall screens. After "Continue", the spark runs slow for two seconds and blinks so the player is not knocked out at once.
+
 ACCOUNT, SERVER, CONTENT
 - No account, no login and no sign-in is needed to play. There is no server of ours and no remote configuration: the whole game is bundled in the app and works offline. Progress is saved on the device only.
 - Every player gets the same features. Nothing is unlocked, switched on or changed remotely; levels, worlds and modes open only through play on the device.

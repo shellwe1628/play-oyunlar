@@ -558,7 +558,7 @@ export class StratumBlock extends Phaser.GameObjects.Container {
     const g = this.cracks.clear();
     if (f <= 0) return;
     const crack =
-      this.kind === 'unstable' ? 0xffe080 : this.kind === 'meteor' || this.layer === 8 ? 0xffa030 : this.layer === 12 ? 0xe0b0ff : this.layer === 10 ? 0x7ad0ff : this.layer === 1 ? 0x2a5a78 : this.layer === 3 || this.layer === 9 ? 0x06141c : PALETTE.crack;
+      this.kind === 'unstable' ? 0xffe080 : this.kind === 'meteor' || this.layer === 8 ? 0xffa030 : this.layer === 12 ? 0xe0b0ff : this.layer === 10 ? 0x7ad0ff : this.layer === 1 ? 0x2a5a78 : this.layer === 3 || this.layer === 9 ? 0x06141c : 0x1a0f08;
     const lip = 0xffffff;
     g.fillStyle(0x000000, Math.min(0.32, f * 0.36)).fillRoundedRect(-this.bw / 2, -this.bh / 2, this.bw, this.bh, 26);
     // each origin spreads its own branches as damage grows; the stretch that just opened is drawn

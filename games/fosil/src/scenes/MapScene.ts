@@ -109,7 +109,7 @@ export class MapScene extends OyunScene {
     this.busy = false;
     const L = this.layout;
     const motion = !this.oyun.reducedMotion;
-    this.cameras.main.setBackgroundColor(PALETTE.dirtDark);
+    this.cameras.main.setBackgroundColor(PALETTE.night);
     this.window = { top: L.top + 118, bottom: L.bottom - 138 };
 
     this.sky = this.add.container(0, 0);
@@ -208,7 +208,7 @@ export class MapScene extends OyunScene {
     g.fillStyle(0x2b2118, 1).fillCircle(SHAFT_X, SURFACE - 66, 9);
     g.lineStyle(3, 0xcdbfa8, 1).lineBetween(SHAFT_X, SURFACE - 66, SHAFT_X, SURFACE);
     this.world.add(g);
-    const tag = outlined(this, L.cx + 40, SURFACE - 34, this.t('map.surface'), 30, PALETTE.sand, 6);
+    const tag = outlined(this, L.cx + 40, SURFACE - 34, this.t('map.surface'), 30, PALETTE.mist, 6);
     this.world.add(tag);
     // depth marker: after an expedition the whole dig lies one stratum deeper
     if (s.expeditions > 0) {
@@ -219,7 +219,7 @@ export class MapScene extends OyunScene {
       const w = Math.min(L.width - 220, t.displayWidth + 44);
       const bg = this.add.graphics();
       bg.fillStyle(PALETTE.shadow, 0.45).fillRoundedRect(-w / 2, -20, w, 48, 12);
-      bg.fillStyle(PALETTE.ochreLight, 1).fillRoundedRect(-w / 2, -24, w, 48, 12);
+      bg.fillStyle(PALETTE.paper, 1).fillRoundedRect(-w / 2, -24, w, 48, 12);
       bg.lineStyle(3, PALETTE.ink, 0.7).strokeRoundedRect(-w / 2, -24, w, 48, 12);
       bg.fillStyle(0x5a3b24, 1).fillRect(-5, 24, 10, 36);
       board.add([bg, t]);
@@ -265,7 +265,7 @@ export class MapScene extends OyunScene {
     // layer number on the shaft
     const badge = this.add.graphics();
     badge.fillStyle(PALETTE.shadow, 0.5).fillCircle(SHAFT_X, 46, 27);
-    badge.fillStyle(m.current ? 0xffd23f : m.open ? PALETTE.ochre : 0x5a4a3c, 1).fillCircle(SHAFT_X, 42, 27);
+    badge.fillStyle(m.current ? 0xffd23f : m.open ? PALETTE.paper : 0x5f7f84, 1).fillCircle(SHAFT_X, 42, 27);
     badge.lineStyle(3, PALETTE.ink, 0.7).strokeCircle(SHAFT_X, 42, 27);
     front.add([badge, label(this, SHAFT_X, 42, String(m.layer + 1), { size: 30, color: PALETTE.ink })]);
 
@@ -301,18 +301,18 @@ export class MapScene extends OyunScene {
         const tier = at(TIERS, m.rarest.tier);
         const disc = this.add.graphics();
         disc.fillStyle(PALETTE.shadow, 0.5).fillCircle(GAL_X + 56, 122, 38);
-        disc.fillStyle(PALETTE.cardFace, 1).fillCircle(GAL_X + 56, 118, 38);
+        disc.fillStyle(PALETTE.paper, 1).fillCircle(GAL_X + 56, 118, 38);
         disc.lineStyle(5, tier.color, 1).strokeCircle(GAL_X + 56, 118, 38);
-        const odds = label(this, GAL_X + 108, 104, this.t('map.rarest', { odds: oddsText(this, m.rarest.odds) }), { size: 27, color: m.rarest.tier === 0 ? PALETTE.sand : tier.color }).setOrigin(0, 0.5);
-        const what = label(this, GAL_X + 108, 136, fossilName(this, m.rarest), { size: 24, color: PALETTE.sand }).setOrigin(0, 0.5);
+        const odds = label(this, GAL_X + 108, 104, this.t('map.rarest', { odds: oddsText(this, m.rarest.odds) }), { size: 27, color: m.rarest.tier === 0 ? PALETTE.mist : tier.color }).setOrigin(0, 0.5);
+        const what = label(this, GAL_X + 108, 136, fossilName(this, m.rarest), { size: 24, color: PALETTE.mist }).setOrigin(0, 0.5);
         const room = m.current ? galW - 300 : galW - 130;
         fitText(odds, room, 0.7);
         fitText(what, room, 0.7);
         front.add([disc, this.add.image(GAL_X + 56, 118, fossilKey(m.rarest.id)).setScale(0.4), odds, what]);
-      } else front.add(label(this, GAL_X + 24, 118, this.t('map.none'), { size: 27, color: PALETTE.sand }).setOrigin(0, 0.5).setAlpha(0.8));
+      } else front.add(label(this, GAL_X + 24, 118, this.t('map.none'), { size: 27, color: PALETTE.mist }).setOrigin(0, 0.5).setAlpha(0.8));
       // set progress
       const barW = Math.min(300, galW - 250);
-      const bar = progressBar(this, GAL_X + 22 + barW / 2, 190, barW, 26, { color: m.complete ? 0x4fbf6a : PALETTE.ochre, value: m.found / m.total });
+      const bar = progressBar(this, GAL_X + 22 + barW / 2, 190, barW, 26, { color: m.complete ? PALETTE.mint : PALETTE.gold, value: m.found / m.total });
       const count = outlined(this, GAL_X + 40 + barW, 190, this.t('map.set', { a: m.found, b: m.total }), 30, m.complete ? 0x7fe08a : 0xffffff, 6).setOrigin(0, 0.5);
       front.add([bar, count]);
       if (m.complete) front.add(this.add.image(GAL_X + 40 + barW + count.width + 28, 190, 'ico-tick').setScale(0.8));
@@ -322,7 +322,7 @@ export class MapScene extends OyunScene {
       const cx = (GAL_X + W - GAL_PAD) / 2;
       const name = outlined(this, GAL_X + 22, 46, this.t(`layer.${m.id}`), 38, 0xcdbfa8, 8).setOrigin(0, 0.5);
       fitText(name, m.twist === 'none' ? galW - 50 : galW - 250);
-      const need = outlined(this, cx + 26, m.next ? 112 : 124, this.t('map.locked', { n: big(this, m.unlockPower) }), 30, m.next ? PALETTE.ochreLight : 0xa89a88, 6);
+      const need = outlined(this, cx + 26, m.next ? 112 : 124, this.t('map.locked', { n: big(this, m.unlockPower) }), 30, m.next ? PALETTE.gold : 0xa89a88, 6);
       fitText(need, galW - 120);
       const lock = this.add.image(need.x - need.displayWidth / 2 - 34, need.y, 'lock').setScale(0.72).setAlpha(m.next ? 1 : 0.7);
       view.lock = lock;
@@ -330,7 +330,7 @@ export class MapScene extends OyunScene {
       if (m.next) {
         // the next layer down: how far your dig power is from opening it
         const bar = progressBar(this, cx, 164, Math.min(420, galW - 80), 26, { color: PALETTE.power, value: m.progress });
-        const how = label(this, cx, 202, this.t('map.progress', { a: big(this, this.sim.digPower), b: big(this, m.unlockPower) }), { size: 25, color: PALETTE.sand });
+        const how = label(this, cx, 202, this.t('map.progress', { a: big(this, this.sim.digPower), b: big(this, m.unlockPower) }), { size: 25, color: PALETTE.mist });
         fitText(how, galW - 60);
         front.add([bar, how]);
       } else if (m.found > 0) front.add(label(this, cx, 176, this.t('map.set', { a: m.found, b: m.total }), { size: 27, color: 0xa89a88 }));
@@ -339,7 +339,7 @@ export class MapScene extends OyunScene {
     if (m.twist !== 'none') {
       const ix = W - GAL_PAD - 42;
       const icon = this.add.image(ix, 46, twistKey(m.twist)).setScale(0.86).setAlpha(m.open ? 1 : 0.6);
-      const what = label(this, ix - 40, 46, this.t(`twist.${m.twist}`), { size: 24, color: m.open ? PALETTE.sand : 0xa89a88 }).setOrigin(1, 0.5);
+      const what = label(this, ix - 40, 46, this.t(`twist.${m.twist}`), { size: 24, color: m.open ? PALETTE.mist : 0xa89a88 }).setOrigin(1, 0.5);
       fitText(what, 170, 0.7);
       front.add([icon, what]);
     }
@@ -371,12 +371,12 @@ export class MapScene extends OyunScene {
   private drawChrome(): void {
     const L = this.layout;
     const g = this.add.graphics().setDepth(100);
-    g.fillStyle(0x0d0805, 1).fillRect(0, 0, L.width, L.top + 112);
-    g.fillStyle(PALETTE.ochre, 0.9).fillRect(0, L.top + 110, L.width, 4);
-    for (let i = 0; i < 6; i++) g.fillStyle(0x0d0805, 0.14 * (i + 1)).fillRect(0, L.bottom - 150 + i * 14, L.width, 14);
-    g.fillStyle(0x0d0805, 0.9).fillRect(0, L.bottom - 66, L.width, L.height - L.bottom + 66);
-    outlined(this, L.cx, L.top + 46, this.t('map.title'), 48, PALETTE.ochreLight, 8).setDepth(101);
-    const hint = label(this, L.cx, L.top + 88, this.t('map.hint'), { size: 24, color: PALETTE.sand }).setDepth(101);
+    g.fillStyle(PALETTE.deep, 1).fillRect(0, 0, L.width, L.top + 112);
+    g.fillStyle(PALETTE.tealLight, 1).fillRect(0, L.top + 110, L.width, 4);
+    for (let i = 0; i < 6; i++) g.fillStyle(PALETTE.deep, 0.14 * (i + 1)).fillRect(0, L.bottom - 150 + i * 14, L.width, 14);
+    g.fillStyle(PALETTE.deep, 1).fillRect(0, L.bottom - 66, L.width, L.height - L.bottom + 66);
+    outlined(this, L.cx, L.top + 46, this.t('map.title'), 48, 0xffffff, 6).setDepth(101);
+    const hint = label(this, L.cx, L.top + 88, this.t('map.hint'), { size: 24, color: PALETTE.mist }).setDepth(101);
     fitText(hint, L.width - 40);
     this.backButton = button(this, L.cx, L.bottom - 70, this.t(this.from === 'menu' ? 'map.back' : 'museum.back'), () => this.leave(), { width: 340, height: 104, fontSize: 44 });
     this.backButton.setDepth(102);

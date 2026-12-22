@@ -21,7 +21,7 @@ export const PICK_LOOKS = [
 /** Pickaxe drawn pointing up-left from the handle end at the bottom-right (pivot there). */
 function drawPick(g: G, tier: number): void {
   const look = PICK_LOOKS[tier] ?? PICK_LOOKS[0];
-  if (look.glow) for (const [r, a] of [[46, 0.12], [34, 0.18]] as const) g.fillStyle(look.glow, a).fillCircle(46, 30, r);
+  if (look.glow) for (const [r, a] of [[30, 0.14], [23, 0.18]] as const) g.fillStyle(look.glow, a).fillCircle(46, 30, r);
   // handle
   g.lineStyle(13, 0x000000, 0.25).lineBetween(112, 116, 50, 40);
   g.lineStyle(11, look.handle, 1).lineBetween(110, 112, 48, 36);

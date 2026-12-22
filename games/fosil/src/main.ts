@@ -7,6 +7,7 @@ import { MenuScene } from './scenes/MenuScene';
 import { MuseumScene } from './scenes/MuseumScene';
 import { QuestsScene } from './scenes/QuestsScene';
 import { RanksScene } from './scenes/RanksScene';
+import { SkillsScene } from './scenes/SkillsScene';
 import { STRINGS } from './strings';
 import { PALETTE, TEXTURES } from './textures';
 
@@ -16,21 +17,25 @@ void createGame({
   orientation: meta.orientation === 'landscape' ? 'landscape' : 'portrait',
   strings: STRINGS,
   textures: TEXTURES,
-  scenes: [MenuScene, DigScene, MuseumScene, RanksScene, MapScene, QuestsScene],
+  scenes: [MenuScene, DigScene, MuseumScene, RanksScene, MapScene, QuestsScene, SkillsScene],
   start: SCENES.menu,
   menu: SCENES.menu,
   theme: {
     colors: {
-      background: PALETTE.dirtDark,
-      surface: PALETTE.dirtLight,
-      primary: PALETTE.ochre,
-      primaryText: PALETTE.ink,
-      secondary: 0x6d4a2e,
+      background: PALETTE.night,
+      surface: PALETTE.paper,
+      primary: PALETTE.coral,
+      primaryText: 0xffffff,
+      secondary: PALETTE.teal,
       secondaryText: 0xffffff,
-      accent: PALETTE.ochreLight,
+      accent: PALETTE.gold,
       text: 0xffffff,
-      textDim: PALETTE.sand,
+      textDim: PALETTE.mist,
       shadow: PALETTE.shadow,
+      onSurface: PALETTE.ink,
+      onSurfaceDim: PALETTE.inkSoft,
+      line: PALETTE.teal,
+      success: PALETTE.mint,
     },
   },
 }).catch((error: unknown) => {

@@ -14,6 +14,7 @@
 import { at, LAYERS, UPGRADE_ORDER, type UpgradeId } from '../../src/sim/data';
 import { DigSim, type Find } from '../../src/sim/dig';
 import { layerFossils } from '../../src/sim/loot';
+import { skillCost, SKILLS } from '../../src/sim/skills';
 
 export type Profile = 'fast' | 'casual';
 
@@ -60,6 +61,8 @@ export interface PolicyOptions {
   travel?: boolean;
   /** false = never starts an expedition. */
   expedition?: boolean;
+  /** true = spends fossil cores on the cheapest open node of the skill tree. */
+  skills?: boolean;
   /** Timeline every N minutes (default 1). */
   every?: number;
 }
@@ -162,6 +165,10 @@ export function runPolicy(seed: number, minutes = 40, profile: Profile = 'fast',
         if (best === null || !sim.buy(best)) break;
         event = true;
       }
+    }
+    if (opts.skills && sim.canLearnAny) {
+      const open = SKILLS.filter((k) => sim.canLearn(k.id)).sort((a, b) => (skillCost(sim.skills, a.id) ?? 0) - (skillCost(sim.skills, b.id) ?? 0));
+      sim.learn(at(open, 0).id);
     }
     const want = casual ? (opts.travel === false ? sim.layer : sim.unlocked) : fastTarget(sim, t, m.unlockAt);
     if (want !== sim.layer) {

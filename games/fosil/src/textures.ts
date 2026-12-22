@@ -6,28 +6,40 @@ import { MAP_TEXTURES } from './art/mapTextures';
 import { FOSSILS } from './sim/data';
 
 /**
- * Game palette. Warm sediment browns and ochres for the dig, museum cream for the collection;
- * saturated colours are reserved for rarity frames (TIERS in sim/data.ts).
+ * Game palette: a dig in daylight. Bone-white paper for cards, a petrol-teal frame around the site,
+ * coral for the one main button, mint for luck. Saturated colours beyond these belong to the
+ * rarity frames (TIERS in sim/data.ts); on paper they go through `onPaper` (scenes/ui.ts).
  */
 export const PALETTE = {
-  dirtDark: 0x24160e,
-  dirt: 0x3a2618,
-  dirtLight: 0x5a3b24,
-  ochre: 0xd99a3e,
-  ochreLight: 0xf2c46d,
-  sand: 0xe9d2a8,
-  cream: 0xf4ecdc,
-  creamDark: 0xe2d6bf,
-  ink: 0x2b2118,
-  inkSoft: 0x6b5a48,
-  crack: 0x1a0f08,
+  /** the frame: header, footer, page backgrounds */
+  night: 0x0c333a,
+  deep: 0x13505a,
+  teal: 0x1f7280,
+  tealLight: 0x63b3b8,
+  /** cards */
+  paper: 0xfff8ea,
+  paperDark: 0xf1e6cf,
+  paperLine: 0xdccca8,
+  /** text on paper */
+  ink: 0x17323a,
+  inkSoft: 0x546d75,
+  /** quiet text on the frame */
+  mist: 0xcfe5e2,
+  coral: 0xeb5534,
+  gold: 0xffc94d,
   glint: 0xfff3b0,
-  luck: 0x7fe08a,
-  dust: 0xf2c46d,
-  power: 0xffb36b,
-  silhouette: 0x4b3d30,
-  cardFace: 0xfffaf0,
-  shadow: 0x0d0805,
+  /** luck, dust and dig power: bright on the frame, deep on paper */
+  luck: 0x5fe0ae,
+  luckInk: 0x0d7a58,
+  dust: 0xffbf47,
+  dustInk: 0xa85c00,
+  power: 0xff8a5c,
+  powerInk: 0xbd4020,
+  mint: 0x24a47c,
+  silhouette: 0x7d8f8f,
+  /** dust in the air */
+  sand: 0xe9d2a8,
+  shadow: 0x06191d,
 } as const;
 
 export const fossilKey = (id: string): string => `fossil-${id}`;
@@ -107,7 +119,7 @@ export const TEXTURES: readonly TextureRecipe[] = [
     width: 44,
     height: 44,
     draw(g) {
-      g.fillStyle(PALETTE.luck, 1);
+      g.fillStyle(0x33b98a, 1);
       for (const [x, y] of [
         [22, 12],
         [32, 22],
@@ -115,7 +127,25 @@ export const TEXTURES: readonly TextureRecipe[] = [
         [12, 22],
       ] as const)
         g.fillCircle(x, y, 9);
-      g.fillStyle(0x3e8a46, 1).fillCircle(22, 22, 5);
+      g.fillStyle(PALETTE.luckInk, 1).fillCircle(22, 22, 5);
+    },
+  },
+  {
+    // fossil core: a small ammonite in mint, the currency of the skill tree
+    key: 'ico-core',
+    width: 44,
+    height: 44,
+    draw(g) {
+      g.fillStyle(0x0d7a58, 1).fillCircle(22, 22, 20);
+      g.fillStyle(0x37c491, 1).fillCircle(22, 22, 17);
+      g.lineStyle(4, 0xd9fff0, 1).beginPath();
+      for (let i = 0; i <= 28; i++) {
+        const a = i * 0.36;
+        const r = 2 + i * 0.44;
+        if (i === 0) g.moveTo(22 + r, 22);
+        else g.lineTo(22 + Math.cos(a) * r, 22 + Math.sin(a) * r);
+      }
+      g.strokePath();
     },
   },
   {
@@ -123,9 +153,9 @@ export const TEXTURES: readonly TextureRecipe[] = [
     width: 48,
     height: 56,
     draw(g) {
-      g.lineStyle(8, 0xcdbfa8, 1).strokeCircle(24, 22, 13);
-      g.fillStyle(0xcdbfa8, 1).fillRoundedRect(6, 24, 36, 28, 6);
-      g.fillStyle(0x6b5a48, 1).fillCircle(24, 36, 5);
+      g.lineStyle(8, 0xe8dcc0, 1).strokeCircle(24, 22, 13);
+      g.fillStyle(0xe8dcc0, 1).fillRoundedRect(6, 24, 36, 28, 6);
+      g.fillStyle(PALETTE.inkSoft, 1).fillCircle(24, 36, 5);
     },
   },
 ];

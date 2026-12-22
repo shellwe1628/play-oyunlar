@@ -1,4 +1,4 @@
-import { button, cssColor, iconButton, label, type Button, type IconButton, type OyunScene } from '@oyun/core';
+import { badge, button, iconButton, label, type Button, type IconButton, type OyunScene } from '@oyun/core';
 import Phaser from 'phaser';
 import { UPGRADES, UPGRADE_ORDER, type UpgradeId } from '../sim/data';
 import type { DigSim } from '../sim/dig';
@@ -38,43 +38,45 @@ export class Drawer extends Phaser.GameObjects.Container {
   private rows: Row[] = [];
   private isOpen = false;
   readonly close: IconButton;
+  /** Opens the skill tree; the dot shows when a node can be learned. */
+  readonly skills: Button;
+  private readonly skillsDot: Phaser.GameObjects.Container;
 
   constructor(
     private readonly scene0: OyunScene,
     private readonly sim: DigSim,
     private readonly topY: number,
     private readonly onBuy: (id: UpgradeId) => void,
+    onSkills: () => void,
   ) {
     super(scene0, 0, 0);
     const L = scene0.layout;
     this.panelH = L.height - topY;
     const g = scene0.add.graphics();
     g.fillStyle(PALETTE.shadow, 0.5).fillRoundedRect(L.left + 8, -14, L.right - L.left - 16, this.panelH + 40, 34);
-    g.fillStyle(PALETTE.dirtLight, 1).fillRoundedRect(L.left + 8, 0, L.right - L.left - 16, this.panelH + 40, 34);
-    g.fillStyle(PALETTE.ochre, 1).fillRoundedRect(L.cx - 50, 12, 100, 10, 5);
+    g.fillStyle(PALETTE.teal, 1).fillRoundedRect(L.left + 8, -5, L.right - L.left - 16, this.panelH + 40, 34);
+    g.fillStyle(PALETTE.paper, 1).fillRoundedRect(L.left + 8, 0, L.right - L.left - 16, this.panelH + 40, 34);
     // swallow taps on the panel so they never count as digs
     const blocker = scene0.add.zone(L.cx, this.panelH / 2, L.width, this.panelH).setInteractive();
     this.add([blocker, g]);
-    this.add(label(scene0, L.left + 40, 48, scene0.t('dig.upgrades'), { size: 42, color: PALETTE.sand }).setOrigin(0, 0.5));
+    this.add(label(scene0, L.left + 40, 48, scene0.t('dig.upgrades'), { size: 40, color: PALETTE.ink }).setOrigin(0, 0.5));
+    this.skills = button(scene0, L.right - 244, 48, scene0.t('sk.menu'), onSkills, { width: 230, height: 80, fontSize: 30, icon: 'ico-core', iconSize: 38, color: PALETTE.mint });
+    this.skillsDot = badge(scene0, 104, -36, '!');
+    this.skills.add(this.skillsDot);
+    this.add(this.skills);
     this.close = iconButton(scene0, L.right - 66, 44, 'close', () => this.toggle(false));
     this.add(this.close);
     UPGRADE_ORDER.forEach((id, i) => {
       const y = 138 + i * ROW_H;
       const rowBg = scene0.add.graphics();
-      rowBg.fillStyle(PALETTE.dirt, 0.8).fillRoundedRect(L.left + 24, y - ROW_H / 2 + 6, L.right - L.left - 48, ROW_H - 12, 20);
+      rowBg.fillStyle(PALETTE.paperDark, 1).fillRoundedRect(L.left + 24, y - ROW_H / 2 + 6, L.right - L.left - 48, ROW_H - 12, 20);
       const flash = scene0.add.graphics().setAlpha(0);
-      flash.fillStyle(PALETTE.ochreLight, 1).fillRoundedRect(L.left + 24, y - ROW_H / 2 + 6, L.right - L.left - 48, ROW_H - 12, 20);
-      const iconGlow = scene0.add.image(L.left + 72, y, 'glow').setTint(PALETTE.ochreLight).setScale(0.7).setAlpha(0);
+      flash.fillStyle(PALETTE.gold, 1).fillRoundedRect(L.left + 24, y - ROW_H / 2 + 6, L.right - L.left - 48, ROW_H - 12, 20);
+      const iconGlow = scene0.add.image(L.left + 72, y, 'glow').setTint(PALETTE.gold).setScale(0.7).setAlpha(0);
       const icon = scene0.add.image(L.left + 72, y, 'ico-luck');
-      const title = label(scene0, L.left + 116, y - 18, '', { size: 34, color: 0xffffff }).setOrigin(0, 0.5);
-      const fx = label(scene0, L.left + 116, y + 20, '', { size: 28, color: PALETTE.sand }).setOrigin(0, 0.5);
-      const buy = button(scene0, L.right - 146, y - 2, '', () => this.onBuy(id), { width: 210, height: 80, fontSize: 36, sfx: null });
-      // unaffordable look: a dark veil over the face and light text (core's 45 % fade is unreadable)
-      const veil = scene0.add.graphics();
-      veil.fillStyle(PALETTE.dirtDark, 0.72).fillRoundedRect(-105, -40, 210, 80, 28);
-      buy.addAt(veil, 1);
-      const ico = scene0.add.image(-74, -2, 'ico-dust').setScale(0.8);
-      buy.add(ico);
+      const title = label(scene0, L.left + 116, y - 18, '', { size: 34, color: PALETTE.ink }).setOrigin(0, 0.5);
+      const fx = label(scene0, L.left + 116, y + 20, '', { size: 27, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
+      const buy = button(scene0, L.right - 146, y - 2, '', () => this.onBuy(id), { width: 200, height: 72, fontSize: 34, sfx: null, icon: 'ico-dust', iconSize: 36 });
       this.add([rowBg, flash, iconGlow, icon, title, fx, buy]);
       this.rows.push({ id, icon, iconGlow, afford: false, spin: 0, lit: 0, flash, titleScale: 1, title, fx, buy, key: '', parts: [rowBg, icon, title, fx, buy] });
     });
@@ -120,6 +122,7 @@ export class Drawer extends Phaser.GameObjects.Container {
   refresh(): void {
     if (!this.isOpen) return;
     const s = this.scene0;
+    this.skillsDot.setVisible(this.sim.canLearnAny);
     for (const r of this.rows) {
       const lvl = this.sim.level(r.id);
       const cost = this.sim.upgradeCost(r.id);
@@ -139,15 +142,12 @@ export class Drawer extends Phaser.GameObjects.Container {
         r.id === 'offline' ? String(Math.round(this.sim.offlineCapWith(v) / 60)) : r.id === 'assistant' ? mult(s, v * this.sim.assistantBonus) : mult(s, v);
       r.fx.setText(s.t(`up.${r.id}.fx`, { a: fmt(now), b: cost === null ? fmt(now) : fmt(nxt) }));
       fitText(r.fx, 330);
-      r.buy.setLabel(cost === null ? s.t('up.max') : `   ${big(s, cost)}`);
-      r.buy.setEnabled(afford);
-      r.buy.setAlpha(1);
-      const veil = r.buy.list[1] as Phaser.GameObjects.Graphics;
-      veil.setVisible(!afford);
-      const text = r.buy.list.find((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text);
-      text?.setColor(cssColor(afford ? PALETTE.ink : PALETTE.sand));
-      const ico = r.buy.list[r.buy.list.length - 1] as Phaser.GameObjects.Image;
-      ico.setVisible(cost !== null);
+      r.buy.setLabel(cost === null ? s.t('up.max') : big(s, cost));
+      r.buy.setIconVisible(cost !== null);
+      // unaffordable: a plain grey price that still reads (not a faded button)
+      r.buy.setEnabled(afford).setAlpha(1);
+      if (afford) r.buy.setLook();
+      else r.buy.setLook(PALETTE.paperLine, PALETTE.inkSoft);
     }
   }
 

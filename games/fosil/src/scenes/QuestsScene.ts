@@ -1,4 +1,4 @@
-import { button, label, OyunScene, progressBar, STORE_BUILD, type Button } from '@oyun/core';
+import { button, cssColor, label, OyunScene, progressBar, STORE_BUILD, type Button } from '@oyun/core';
 import type { PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { Motes } from '../fx/Motion';
@@ -8,11 +8,15 @@ import type { DigSim } from '../sim/dig';
 import { PALETTE } from '../textures';
 import { SCENES } from './keys';
 import { challengeText, today } from './progress';
-import { big, fitText } from './ui';
+import { big, cardRow, fitText, frameBand, page } from './ui';
+
+/** Height of the page at scale 1: two headings, six goals, two chests. */
+const PLAN_H = 2 * (56 + 3 * 112 + 100);
 
 /** "5 h 12 min" until the local time `next`. */
 function until(scene: OyunScene, next: Date): string {
   const min = Math.max(1, Math.ceil((next.getTime() - Date.now()) / 60_000));
+  if (min >= 24 * 60) return scene.t('ch.d', { d: Math.floor(min / 1440), h: Math.floor((min % 1440) / 60) });
   return min >= 60 ? scene.t('ch.h', { h: Math.floor(min / 60), m: min % 60 }) : scene.t('ch.m', { m: min });
 }
 
@@ -43,14 +47,10 @@ export class QuestsScene extends OyunScene {
     this.shownKey = '';
     this.claimButtons = new Map();
     const L = this.layout;
-    this.cameras.main.setBackgroundColor(0x241812);
-    this.add.image(L.cx, L.top + 420, 'glow').setTint(0xd99a3e).setScale(9, 8).setAlpha(0.18);
-    this.add.image(L.cx, L.height / 2, 'vignette').setDisplaySize(L.width + 8, L.height + 8).setTint(0x000000).setAlpha(0.55);
-    this.motes = new Motes(this, { x: L.left + 10, y: L.top + 120, w: L.right - L.left - 20, h: L.bottom - L.top - 250, count: 10, colors: [PALETTE.ochreLight, 0xffffff], alpha: 0.45, texture: 'spark', scale: [0.2, 0.45], rise: -10, additive: true });
-    const g = this.add.graphics();
-    g.fillStyle(0x3a2618, 1).fillRect(0, 0, L.width, L.top + 112);
-    label(this, L.cx, L.top + 58, this.t('ch.title'), { size: 58, color: PALETTE.ochreLight });
-    this.backButton = button(this, L.cx, L.bottom - 70, this.t('ch.back'), () => this.goTo(SCENES.menu), { width: 320, height: 104, fontSize: 42, variant: 'secondary' });
+    page(this, this.t('ch.title'));
+    this.motes = new Motes(this, { x: L.left + 10, y: L.top + 120, w: L.right - L.left - 20, h: L.bottom - L.top - 250, count: 10, colors: [0xffffff, PALETTE.gold], alpha: 0.35, scale: [0.2, 0.45], rise: -10 });
+    frameBand(this, L.bottom - 140, L.height - L.bottom + 140, 'top').setDepth(100);
+    this.backButton = button(this, L.cx, L.bottom - 70, this.t('ch.back'), () => this.goTo(SCENES.menu), { width: 320, height: 104, fontSize: 42, variant: 'secondary' }).setDepth(101);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => ses.flush());
     this.draw();
   }
@@ -96,17 +96,17 @@ export class QuestsScene extends OyunScene {
     this.body = body;
     // vertical rhythm scaled to the screen between the header and the Back button
     const top = L.top + 130;
-    const bottom = L.bottom - 140;
-    const k = Math.min(1.15, (bottom - top) / 900);
+    const bottom = L.bottom - 180; // the total stands under the second chest, above the footer band
+    const k = Math.min(1.15, (bottom - top) / PLAN_H);
     let y = top;
     const day = today();
     const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (7 - ((day + 3) % 7)));
     for (const period of ['day', 'week'] as const) {
       const list = period === 'day' ? c.daily : c.weekly;
-      const head = label(this, L.left + 30, y + 22 * k, this.t(period === 'day' ? 'ch.daily' : 'ch.weekly'), { size: 36, color: PALETTE.ochreLight }).setOrigin(0, 0.5);
+      const head = label(this, L.left + 30, y + 22 * k, this.t(period === 'day' ? 'ch.daily' : 'ch.weekly'), { size: 36, color: 0xffffff }).setOrigin(0, 0.5);
       fitText(head, 380);
-      const left = label(this, L.right - 30, y + 22 * k, this.t('ch.resetsIn', { t: until(this, period === 'day' ? tomorrow : monday) }), { size: 22, color: PALETTE.sand }).setOrigin(1, 0.5);
+      const left = label(this, L.right - 30, y + 22 * k, this.t('ch.resetsIn', { t: until(this, period === 'day' ? tomorrow : monday) }), { size: 24, color: PALETTE.mist }).setOrigin(1, 0.5);
       fitText(left, 260);
       body.add([head, left]);
       y += 56 * k;
@@ -117,7 +117,7 @@ export class QuestsScene extends OyunScene {
       this.chest(body, period, y, 68 * k);
       y += 100 * k;
     }
-    const total = label(this, L.cx, L.bottom - 150, this.t('ch.total', { n: c.total }), { size: 22, color: PALETTE.sand }).setAlpha(0.8);
+    const total = label(this, L.cx, L.bottom - 164, this.t('ch.total', { n: c.total }), { size: 22, color: PALETTE.mist });
     body.add(total);
   }
 
@@ -129,32 +129,30 @@ export class QuestsScene extends OyunScene {
     const x0 = L.left + 20;
     const done = slotDone(slot);
     const g = this.add.graphics();
-    g.fillStyle(PALETTE.shadow, 0.5).fillRoundedRect(x0, y + 6, w, h, 22);
-    g.fillStyle(slot.claimed ? 0x3d2c20 : done ? 0x6b4a22 : 0x4e3220, 1).fillRoundedRect(x0, y, w, h, 22);
-    if (done && !slot.claimed) g.lineStyle(4, PALETTE.ochreLight, 1).strokeRoundedRect(x0 + 2, y + 2, w - 4, h - 4, 20);
+    cardRow(g, x0, y, w, h, slot.claimed ? 0xd9efe2 : PALETTE.paper, done && !slot.claimed ? PALETTE.gold : null);
     body.add(g);
     const textW = w - 230;
-    const goal = label(this, x0 + 24, y + h * 0.3, challengeText(this, def), { size: 30, color: slot.claimed ? PALETTE.sand : 0xffffff }).setOrigin(0, 0.5);
+    const goal = label(this, x0 + 24, y + h * 0.3, challengeText(this, def), { size: 30, color: slot.claimed ? PALETTE.inkSoft : PALETTE.ink }).setOrigin(0, 0.5);
     fitText(goal, textW);
-    const bar = progressBar(this, x0 + 24 + (textW - 80) / 2, y + h * 0.68, textW - 80, 16, { color: done ? PALETTE.ochreLight : 0x9ac46a, background: 0x2c1b10, value: Math.min(1, slot.progress / def.target) });
-    const n = label(this, x0 + 24 + textW - 70, y + h * 0.68, `${big(this, slot.progress)}/${big(this, def.target)}`, { size: 22, color: PALETTE.sand }).setOrigin(0, 0.5);
+    const bar = progressBar(this, x0 + 24 + (textW - 80) / 2, y + h * 0.68, textW - 80, 18, { color: PALETTE.mint, background: PALETTE.paperLine, value: Math.min(1, slot.progress / def.target) });
+    const n = label(this, x0 + 24 + textW - 70, y + h * 0.68, `${big(this, slot.progress)}/${big(this, def.target)}`, { size: 22, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
     fitText(n, 90);
     body.add([goal, bar, n]);
     const bx = x0 + w - 104;
     const dust = def.reward * this.sim.blockDust(this.sim.unlocked);
-    const reward = period === 'week' ? this.t('ch.rewardBoost', { n: big(this, dust), m: Math.round(CHALLENGE_RULES.weekBoost / 60) }) : this.t('ch.reward', { n: big(this, dust) });
+    const reward = period === 'week' ? this.t('ch.rewardBoost', { n: big(this, dust), m: Math.round(CHALLENGE_RULES.weekBoost / 60) }).replace(' · ', '\n') : this.t('ch.reward', { n: big(this, dust) });
     if (done && !slot.claimed) {
       const btn = button(this, bx, y + h / 2, this.t('ch.claim'), () => this.claim(slot.id), { width: 170, height: Math.min(80, h - 16), fontSize: 34 });
       this.tweens.add({ targets: btn, scale: 1.06, yoyo: true, repeat: -1, duration: 600, ease: 'Sine.easeInOut' });
       this.claimButtons.set(slot.id, btn);
       body.add(btn);
-      const r = label(this, x0 + 24, y + h * 0.68, reward, { size: 20, color: PALETTE.ochreLight }).setOrigin(0, 0.5);
+      const r = label(this, x0 + 24, y + h * 0.68, reward.replace('\n', ' · '), { size: 24, color: PALETTE.dustInk }).setOrigin(0, 0.5);
       fitText(r, textW - 80);
       bar.setVisible(false);
       n.setVisible(false);
       body.add(r);
     } else {
-      const r = label(this, bx, y + h / 2, slot.claimed ? `✓ ${this.t('ch.claimed')}` : reward, { size: 22, color: slot.claimed ? 0x9ac46a : PALETTE.sand, wrap: 190 });
+      const r = label(this, bx, y + h / 2, slot.claimed ? `✓ ${this.t('ch.claimed')}` : reward, { size: 24, color: slot.claimed ? PALETTE.luckInk : PALETTE.dustInk, wrap: 190 });
       fitText(r, 196);
       body.add(r);
     }
@@ -169,8 +167,7 @@ export class QuestsScene extends OyunScene {
     const taken = period === 'day' ? c.dayBonus : c.weekBonus;
     const b = period === 'day' ? CHALLENGE_RULES.dayBonus : CHALLENGE_RULES.weekBonus;
     const g = this.add.graphics();
-    g.fillStyle(open ? 0x8a5a1c : 0x2c1b10, open ? 1 : 0.8).fillRoundedRect(x0, y, w, h, 18);
-    g.lineStyle(3, PALETTE.ochre, open ? 1 : 0.4).strokeRoundedRect(x0, y, w, h, 18);
+    cardRow(g, x0, y, w, h, taken ? 0xd9efe2 : open ? PALETTE.gold : PALETTE.paperDark, null, 18);
     // a little chest on the left
     const cx = x0 + 44;
     const cy = y + h / 2;
@@ -179,8 +176,8 @@ export class QuestsScene extends OyunScene {
     g.fillStyle(0xf2cf7a, 1).fillRect(cx - 4, cy - 10, 8, 10);
     body.add(g);
     const dust = b.reward * this.sim.blockDust(this.sim.unlocked);
-    const text = label(this, x0 + 84, y + h / 2, `${this.t(period === 'day' ? 'ch.bonusDay' : 'ch.bonusWeek')} · ${this.t('ch.rewardBoost', { n: big(this, dust), m: Math.round(b.boost / 60) })}`, { size: 22, color: open ? 0xffffff : PALETTE.sand }).setOrigin(0, 0.5);
-    fitText(text, w - 260);
+    const text = label(this, x0 + 84, y + h / 2, `${this.t(period === 'day' ? 'ch.bonusDay' : 'ch.bonusWeek')} · ${this.t('ch.rewardBoost', { n: big(this, dust), m: Math.round(b.boost / 60) })}`, { size: 24, color: PALETTE.ink }).setOrigin(0, 0.5);
+    fitText(text, open || taken ? w - 260 : w - 110);
     body.add(text);
     if (open) {
       const btn = button(this, x0 + w - 90, y + h / 2, this.t('ch.bonusOpen'), () => this.bonus(period), { width: 150, height: Math.min(64, h - 6), fontSize: 30 });
@@ -188,7 +185,7 @@ export class QuestsScene extends OyunScene {
       this.claimButtons.set(`bonus-${period}`, btn);
       body.add(btn);
     } else if (taken) {
-      body.add(label(this, x0 + w - 90, y + h / 2, `✓ ${this.t('ch.bonusTaken')}`, { size: 22, color: 0x9ac46a }));
+      body.add(label(this, x0 + w - 90, y + h / 2, `✓ ${this.t('ch.bonusTaken')}`, { size: 22, color: PALETTE.luckInk }));
     }
   }
 
@@ -210,8 +207,8 @@ export class QuestsScene extends OyunScene {
     this.oyun.audio.play('coin');
     session(this.oyun).flush();
     const text = boost > 0 ? this.t('ch.gotBoost', { n: big(this, dust), m: Math.round(boost / 60) }) : this.t('ch.got', { n: big(this, dust) });
-    const t = label(this, L.cx, L.cy, text, { size: 44, color: PALETTE.ochreLight }).setDepth(900);
-    t.setStroke('#24160e', 8);
+    const t = label(this, L.cx, L.cy, text, { size: 44, color: PALETTE.gold }).setDepth(900);
+    t.setStroke(cssColor(PALETTE.shadow), 8);
     fitText(t, L.width - 80);
     this.tweens.add({ targets: t, y: L.cy - 120, alpha: 0, delay: 700, duration: 700, ease: 'Cubic.easeIn', onComplete: () => t.destroy() });
     if (!this.oyun.reducedMotion) this.cameras.main.flash(160, 255, 220, 140);

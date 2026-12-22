@@ -10,7 +10,7 @@ import { loadMods, newCareer, playFast } from './career.mjs';
 const TIPS = ['odds', 'dust', 'power', 'combo', 'assistant', 'fuse', 'glint', 'luck', 'locked', 'fever', 'pity', 'chain', 'relic', 'cavein', 'boss', 'golden', 'vein', 'unstable', 'twin', 'rank', 'daily', 'expedition', 'pressure', 'meteor', 'echo', 'weak', 'sharp', 'rush', 'news-depth', ...Array.from({ length: 13 }, (_, i) => `deeper-${i}`)];
 const SAVE_KEY = 'oyun:fosil:save';
 /** the save schema version of games/fosil/src/save.ts (v3: thirteen layers); an older one would be migrated on load */
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 /** The career ran over the days before the capture (record dates), the last dig today. */
 const DAY = 86_400_000;
 

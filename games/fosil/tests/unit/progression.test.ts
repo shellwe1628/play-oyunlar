@@ -5,7 +5,7 @@ import {
   BOSS,
   CAVEIN,
   CHAIN,
-  DAILY,
+  WEEK_GIFTS,
   EXPEDITION,
   FEVER,
   GOLDEN,
@@ -393,18 +393,22 @@ describe('records', () => {
   });
 });
 
-describe('daily dig', () => {
-  it(`once a day; consecutive days grow the streak to ${DAILY.maxStreak}; a missed day restarts it`, () => {
+describe('the weekly calendar', () => {
+  it('gives each day its own gift, waits for missed days, and never pays twice', () => {
     const sim = on(0);
     const d1 = sim.claimDaily(20_000)!;
-    expect(d1.streak).toBe(1);
-    expect(d1.dust).toBe(DAILY.dustBlocks * sim.blockDust(0));
-    expect(sim.boostSeconds).toBe(DAILY.boostSeconds);
+    expect(d1.index).toBe(0);
+    expect(d1.dust).toBe(WEEK_GIFTS[0]!.dustBlocks * sim.blockDust(0));
+    expect(sim.boostSeconds).toBe(WEEK_GIFTS[0]!.boostSeconds);
     expect(sim.claimDaily(20_000)).toBeNull();
     expect(sim.claimDaily(19_999)).toBeNull();
-    for (let d = 1; d < 10; d++) sim.claimDaily(20_000 + d);
-    expect(sim.dailyStreak).toBe(DAILY.maxStreak);
-    expect(sim.claimDaily(20_011)!.streak).toBe(1);
+    expect(sim.claimDaily(20_050)!.index).toBe(1);
+    for (let d = 2; d < 6; d++) sim.claimDaily(20_050 + d);
+    const cores = sim.cores;
+    const last = sim.claimDaily(20_060)!;
+    expect(last.index).toBe(6);
+    expect(sim.cores).toBe(cores + WEEK_GIFTS[6]!.cores);
+    expect(sim.claimDaily(20_061)!.index).toBe(0);
   });
 });
 

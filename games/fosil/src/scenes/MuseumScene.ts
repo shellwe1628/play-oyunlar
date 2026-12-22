@@ -12,7 +12,7 @@ import { calmShake, countTo, fillBar, Motes } from '../fx/Motion';
 import { Particles } from '../fx/Particles';
 import { initSeen, markSeen } from '../fx/seen';
 import { SCENES } from './keys';
-import { big, fitText, fossilName, hitZone, mult, oddsText, rarityCard } from './ui';
+import { big, fitText, fossilName, frameBand, hitZone, mult, oddsText, onPaper, rarityCard } from './ui';
 
 const CARD_W = 322;
 const TABS_PER_ROW = 5;
@@ -72,17 +72,15 @@ export class MuseumScene extends OyunScene {
     this.fresh = new Set(found.filter((id) => !this.seen.has(id)));
     this.stamped = new Set();
     const L = this.layout;
-    this.cameras.main.setBackgroundColor(PALETTE.cream);
+    this.cameras.main.setBackgroundColor(0xf3e8d2);
     // the hall: daylight falls in from the top right, the corners stay a little darker
-    this.add.image(L.cx, L.height / 2, 'vignette').setDisplaySize(L.width + 8, L.height + 8).setTint(0x8a6a44).setAlpha(0.28);
+    this.add.image(L.cx, L.height / 2, 'vignette').setDisplaySize(L.width + 8, L.height + 8).setTint(0x8a7a54).setAlpha(0.16);
     for (const [bx, rot, a] of [[L.width * 0.82, 0.42, 0.5], [L.width * 0.5, 0.3, 0.32]] as const) {
       this.add.image(bx, L.top + 60, 'ray').setOrigin(0.5, 0).setRotation(rot).setScale(4.6, 3.4).setTint(0xffffff).setAlpha(a);
     }
-    const g = this.add.graphics();
-    g.fillStyle(PALETTE.creamDark, 1).fillRect(0, 0, L.width, L.top + 112);
-    for (let x = 0; x < L.width; x += 48) g.fillStyle(PALETTE.creamDark, 0.5).fillRect(x, L.top + 112, 24, 6);
+    frameBand(this, 0, L.top + 112, 'bottom');
 
-    label(this, L.cx, L.top + 58, this.t('museum.title'), { size: 58, color: PALETTE.ink });
+    label(this, L.cx, L.top + 56, this.t('museum.title'), { size: 52, color: 0xffffff });
     // thirteen layers: rows of five tabs
     const tabW = (L.right - L.left - 40) / TABS_PER_ROW;
     LAYERS.forEach((layer, i) => {
@@ -102,7 +100,7 @@ export class MuseumScene extends OyunScene {
       hitZone(this, x, y, tabW - 6, TAB_STEP, () => this.selectTab(i));
     });
 
-    this.setBar = progressBar(this, L.cx - 90, L.top + SET_Y, 440, 34, { color: PALETTE.ochre, background: PALETTE.inkSoft });
+    this.setBar = progressBar(this, L.cx - 90, L.top + SET_Y, 440, 34, { color: PALETTE.mint, background: PALETTE.inkSoft });
     this.setText = label(this, L.right - 110, L.top + SET_Y, '', { size: 34, color: PALETTE.ink });
     this.bonusText = label(this, L.cx, L.top + SET_Y + 42, '', { size: 28, color: PALETTE.inkSoft, wrap: L.width - 80 });
 
@@ -207,15 +205,15 @@ export class MuseumScene extends OyunScene {
       const done = this.sim.setComplete(i);
       t.bg.clear();
       t.bg.fillStyle(PALETTE.shadow, 0.18).fillRoundedRect(-tabW / 2 + 3, -TAB_H / 2 + 4, tabW - 6, TAB_H, 16);
-      t.bg.fillStyle(on ? PALETTE.ochre : locked ? PALETTE.creamDark : 0xffffff, 1).fillRoundedRect(-tabW / 2 + 3, -TAB_H / 2, tabW - 6, TAB_H, 16);
+      t.bg.fillStyle(on ? PALETTE.teal : locked ? PALETTE.paperLine : 0xffffff, 1).fillRoundedRect(-tabW / 2 + 3, -TAB_H / 2, tabW - 6, TAB_H, 16);
       if (done) t.bg.fillStyle(0xffd23f, 1).fillCircle(tabW / 2 - 12, -TAB_H / 2 + 8, 8);
       // something new waits on this shelf
       if (!on && this.unseenIn(i)) {
         t.bg.fillStyle(0xffffff, 1).fillCircle(-tabW / 2 + 14, -TAB_H / 2 + 8, 10);
-        t.bg.fillStyle(0xe2553a, 1).fillCircle(-tabW / 2 + 14, -TAB_H / 2 + 8, 7);
+        t.bg.fillStyle(PALETTE.coral, 1).fillCircle(-tabW / 2 + 14, -TAB_H / 2 + 8, 7);
       }
       if (on && pop) this.juice.pop(t.text, 1.15, 200);
-      t.text.setColor(cssColor(locked ? PALETTE.inkSoft : PALETTE.ink));
+      t.text.setColor(cssColor(on ? 0xffffff : locked ? PALETTE.inkSoft : PALETTE.ink));
     });
   }
 
@@ -242,7 +240,7 @@ export class MuseumScene extends OyunScene {
     const bonusValue = bonus.kind === 'offlineCap' ? String(Math.round(bonus.value / 60)) : mult(this, bonus.value);
     const done = this.sim.setComplete(this.tab);
     this.bonusText.setText(`${this.t(`set.${bonus.kind}`, { n: bonusValue })}${done ? ` · ${this.t('set.earned')}` : ''}`);
-    this.bonusText.setColor(cssColor(done ? 0x2f8a3c : PALETTE.inkSoft));
+    this.bonusText.setColor(cssColor(done ? PALETTE.luckInk : PALETTE.inkSoft));
 
     const locked = this.lockedTab(this.tab);
     const top = L.top + SET_Y + 82;
@@ -299,7 +297,7 @@ export class MuseumScene extends OyunScene {
     if (done && !this.celebrated(this.tab)) this.time.delayedCall(350, () => this.celebrateSet());
     if (locked) {
       const msg = label(this, L.cx, top + 3 * step - 6, this.t('museum.locked', { n: big(this, this.sim.unlockPowerOf(this.tab)) }), { size: 40, color: PALETTE.ink });
-      msg.setStroke(cssColor(PALETTE.cream), 10);
+      msg.setStroke(cssColor(PALETTE.paper), 10);
       this.grid.add([this.add.image(L.cx, top + 3 * step - 80, 'lock').setScale(1.4), msg]);
     }
   }
@@ -310,7 +308,7 @@ export class MuseumScene extends OyunScene {
    */
   private ribbon(card: Phaser.GameObjects.Container, x: number, y: number, h: number, delay: number): void {
     const tag = label(this, -CARD_W / 2 + 2, -h / 2 + 4, this.t('reveal.new'), { size: 22, color: 0xffffff }).setOrigin(0, 0.5).setAngle(-7);
-    tag.setBackgroundColor('#e2553a').setPadding(8, 2, 8, 2);
+    tag.setBackgroundColor(cssColor(PALETTE.coral)).setPadding(8, 2, 8, 2);
     card.add(tag);
     if (this.oyun.reducedMotion || delay < 0) return;
     tag.setVisible(false);
@@ -333,7 +331,7 @@ export class MuseumScene extends OyunScene {
     const found = this.sim.discovered(f.id);
     const g = this.add.graphics();
     g.fillStyle(PALETTE.shadow, 0.18).fillRoundedRect(-CARD_W / 2, -h / 2 + 6, CARD_W, h, 22);
-    g.fillStyle(found ? PALETTE.cardFace : PALETTE.creamDark, 1).fillRoundedRect(-CARD_W / 2, -h / 2, CARD_W, h, 22);
+    g.fillStyle(found ? PALETTE.paper : PALETTE.paperDark, 1).fillRoundedRect(-CARD_W / 2, -h / 2, CARD_W, h, 22);
     g.lineStyle(found ? 6 : 3, found ? tier.color : PALETTE.inkSoft, found ? 1 : 0.4).strokeRoundedRect(-CARD_W / 2, -h / 2, CARD_W, h, 22);
     g.fillStyle(tier.color, found ? 0.18 : 0.08).fillRoundedRect(-CARD_W / 2 + 8, -h / 2 + 8, 104, h - 16, 16);
     c.add(g);
@@ -347,15 +345,14 @@ export class MuseumScene extends OyunScene {
     name.setLineSpacing(-8);
     const nameMax = h - 66; // leave the bottom row to the odds
     if (name.height > nameMax) name.setScale(nameMax / name.height);
-    const odds = label(this, tx, h / 2 - 28, oddsText(this, f.odds), { size: 31, color: f.tier === 0 ? PALETTE.inkSoft : tier.color }).setOrigin(0, 0.5);
-    odds.setStroke(cssColor(PALETTE.ink), f.tier >= 2 ? 2 : 0);
+    const odds = label(this, tx, h / 2 - 28, oddsText(this, f.odds), { size: 31, color: f.tier === 0 ? PALETTE.inkSoft : onPaper(tier.color) }).setOrigin(0, 0.5);
     fitText(odds, textW, 0.7);
     c.add([name, odds]);
     if (found) {
       const n = this.sim.count(f.id);
       if (n > 0) {
         const cnt = label(this, -CARD_W / 2 + 108, -h / 2 + 22, `×${big(this, n)}`, { size: 27, color: PALETTE.ink }).setOrigin(1, 0.5);
-        cnt.setStroke(cssColor(PALETTE.cardFace), 6);
+        cnt.setStroke(cssColor(PALETTE.paper), 6);
         c.add(cnt);
       }
       // pips: the best grade this species ever reached (kept through expeditions)
@@ -429,11 +426,11 @@ export class MuseumScene extends OyunScene {
       this.t('museum.fuseRule'),
       this.t('dig.luckRule'),
     ].filter(Boolean);
-    const info = panel(this, L.cx, L.cy + 310, L.width - 60, 290, { color: PALETTE.dirtLight });
+    const info = panel(this, L.cx, L.cy + 310, L.width - 60, 290);
     box.add(info);
     let y = -122;
     for (const text of lines) {
-      const t = label(this, 0, y, text, { size: 30, color: 0xffffff, wrap: L.width - 110 }).setOrigin(0.5, 0);
+      const t = label(this, 0, y, text, { size: 30, color: PALETTE.ink, wrap: L.width - 110 }).setOrigin(0.5, 0);
       info.add(t);
       y += t.height + 14;
     }

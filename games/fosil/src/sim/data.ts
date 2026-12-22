@@ -85,8 +85,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 0,
     setBonus: { kind: 'luck', value: 1.25 },
-    bands: [0x8a5a35, 0x7a4b2a, 0x9b6a3f, 0x6d4123, 0x84552f],
-    sky: 0x3a2618,
+    bands: [0xa9713f, 0x965f33, 0xbc8350, 0x86512a, 0xa0683a],
+    sky: 0x6b4a30,
   },
   {
     id: 'iceage',
@@ -98,8 +98,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 300,
     setBonus: { kind: 'assistant', value: 1.5 },
-    bands: [0x9fb4bd, 0x7f97a3, 0xb7c6cc, 0x6e8591, 0x8ea4ae],
-    sky: 0x22303a,
+    bands: [0xb4cdd8, 0x94b2c1, 0xcfe2ea, 0x7f9fb0, 0xa5c0cd],
+    sky: 0x4f7f98,
   },
   {
     id: 'cretaceous',
@@ -111,8 +111,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 20000,
     setBonus: { kind: 'offlineCap', value: 30 * 60 },
-    bands: [0xc0703a, 0xa85c2e, 0xd08a4f, 0x924d25, 0xb86a37],
-    sky: 0x3b1f14,
+    bands: [0xd6804a, 0xbd6a38, 0xe5a062, 0xa75a30, 0xcc7642],
+    sky: 0x8a4e30,
   },
   {
     id: 'deepsea',
@@ -124,8 +124,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 1400000,
     setBonus: { kind: 'power', value: 2 },
-    bands: [0x3b5f73, 0x2e4d61, 0x46708a, 0x253f52, 0x355a6e],
-    sky: 0x0f1c26,
+    bands: [0x4b86a6, 0x3b718f, 0x5a9bbd, 0x305f7a, 0x437c9b],
+    sky: 0x1f5674,
   },
   {
     id: 'coalswamp',
@@ -137,8 +137,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 1.3e7,
     setBonus: { kind: 'luck', value: 1.25 },
-    bands: [0x2e3a24, 0x23301c, 0x3a4a2c, 0x1c2416, 0x2a3620],
-    sky: 0x0e140a,
+    bands: [0x5b7346, 0x4a6038, 0x6d8756, 0x3c5030, 0x536a40],
+    sky: 0x3b5232,
   },
   {
     id: 'amberforest',
@@ -150,8 +150,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 1.1e8,
     setBonus: { kind: 'power', value: 1.5 },
-    bands: [0xc0782a, 0xa8641c, 0xd8923a, 0x8a4e16, 0xb87026],
-    sky: 0x2a1404,
+    bands: [0xd98c34, 0xbf7624, 0xeba84e, 0xa1621e, 0xcd822e],
+    sky: 0x8a5418,
   },
   {
     id: 'saltcaves',
@@ -163,8 +163,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 1.1e9,
     setBonus: { kind: 'assistant', value: 1.5 },
-    bands: [0xe8dcd8, 0xd8c4c4, 0xf2eaea, 0xc8b0b4, 0xe0d0d0],
-    sky: 0x2a2228,
+    bands: [0xf2e4e0, 0xe2cccc, 0xfaf4f2, 0xd2b8bd, 0xeadada],
+    sky: 0x8d7686,
   },
   {
     id: 'geode',
@@ -176,8 +176,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 7.5e9,
     setBonus: { kind: 'luck', value: 1.25 },
-    bands: [0x6a4a8a, 0x553a74, 0x7e5aa0, 0x452e60, 0x5e4280],
-    sky: 0x140a20,
+    bands: [0x8662b0, 0x6f4f98, 0x9d78c8, 0x5c4082, 0x7b5aa4],
+    sky: 0x4a3070,
   },
   {
     id: 'magma',
@@ -189,8 +189,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 7e10,
     setBonus: { kind: 'power', value: 1.5 },
-    bands: [0x3a1a14, 0x5a2014, 0x2a1210, 0x7a2a12, 0x401812],
-    sky: 0x120404,
+    bands: [0x6b3428, 0x8a3a24, 0x53261f, 0xa84422, 0x743226],
+    sky: 0x5a2a20,
   },
   {
     id: 'firstseas',
@@ -202,8 +202,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 3e11,
     setBonus: { kind: 'power', value: 2 },
-    bands: [0x1f5a5a, 0x184a4a, 0x2a6e6a, 0x123c3c, 0x206060],
-    sky: 0x041414,
+    bands: [0x2f8a88, 0x257573, 0x41a39e, 0x1e6060, 0x2e8482],
+    sky: 0x145a5c,
   },
   // Below the First Seas: three deeper places (GAME.md "Depth round").
   {
@@ -216,8 +216,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 2.6e12,
     setBonus: { kind: 'luck', value: 1.25 },
-    bands: [0x1a2a4a, 0x14223e, 0x243a5e, 0x0e1830, 0x1c2e52],
-    sky: 0x02060f,
+    bands: [0x2f4f86, 0x264272, 0x3e64a0, 0x1c3358, 0x305088],
+    sky: 0x16305c,
   },
   {
     id: 'crater',
@@ -229,8 +229,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 1.9e13,
     setBonus: { kind: 'power', value: 1.5 },
-    bands: [0x4a4250, 0x3a3444, 0x5a5262, 0x2c2836, 0x463e4e],
-    sky: 0x0a0814,
+    bands: [0x6f6680, 0x5c5470, 0x857b98, 0x494360, 0x686078],
+    sky: 0x2e2a4a,
   },
   {
     id: 'rift',
@@ -242,8 +242,8 @@ export const LAYERS: readonly Layer[] = [
     dustCurve: 0.5,
     unlockPower: 1.35e14,
     setBonus: { kind: 'power', value: 2 },
-    bands: [0x2a1a4a, 0x3a1e5a, 0x1e1438, 0x46246a, 0x2e1a52],
-    sky: 0x06020e,
+    bands: [0x553592, 0x6c3ca4, 0x402a74, 0x7e46b8, 0x5a3a98],
+    sky: 0x321c5a,
   },
 ];
 
@@ -626,8 +626,24 @@ export const RUSH = { seconds: 45, hp: 0.3, dust: 1, cooldown: 3 * 60 * 60, spec
  */
 export const EXPEDITION = { power: 0.6, dust: 0.6, hard: 0.6, needLayer: 12 } as const;
 
-/** Daily dig: one bonus per calendar day; the streak grows the reward up to 7 days. */
-export const DAILY = { maxStreak: 7, boostSeconds: 180, dustBlocks: 15 } as const;
+/**
+ * The weekly calendar (core weekly.ts): one gift per local day, seven days, a missed day resets
+ * nothing. Dust is in blocks at your deepest open layer, luck in seconds of the 2× boost.
+ */
+export interface WeekGift {
+  dustBlocks: number;
+  boostSeconds: number;
+  cores: number;
+}
+export const WEEK_GIFTS: readonly WeekGift[] = [
+  { dustBlocks: 20, boostSeconds: 180, cores: 0 },
+  { dustBlocks: 30, boostSeconds: 180, cores: 0 },
+  { dustBlocks: 40, boostSeconds: 180, cores: 1 },
+  { dustBlocks: 60, boostSeconds: 180, cores: 0 },
+  { dustBlocks: 75, boostSeconds: 180, cores: 1 },
+  { dustBlocks: 90, boostSeconds: 180, cores: 0 },
+  { dustBlocks: 120, boostSeconds: 600, cores: 5 },
+];
 
 export type AchievementKind = 'finds' | 'tier' | 'sets' | 'depth' | 'gold' | 'expeditions' | 'relics' | 'species' | 'cores' | 'echoes';
 export interface Achievement {

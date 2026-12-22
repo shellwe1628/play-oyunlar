@@ -156,7 +156,7 @@ export class Reveal {
     const tierColor = at(TIERS, find.fossil.tier).color;
     const ring = s.add.circle(o.x, o.y + 70, 58, tierColor, 0.35).setDepth(599).setScale(0.2);
     const odds = outlined(s, o.x, o.y + 70, oddsText(s, find.fossil.odds), 34, find.fossil.tier === 0 ? 0xffffff : tierColor, 7).setDepth(601).setAlpha(0);
-    const luck = outlined(s, o.x, o.y + 110, luckLine(s, find.source, find.luck), 24, find.source === 'assistant' ? PALETTE.sand : PALETTE.luck, 5).setDepth(601).setAlpha(0);
+    const luck = outlined(s, o.x, o.y + 110, luckLine(s, find.source, find.luck), 24, find.source === 'assistant' ? PALETTE.mist : PALETTE.luck, 5).setDepth(601).setAlpha(0);
     // alternate sides so back-to-back finds never print their odds on top of each other
     this.side = -this.side;
     const dx = this.side * (70 + Math.random() * 70);
@@ -164,12 +164,12 @@ export class Reveal {
     s.tweens.add({ targets: odds, alpha: 1, y: o.y - 30, x: o.x + dx, duration: 230, ease: 'Cubic.easeOut' });
     s.tweens.add({ targets: luck, alpha: 1, y: o.y + 2, x: o.x + dx, duration: 230, ease: 'Cubic.easeOut' });
     if (find.isNew) {
-      const tag = outlined(s, o.x + dx, o.y - 200, s.t('reveal.new'), 34, PALETTE.ochreLight, 7).setDepth(602);
+      const tag = outlined(s, o.x + dx, o.y - 200, s.t('reveal.new'), 34, PALETTE.gold, 7).setDepth(602);
       s.juice.pop(tag, 0.4, 260);
       s.tweens.add({ targets: tag, alpha: 0, delay: 600, duration: 250, onComplete: () => tag.destroy() });
       // a first find: a ring of its tier colour snaps out around it as it lands in the air
       if (!s.oyun.reducedMotion) {
-        const halo = s.add.circle(o.x + dx, o.y - 120, 44).setStrokeStyle(6, find.fossil.tier === 0 ? PALETTE.ochreLight : tierColor, 1).setDepth(598).setAlpha(0);
+        const halo = s.add.circle(o.x + dx, o.y - 120, 44).setStrokeStyle(6, find.fossil.tier === 0 ? PALETTE.gold : tierColor, 1).setDepth(598).setAlpha(0);
         s.tweens.add({ targets: halo, alpha: { from: 0.9, to: 0 }, scale: { from: 0.7, to: 2 }, delay: 200, duration: 380, ease: 'Cubic.easeOut', onComplete: () => halo.destroy() });
       }
     }
@@ -253,7 +253,7 @@ export class Reveal {
           } });
         },
       });
-      const cap = outlined(s, pos.x, pos.y - CARD_H / 2 - 22, luckLine(s, find.source, find.luck), 26, find.source === 'assistant' ? PALETTE.sand : PALETTE.luck, 6).setDepth(720);
+      const cap = outlined(s, pos.x, pos.y - CARD_H / 2 - 22, luckLine(s, find.source, find.luck), 26, find.source === 'assistant' ? PALETTE.mist : PALETTE.luck, 6).setDepth(720);
       s.tweens.add({ targets: cap, alpha: 0, delay: hold, duration: 200, onComplete: () => cap.destroy() });
       s.tweens.add({ targets: rays, alpha: 0.55, duration: 200 });
       s.tweens.add({ targets: rays, angle: 90, duration: 3000 });
@@ -300,7 +300,7 @@ export class Reveal {
 
   private badge(x: number, y: number, text: string): void {
     const s = this.host.scene;
-    const t = outlined(s, x, y, text, 34, PALETTE.ochreLight, 7).setDepth(720).setAngle(-8);
+    const t = outlined(s, x, y, text, 34, PALETTE.gold, 7).setDepth(720).setAngle(-8);
     s.juice.pop(t, 0.3, 300);
     s.tweens.add({ targets: t, alpha: 0, delay: 1400, duration: 300, onComplete: () => t.destroy() });
   }
@@ -449,17 +449,17 @@ export class Reveal {
       fitText(title, L.width - 60);
       objects.push(title);
       s.juice.pop(title, 0.4, 360);
-      const luckText = outlined(s, pos.x, pos.y + CARD_H / 2 + 156, luckLine(s, find.source, find.luck), 32, PALETTE.sand, 6).setDepth(860);
+      const luckText = outlined(s, pos.x, pos.y + CARD_H / 2 + 156, luckLine(s, find.source, find.luck), 32, PALETTE.mist, 6).setDepth(860);
       fitText(luckText, L.width - 60);
       objects.push(luckText);
       if (find.isNew) {
-        const tag = outlined(s, pos.x + CARD_W / 2, pos.y - CARD_H / 2 + BADGE_Y, s.t('reveal.new'), 40, PALETTE.ochreLight, 8).setDepth(905).setAngle(-10); // above sparks
+        const tag = outlined(s, pos.x + CARD_W / 2, pos.y - CARD_H / 2 + BADGE_Y, s.t('reveal.new'), 40, PALETTE.gold, 8).setDepth(905).setAngle(-10); // above sparks
         objects.push(tag);
         s.juice.pop(tag, 0.3, 320);
       }
       const why = find.pity ? s.t('reveal.pity') : isEcho(find) ? s.t('reveal.echo') : find.block === 'boss' ? s.t('reveal.boss') : null;
       if (why) {
-        const tag = outlined(s, pos.x - CARD_W / 2, pos.y - CARD_H / 2 + BADGE_Y, why, 34, PALETTE.ochreLight, 7).setDepth(905).setAngle(8);
+        const tag = outlined(s, pos.x - CARD_W / 2, pos.y - CARD_H / 2 + BADGE_Y, why, 34, PALETTE.gold, 7).setDepth(905).setAngle(8);
         objects.push(tag);
         s.juice.pop(tag, 0.3, 320);
       }

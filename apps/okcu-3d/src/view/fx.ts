@@ -37,6 +37,7 @@ import { SpriteBatch } from './fx/batch';
 import { Particles } from './fx/particles';
 import { Ribbons } from './fx/ribbons';
 import { TextFx } from './fx/text';
+import { voice } from '../ui/voice';
 
 const ENEMY_TINT: Record<EnemyType, number> = {
   archer: PALETTE.archer,
@@ -205,7 +206,7 @@ export function createFx(stage: Stage): FxView {
     stopT = Math.max(stopT, Math.min(150, ms) / 1000);
   };
   const callout = (label: string, color: number, size: number): void => {
-    if (!overlayOpen) text.callout(label, color, size);
+    if (!overlayOpen) voice.praise(label, color, size);
   };
 
   /** The other weapons' shots: what leaves the hand decides the muzzle. */
@@ -603,6 +604,11 @@ export function createFx(stage: Stage): FxView {
         fx.sparks(e.x, e.y, 12, PALETTE.imp, 300);
         fx.flash(e.x, e.y, PALETTE.imp, 200, 0.3, 0.55);
         break;
+      case 'reinforce':
+        // a chest stage's extra archer drops onto the freed ledge
+        fx.puffs(e.x, e.y - 8, 5, PALETTE.white, 110);
+        fx.ring(e.x, e.y - 30, PALETTE.gold, 1.4, 0.32);
+        break;
       case 'reveal':
         // fog: an archer steps out of it
         fx.puffs(e.x, e.y + 30, 5, PALETTE.white, 90);
@@ -665,7 +671,7 @@ export function createFx(stage: Stage): FxView {
           slowT = Math.max(slowT, 0.18);
           callout(t('hud.focus'), PALETTE.focus, 90);
           // what it does, once, under the big word: the enemies slow, the arrows pierce
-          callout(t('hud.focusHint'), PALETTE.frost, 34);
+          voice.note(t('hud.focusHint'));
           const p = w.player.body;
           const cx = (p.x[PT.neck]! + p.x[PT.pelvis]!) / 2;
           const cy = (p.y[PT.neck]! + p.y[PT.pelvis]!) / 2 - 20;
@@ -694,9 +700,6 @@ export function createFx(stage: Stage): FxView {
           hitStop(120);
           fx.sparks(360, 560, 28, col, 420);
         }
-        break;
-      case 'cards':
-        text.clearCalls();
         break;
       case 'dying':
         slowT = 0.35;
@@ -891,8 +894,7 @@ export function createFx(stage: Stage): FxView {
       skyT += real;
       flashA = Math.max(0, flashA - real * 3);
       hurtFlash = Math.max(0, hurtFlash - real * 2.5);
-      overlayOpen = w.phase === 'cards' || w.phase === 'over';
-      if (overlayOpen) text.clearCalls();
+      overlayOpen = w.phase === 'cards' || w.phase === 'route' || w.phase === 'over';
 
       flavour = 0;
       for (const e of events) handle(e, w);

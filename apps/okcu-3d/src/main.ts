@@ -15,7 +15,7 @@
  * rewarded ads), else the native shell, else (web builds only) ?platform=, else web (?test=1 always web).
  */
 import { capacitorBridge, checkForUpdate, createAdPacing, createPlatform, createRng, createVibration, detectPlatform, hashSeed, pacePlatform, pageAddress, pickLanguage, startPlayClock, startReviewClock, STORE_BUILD, webStorage, type HapticKind } from '@oyun/core/pure';
-import { CAREFUL, planShot } from '@sim/aimbot';
+import { botStop, CAREFUL, planShot } from '@sim/aimbot';
 import { BOW_MAX } from '@sim/bow';
 import { bowEquivalent, levelForBow, WEAPON_IDS } from '@sim/weapons';
 import { metaOf3d, newBank, NO_META, UPGRADES } from '@sim/meta';
@@ -29,6 +29,7 @@ import {
   createWorld,
   jumpToWave,
   pickCard,
+  pickRoute,
   addExtraCard,
   reroll,
   revive,
@@ -163,7 +164,7 @@ function newWorld(seed: number): World {
   if (DEV_ARMOR !== null) meta.hp = Math.max(0, Math.min(UPGRADES.hp.max, Math.round(DEV_ARMOR)));
   chapterPick = Math.max(0, Math.min(d.chapter, chapterPick));
   const startChapter = DEV_CHAPTER !== null ? Math.round(DEV_CHAPTER) : daily ? 0 : chapterPick;
-  const w = createWorld({ seed: daily ? hashSeed(`okcu-daily-${key}`) : seed, meta, startChapter, mod: daily ? dailyChallenge(key).mod : null, difficulty, mode: play });
+  const w = createWorld({ seed: daily ? hashSeed(`okcu-daily-${key}`) : seed, meta, startChapter, mod: daily ? dailyChallenge(key).mod : null, difficulty, mode: play, routes: !daily && !play });
   if (play === 'bossrush' && DEV_BOSS !== null) rushJump(w, Math.round(DEV_BOSS) - 1);
   else if (DEV_WAVE !== null && !play) jumpToWave(w, Math.round(DEV_WAVE));
   // what this run has written to the save (banked by the UI as the run goes)
@@ -293,6 +294,9 @@ const game: Game = {
   },
   pickCard(index) {
     pickCard(world, index);
+  },
+  pickRoute(index) {
+    pickRoute(world, index);
   },
   reroll() {
     reroll(world);
@@ -433,6 +437,11 @@ async function start(): Promise<void> {
       if (world.phase === 'cards') {
         if (botWait <= 0) {
           pickCard(world, 0);
+          botWait = 0.8;
+        }
+      } else if (world.phase === 'route') {
+        if (botWait <= 0) {
+          pickRoute(world, botStop(world));
           botWait = 0.8;
         }
       } else if (world.phase === 'over') {

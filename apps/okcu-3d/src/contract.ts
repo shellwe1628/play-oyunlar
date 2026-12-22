@@ -149,6 +149,8 @@ export interface Game {
   dragEnd(): void;
   dragCancel(): void;
   pickCard(index: number): void;
+  /** the adventure map's fork: the stop taken, an index into `w.route.offer` */
+  pickRoute(index: number): void;
   reroll(): void;
   /** rewarded: one more card in the current offer (once per pick); false when not possible */
   extraCard(): boolean;

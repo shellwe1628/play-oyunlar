@@ -53,7 +53,7 @@ export const EYE_LIFT = 4.2;
  */
 export const MENU_ZOOM = 1.32;
 export const MENU_LIFT = 92;
-export const MENU_AT = { x: 330, y: 760 } as const;
+export const MENU_AT = { x: 330, y: 694 } as const;
 /** distance from the resting eye to the gameplay plane, metres */
 export const REST_DIST = FRAME_H / 2 / Math.tan((FOV / 2) * (Math.PI / 180));
 const NEAR = 2;
@@ -88,13 +88,13 @@ export function createStage(root: HTMLElement): Stage {
   root.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x3fb4ff);
+  scene.background = new THREE.Color(0x2a8fea);
 
   // one cheap sky/ground fill and one shadow-casting key light from the upper front left
-  const hemi = new THREE.HemisphereLight(0xdff1ff, 0x8a7a66, 1.25);
+  const hemi = new THREE.HemisphereLight(0xcfe6ff, 0xb3ab84, 1.25);
   hemi.name = HEMI_NAME;
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
+  const sun = new THREE.DirectionalLight(0xffecc6, 2.95);
   sun.name = SUN_NAME;
   sun.position.set(-5.5, 13.5, 10);
   sun.target.position.set(0, 0, 0);

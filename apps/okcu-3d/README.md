@@ -66,7 +66,41 @@ The 2D game is the reference for how everything should look and move:
 | `src/view/arrows.ts` | arrows, bombs, orbs, trails |
 | `src/view/fx.ts` | event effects, damage numbers, slow motion, shake requests |
 | `src/view/bowglow.ts` | the bow's glow by level |
-| `src/ui/*` | DOM HUD, title, cards, result, aim line, sound |
+| `src/ui/*` | DOM HUD, menus, cards, result, aim line, sound (see "The interface") |
+
+## The interface
+
+The menus are a tournament ground on the floating islands, built of real materials:
+
+- **`ui/theme.ts` is the only source of colours and materials.** Oak boards with iron bolts carry
+  content, navy cloth with a stitched hem carries what hangs (banners, plates, the pavilion behind the
+  tab pages), gold leaf is for the one main action of a screen, painted wood for the other buttons
+  (blue; green means "watch an ad"), wax seals for counts. A screen imports the recipes and only lays
+  things out; it never writes a new colour of its own.
+- `ui/texture.ts` draws the grain, planks, weave and gold leaf once at start (no image files);
+  `ui/icons.ts` holds the glyphs (SVG, no emoji); `ui/kit.ts` the shared pieces (heading on a rope,
+  segments, scroller, ropes, arrow, target face); `ui/juice.ts` the motion: `hang` (a board comes down
+  its ropes), `unfurl` and `sway` (cloth), `shineLoop`, `flyTo` (coins into the purse), `cloudSweep`
+  (a chapter change).
+- `ui/voice.ts` is the announcer: every headline of a fight (wave banner, praise, tips) goes through
+  its one lane, one at a time, so two texts never lie on each other. Numbers at the point of a hit stay
+  in `view/fx/text.ts`.
+- `ui/fmt.ts` writes numbers and dates the way the language does (1.972 and 1,06; 22 Aralık). Never
+  print a `toFixed` or a date key.
+- The face is Grenze ExtraBold (`ui/font/`, SIL OFL 1.1), latin and latin-ext for Turkish, its lining
+  figures made the default.
+- Motion uses `transform` and `opacity` only, presses take about 0.11 s, entrances stay under 0.3 s
+  with short staggers, input is never held back. `calmMotion()` (prefers-reduced-motion, `?calm=1`)
+  turns loops, flights and entrances off.
+
+**Adventure map** (`ui/route.ts`; rules in `games/okcu/src/sim/routes.ts`): in the `route` phase
+`createRoute(ui, parent, hooks).sync({ stage, stops })` shows the fork and calls `hooks.pick(index)`;
+`Game.pickRoute(index)` applies it. The stops taken stay on the HUD's stage track (`ui/track.ts`).
+Only the chapters' runs have forks (`createWorld({ routes })` in `main.ts`), never the daily or a mode.
+
+**Weekly gifts** (`ui/week.ts`; rules in `games/okcu/src/sim/weekly.ts`): `createWeek(ui, parent,
+{ gifts, view, claim })` draws the seven days in the Events tab from plain data; `events.ts` gives it
+the save.
 
 ## Conventions
 

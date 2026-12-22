@@ -1,8 +1,8 @@
 /**
  * The overlays (the main menu is ./title.ts): card pick (GameScene.openCards / buildCardFaces /
  * onPickCard / onExtra) and the result card (core ResultScene shell + games/okcu ResultScene
- * lines, revive and double coins). Same positions, sizes, colours and timings as the 2D game, in
- * its logical px. The rewarded buttons (▶ AD) go through `Ui.rewarded` (the platform adapter).
+ * lines, revive and double coins), in the 2D game's logical px. The cards are boards strung on two
+ * ropes; the result is a board on ropes with a cloth header. The rewarded buttons (▶ AD) go through `Ui.rewarded` (the platform adapter).
  * A mode run (Blitz, Boss Rush: `RunResult.mode`) uses the same result card with its own score,
  * best and lines; Boss Rush adds a row of six pips, one per boss beaten.
  */
@@ -21,10 +21,13 @@ import { WEAPON_IDS } from '@sim/weapons';
 import type { World } from '@sim/world';
 import type { Game, Stage } from '../contract';
 import { button, calmMotion, EASE, el, fitText, iconCanvas, Label, pressable, roundButton, Sketch, type ButtonHandle } from './dom';
+import { dayName, num, upTo } from './fmt';
 import { Gfx } from './gfx';
-import { centreIn, confetti, countTo, pop, popIn, shineLoop, sparkle, sunburst } from './juice';
+import { centreIn, confetti, countTo, hang, pop, popIn, shineLoop, sparkle, sunburst, unfurl } from './juice';
+import { clothTitle, injectKit, ropes } from './kit';
 import type { RunResult } from './progress';
 import { drawChestIcon } from './shop';
+import { boardShadow, CARVED, CLOTH_BG, CREAM, CREAM_DIM, GOLD_BG, GOLD_TEXT, goldShadow, HEM, ON_GOLD, PLANK_BG, SLOT_BG, SLOT_SHADOW } from './theme';
 
 export type T = (key: string, params?: Readonly<Record<string, string | number>>) => string;
 
@@ -50,20 +53,51 @@ export interface Ui {
 
 const CX = 360;
 
+const STYLE = `
+.ok-card{position:absolute;left:50px;width:620px;border-radius:18px;pointer-events:auto;cursor:pointer;touch-action:none;background:${PLANK_BG};box-shadow:${boardShadow(9)};color:${CREAM}}
+.ok-card.syn{box-shadow:inset 0 0 0 4px ${GOLD_TEXT},${boardShadow(9)}}
+.ok-card-dot{position:absolute;border-radius:50%;background:${CLOTH_BG};box-shadow:inset 0 5px 10px rgba(4,6,34,.6),0 0 0 5px #8a5932,0 0 0 8px #2b160a,0 10px 0 0 #1c0e06;${HEM};outline-offset:-7px}
+.ok-card-icon{position:absolute;width:150px;height:150px;pointer-events:none}
+.ok-card-text{position:absolute;left:192px;width:404px;top:50%;transform-origin:0 50%;text-align:left;pointer-events:none}
+.ok-card-name{font-size:44px;line-height:50px;white-space:nowrap;${CARVED}}
+.ok-card-desc{font-size:30px;line-height:35px;margin-top:5px;color:#f1dfba;width:400px;${CARVED}}
+.ok-card-syn{color:${GOLD_TEXT}}
+.ok-card-stack{position:absolute;right:-8px;top:-12px;width:66px;height:66px;font-size:29px}
+.ok-res-head{position:absolute;left:-34px;right:-34px;top:-30px;height:86px;display:flex;align-items:center;justify-content:center;font-size:42px;line-height:1;white-space:nowrap;clip-path:polygon(0 0,100% 0,95% 50%,100% 100%,0 100%,5% 50%)}
+.ok-res-rank{position:absolute;left:500px;top:10px;width:200px;height:150px;padding-top:4px;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:12px;background:${CLOTH_BG};box-shadow:0 8px 14px rgba(6,8,36,.4);${HEM};pointer-events:auto;cursor:pointer;touch-action:none;${CARVED}}
+.ok-res-pip{width:54px;height:30px;border-radius:8px;background:${SLOT_BG};box-shadow:${SLOT_SHADOW}}
+.ok-res-pip.on{background:${GOLD_BG};box-shadow:inset 0 2px 0 #fff6cf,0 3px 0 #8a4f0c}
+.ok-res-chest{position:absolute;left:285px;top:0;width:150px;height:146px;pointer-events:auto;cursor:pointer;touch-action:none}
+.ok-res-chest>span{position:absolute;left:14px;right:14px;top:98px;height:40px;border-radius:9px;background:${GOLD_BG};box-shadow:${goldShadow(4)};color:${ON_GOLD};line-height:38px;text-align:center;white-space:nowrap}
+`;
+let styled = false;
+function injectStyle(): void {
+  if (styled) return;
+  styled = true;
+  injectKit();
+  const s = document.createElement('style');
+  s.textContent = STYLE;
+  document.head.appendChild(s);
+}
+
 // ---------------------------------------------------------------------------- cards
+
+/** What is special about this offer: a treasure pick, an elite's second pick, the short offer after a rest. */
+export type OfferKind = 'treasure' | 'extra' | 'lean';
 
 export interface CardScreen {
   readonly open: boolean;
   /** call every frame: opens on the card phase, rebuilds on a reroll, closes when the phase ends */
-  sync(w: World, treasure: boolean): void;
+  sync(w: World, kind: OfferKind | null): void;
   close(): void;
 }
 
 export function createCards(ui: Ui, parent: HTMLElement, onOpen: () => void, onSynergy: (id: SynergyId) => void): CardScreen {
+  injectStyle();
   let root: HTMLElement | null = null;
   let faces: HTMLElement | null = null;
-  let title: Label | null = null;
   let key = '';
+  let shownKind: OfferKind | null = null;
   let picking = false;
   let cards: HTMLElement[] = [];
   /** bumped on every rebuild and close: late animation callbacks of old faces do nothing */
@@ -89,8 +123,6 @@ export function createCards(ui: Ui, parent: HTMLElement, onOpen: () => void, onS
 
   function close(): void {
     gen += 1;
-    title?.destroy();
-    title = null;
     root?.remove();
     root = null;
     faces = null;
@@ -149,20 +181,22 @@ export function createCards(ui: Ui, parent: HTMLElement, onOpen: () => void, onS
     faces = el('div', 'ok-group', root);
     cards = [];
     const t = ui.t;
+    // the boards are strung on two ropes that come down from above the screen
+    const strings = el('div', 'ok-group', faces);
     const offer = w.offer;
     const n = offer.length;
     const ch = n > 4 ? 150 : n > 3 ? 168 : 196;
     const gap = n > 3 ? 14 : 22;
     const startY = 280 + ch / 2;
+    ropes(strings, 50, 620, 280 + (n - 1) * (ch + gap) + 12, 1500);
+    if (!calmMotion()) strings.animate([{ transform: 'translateY(-700px)' }, { transform: 'none' }], { duration: 240, easing: EASE.cubicOut });
     offer.forEach((id, i) => {
       const y = startY + i * (ch + gap);
       const syn = synergyFor(w.cards, id);
-      const card = el('div', 'ok-card', faces!);
+      const card = el('div', syn ? 'ok-card syn' : 'ok-card', faces!);
       card.style.top = `${y - ch / 2}px`;
       card.style.height = `${ch}px`;
-      card.style.background = `#${(syn ? PALETTE.focus : PALETTE.cardEdge).toString(16).padStart(6, '0')}`;
-      el('div', 'ok-card-in', card);
-      const r = Math.min(70, ch / 2 - 14);
+      const r = Math.min(66, ch / 2 - 20);
       const dot = el('div', 'ok-card-dot', card);
       dot.style.cssText = `left:${96 - r}px;top:${ch / 2 - r}px;width:${r * 2}px;height:${r * 2}px`;
       // the icon lives in its own canvas so it can sway, squash on press and spin on pick
@@ -185,20 +219,19 @@ export function createCards(ui: Ui, parent: HTMLElement, onOpen: () => void, onS
       const fit = Math.min(1, (ch - 34) / Math.max(1, text.offsetHeight), 410 / Math.max(1, name.scrollWidth));
       text.style.transform = `translateY(-50%) scale(${fit.toFixed(3)})`;
       const held = countCards(w.cards, id);
-      if (held > 0) el('div', 'ok-card-stack', card).textContent = t('cards.stack', { n: held + 1 });
-      // slam in
+      if (held > 0) el('div', 'ok-card-stack ok-seal', card).textContent = t('cards.stack', { n: held + 1 });
+      // each board slides down the ropes and knocks as it stops
       const slam = card.animate(
         [
-          { transform: `translateY(-80px) scale(1.7) rotate(${i % 2 ? 7 : -7}deg)`, opacity: 0 },
+          { transform: 'translateY(-420px)', opacity: 0 },
+          { transform: 'translateY(6px)', opacity: 1, offset: 0.78 },
           { transform: 'none', opacity: 1 },
         ],
-        { delay: 90 + i * 120, duration: 230, easing: EASE.cubicIn, fill: 'backwards' },
+        { delay: 60 + i * 70, duration: calmMotion() ? 1 : 260, easing: 'cubic-bezier(.4,0,.7,1)', fill: 'backwards' },
       );
       slam.onfinish = () => {
         if (mine !== gen || picking) return;
-        ui.audio.playPreset(SFX.slam, { pitch: i * 2 });
-        ui.stage.shake(0.18);
-        card.animate([{ transform: 'scale(1.12, 0.88)' }, { transform: 'scale(1)' }], { duration: 220, easing: EASE.backOut });
+        ui.audio.playPreset(SFX.slam, { pitch: i * 2, volume: 0.7 });
       };
       pressable(
         card,
@@ -237,21 +270,24 @@ export function createCards(ui: Ui, parent: HTMLElement, onOpen: () => void, onS
     get open() {
       return root !== null;
     },
-    sync(w, treasure) {
+    sync(w, kind) {
       if (w.phase !== 'cards') {
         // picked from elsewhere (the bot, a restart): never leave the overlay up
         if (root) close();
         return;
       }
       const k = `${w.offer.join(',')}|${w.rerollsLeft}`;
+      // a second pick right after the first has its own headline
+      if (root && kind !== shownKind && !picking) close();
       if (!root) {
+        shownKind = kind;
         onOpen();
         root = el('div', 'ok-group', parent);
         const scrim = el('div', 'ok-scrim', root);
         scrim.dataset.ui = '1';
         scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
-        title = new Label(root, CX, 170, ui.t(treasure ? 'cards.treasure' : 'cards.title'), { size: 64, color: treasure ? PALETTE.gold : PALETTE.cream, stroke: 14 });
-        title.el.animate([{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 300, easing: EASE.backOut });
+        const head = { treasure: 'cards.treasure', extra: 'cards.extraPick', lean: 'cards.lean', plain: 'cards.title' }[kind ?? 'plain'];
+        clothTitle(root, 178, ui.t(head), kind === 'treasure' || kind === 'extra' ? GOLD_TEXT : CREAM);
         key = '';
       }
       if (k !== key && !picking) {
@@ -302,6 +338,7 @@ export interface ResultHooks {
 }
 
 export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): ResultScreen {
+  injectStyle();
   let root: HTMLElement | null = null;
   let scoreEl: HTMLElement | null = null;
   let badge: HTMLElement | null = null;
@@ -366,10 +403,12 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
       scrim.dataset.ui = '1';
       scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
       // the core's score card: 580 × 560 at (cx, 430)
-      const panel = el('div', 'ok-panel', root);
-      panel.style.cssText = 'left:70px;top:150px;width:580px;height:560px';
+      const rig = el('div', 'ok-group', root);
+      ropes(rig, 70, 580, 196, 1500);
+      const panel = el('div', 'ok-panel ok-oak', rig);
+      panel.style.cssText = 'left:70px;top:186px;width:580px;height:548px;padding-top:74px';
       const inner = el('div', '', panel);
-      inner.style.cssText = 'position:relative;display:flex;flex-direction:column;align-items:center;gap:12px;width:520px';
+      inner.style.cssText = 'position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;width:520px';
       if (newBest) {
         badge = el('div', 'badge', inner);
         badge.textContent = t('core.newBest');
@@ -379,7 +418,9 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
       const md = r.mode;
       const rush = md !== null && md.result.mode === 'bossrush';
       // (the game's own caption is "wave reached": a mode has its own)
-      el('div', 'cap', inner).textContent = rush ? t('mode.result.bosses') : md ? t('mode.result.score') : t('core.score');
+      const cap = el('div', 'ok-cloth ok-res-head', panel);
+      fitText(cap, rush ? t('mode.result.bosses') : md ? t('mode.result.score') : t('core.score'), 42, 520);
+      unfurl(cap, 240, 260);
       scoreEl = el('div', 'score', inner);
       scoreEl.textContent = '0';
       if (md && rush) {
@@ -389,22 +430,21 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
         pips.style.cssText = 'display:flex;gap:10px;margin:-4px 0 4px';
         const on: HTMLElement[] = [];
         for (let i = 0; i < RUSH_BOSSES; i++) {
-          const p = el('i', '', pips);
           const lit = i < md.result.score;
-          p.style.cssText = `width:54px;height:30px;border-radius:12px;${lit ? 'background:linear-gradient(180deg,#ffd36a,#ff9a3c);box-shadow:inset 0 0 0 3px rgba(42,24,56,.35),0 0 10px rgba(255,154,60,.5)' : 'background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 2px rgba(255,255,255,.08)'}`;
+          const p = el('i', lit ? 'ok-res-pip on' : 'ok-res-pip', pips);
           if (lit) on.push(p);
         }
         popIn(on, 260, 110);
       }
-      const bestText = !md ? t('core.best', { n: r.best }) : md.best <= 0 ? t('mode.bestNone') : rush ? t('mode.best.bossrush', { n: md.best, m: RUSH_BOSSES, t: md.bestTime.toFixed(1) }) : t('mode.best.blitz', { n: md.best });
+      const bestText = !md ? t('core.best', { n: num(r.best) }) : md.best <= 0 ? t('mode.bestNone') : rush ? t('mode.best.bossrush', { n: md.best, m: RUSH_BOSSES, t: upTo(md.bestTime, 1) }) : t('mode.best.blitz', { n: num(md.best) });
       el('div', 'best', inner).textContent = bestText;
-      const where = md ? `${t(`mode.${md.result.mode}`)} · ${t('mode.arena')}` : r.chapter >= CHAPTERS ? t(`chapter.${CHAPTERS}`) : t('result.chapter', { c: t(`chapter.${r.chapter}`), s: r.stage });
+      const where = md ? t('mode.where', { m: t(`mode.${md.result.mode}`), a: t('mode.arena') }) : r.chapter >= CHAPTERS ? t(`chapter.${CHAPTERS}`) : t('result.chapter', { c: t(`chapter.${r.chapter}`), s: r.stage });
       // ResultScene's lines: the daily, where, coins, knockouts, the daily goal, records, new achievements
       const coinLine = r.daily ? 2 : 1;
-      const lines = [...(r.daily ? [t('result.daily', { d: r.dailyKey })] : []), where, t('result.coins', { n: r.coins })];
+      const lines = [...(r.daily ? [t('result.daily', { d: dayName(r.dailyKey) })] : []), where, t('result.coins', { n: num(r.coins) })];
       if (md && rush) {
         // Boss Rush: the fight time of the bosses beaten, and how it ended
-        if (md.result.score > 0) lines.push(t('mode.result.time', { t: md.result.time.toFixed(1) }));
+        if (md.result.score > 0) lines.push(t('mode.result.time', { t: upTo(md.result.time, 1) }));
         if (r.stoppedBy) lines.push(t('mode.result.stopped', { b: t(r.stoppedBy) }));
         else if (md.result.score >= RUSH_BOSSES) lines.push(t('mode.result.cleared'));
       } else lines.push(t('result.kos', { k: r.kos, h: r.headshots }));
@@ -414,7 +454,7 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
       if (!md && r.streakBest > 1) lines.push(`${t('rec.streak')} ${r.streakBest}`);
       if (!md && r.chainBest > 1) lines.push(`${t('rec.chain')} ${r.chainBest}`);
       if (r.records.length > 0) lines.push(t('result.records'));
-      for (const id of r.feats.slice(0, 2)) lines.push(`★ ${t(`feat.${id}.name`)}`);
+      for (const id of r.feats.slice(0, 2)) lines.push(t('result.feat', { f: t(`feat.${id}.name`) }));
       let coinsEl: HTMLElement | null = null;
       const calm = calmMotion();
       lines.forEach((line, i) => {
@@ -428,7 +468,7 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
           if (!calm && r.coins > 0) {
             l.textContent = t('result.coins', { n: 0 });
             window.setTimeout(() => {
-              if (l.isConnected && l.textContent === t('result.coins', { n: 0 })) countTo(l, 0, r.coins, Math.min(900, 300 + r.coins * 4), (n) => t('result.coins', { n: Math.round(n) }));
+              if (l.isConnected && l.textContent === t('result.coins', { n: 0 })) countTo(l, 0, r.coins, Math.min(900, 300 + r.coins * 4), (n) => t('result.coins', { n: num(n) }));
             }, at + 120);
           }
         } else if (i === coinLine + 1 && !calm && r.kos > 0 && !rush) {
@@ -443,12 +483,12 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
         // the card's lines slide in one by one after the panel lands
         l.animate([{ transform: 'translateX(-26px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: at, duration: 240, easing: EASE.cubicOut, fill: 'backwards' });
       });
-      const fit = Math.min(1, (560 - 52) / Math.max(1, inner.offsetHeight));
+      const fit = Math.min(1, (548 - 74 - 26) / Math.max(1, inner.offsetHeight));
       if (fit < 1) {
         inner.style.transform = `scale(${fit.toFixed(3)})`;
         inner.style.margin = `${(-inner.offsetHeight * (1 - fit)) / 2}px 0`;
       }
-      panel.animate([{ transform: 'scale(0.8)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 300, easing: EASE.backOut });
+      hang(rig, 0, 380);
       if (newBest) {
         // a new best: once the score has counted, light turns behind it, stars fly off it and confetti falls over the card
         const face = scoreEl;
@@ -456,7 +496,7 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
         cheer = () => {
           const c = centreIn(face, host);
           const p = centreIn(face, panel);
-          sunburst(panel, p.x, p.y, 500, PALETTE.gold, 2200, inner);
+          sunburst(panel, p.x, p.y, 460, PALETTE.gold, 2200, inner);
           sparkle(host, c.x, c.y, { n: 14, reach: 210, ring: 150, colors: [PALETTE.gold, PALETTE.white, PALETTE.pink] });
           confetti(host, CX, 190, 520, 28);
         };
@@ -472,12 +512,12 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
         ui.audio.play('tap');
         fn();
       };
-      // replay and upgrades as in ResultScene, the shop under them; then the rewarded row (▶ AD):
+      // replay and upgrades as in ResultScene, the shop beside them; then the rewarded row (▶ AD):
       // revive (once per run) and double coins (once per result), side by side when both are offered
       btns = [
-        button(root, CX, 820, t('core.replay'), ui.unlock, tap(hooks.replay), { width: 440 }),
-        button(root, CX, 932, t('result.shop'), ui.unlock, tap(hooks.upgrades), { width: 440, variant: 'secondary' }),
-        button(root, CX, 1044, t('tab.shop'), ui.unlock, tap(hooks.shop), { width: 440, height: 96, fontSize: 40, variant: 'secondary' }),
+        button(root, CX, 834, t('core.replay'), ui.unlock, tap(hooks.replay), { width: 580, height: 118, fontSize: 50 }),
+        button(root, CX - 149, 968, t('result.shop'), ui.unlock, tap(hooks.upgrades), { width: 282, height: 100, fontSize: 40, variant: 'secondary' }),
+        button(root, CX + 149, 968, t('tab.shop'), ui.unlock, tap(hooks.shop), { width: 282, height: 100, fontSize: 40, variant: 'secondary' }),
       ];
       {
         // something can be made stronger right now (a weapon's level, an archer upgrade the coins cover):
@@ -489,7 +529,7 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
         });
         if (stronger) {
           const up = btns[1]!.el;
-          const dot = el('div', 'ok-s-dot', up);
+          const dot = el('div', 'ok-s-dot ok-seal', up);
           dot.dataset.testid = 'result-upgrade-ready';
           dot.textContent = '!';
           dot.style.cssText = 'right:-10px;top:-14px;z-index:1';
@@ -497,12 +537,11 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
           shineLoop(up, 3000, 1500);
         }
       }
-      const offers: { id: string; text: string; secondary: boolean; act: () => Promise<void> }[] = [];
+      const offers: { id: string; text: string; act: () => Promise<void> }[] = [];
       if (ads.revive) {
         offers.push({
           id: 'result-revive',
           text: t('result.revive'),
-          secondary: false,
           act: async () => {
             if (await rewarded('revive')) hooks.revive();
           },
@@ -513,7 +552,6 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
         offers.push({
           id: 'result-double',
           text: t('result.double'),
-          secondary: true,
           act: async () => {
             if (!(await rewarded('double_coins'))) return;
             const added = hooks.double(amount);
@@ -527,26 +565,26 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
               btns = btns.filter((x) => x !== b);
             }
             if (coinsEl) {
-              coinsEl.textContent = t('result.coins', { n: r.coins + added });
+              coinsEl.textContent = t('result.coins', { n: num(r.coins + added) });
               coinsEl.animate([{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 320, easing: EASE.backOut });
             }
             ui.audio.playPreset(SFX.loot);
             if (root) {
-              const done = new Label(root, bx, 1156, t('result.doubled'), { size: bw < 400 ? 32 : 40, color: PALETTE.coin, stroke: 10, wrap: bw });
+              const done = new Label(root, bx, 1102, t('result.doubled'), { size: bw < 400 ? 32 : 40, color: PALETTE.coin, stroke: 10, wrap: bw });
               labels.push(done);
               done.el.animate([{ transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: 300, easing: EASE.backOut });
             }
           },
         });
       }
-      const ow = offers.length > 1 ? 300 : 440;
+      const ow = offers.length > 1 ? 282 : 440;
       offers.forEach((o, i) => {
-        const x = offers.length > 1 ? CX + (i === 0 ? -165 : 165) : CX;
-        const b = button(root!, x, 1156, o.text, ui.unlock, () => {
+        const x = offers.length > 1 ? CX + (i === 0 ? -149 : 149) : CX;
+        const b = button(root!, x, 1102, o.text, ui.unlock, () => {
           if (busy) return;
           ui.audio.play('tap');
           void o.act();
-        }, { width: ow, height: 96, fontSize: 40, variant: o.secondary ? 'secondary' : 'primary', ad: t('core.ad') });
+        }, { width: ow, height: 96, fontSize: 40, ad: t('core.ad') });
         b.el.dataset.testid = o.id;
         btns.push(b);
       });
@@ -555,25 +593,25 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
       roundButton(root, 70, 70, 96, 'home', ui.unlock, tap(hooks.home));
       const save = ui.game.save.data;
       rank = rankOf(progressScore(save).total);
-      rankBadge = new Sketch(root, 600 - 60, 78 - 60, 120, 120);
-      labels.push(new Label(root, 600, 134, t(`rank.${RANKS[rank]!.id}`), { size: 28, color: PALETTE.gold, stroke: 8 }));
-      // under the rank: the weapon in hand and its level (the HUD's own line; the 3D build has no forged bow)
+      const zone = el('div', 'ok-res-rank', root);
+      rankBadge = new Sketch(zone, 60, 2, 80, 84);
+      const rn = el('div', '', zone);
+      rn.style.cssText = `margin-top:74px;line-height:1;white-space:nowrap;color:${GOLD_TEXT}`;
+      fitText(rn, t(`rank.${RANKS[rank]!.id}`), 27, 172);
+      // under the rank: the weapon in hand and its level (the 3D build has no forged bow)
       const held = save.arsenal.selected;
-      labels.push(new Label(root, 600, 166, `${t(`weapon.${held}`)} · ${t('weapons.lv', { n: save.arsenal.weapons[held].level })}`, { size: 22, color: PALETTE.cream, stroke: 6 }));
-      const zone = el('div', '', root);
-      zone.style.cssText = 'position:absolute;left:510px;top:9px;width:180px;height:150px;pointer-events:auto;cursor:pointer';
+      const wn = el('div', '', zone);
+      wn.style.cssText = `line-height:1.1;white-space:nowrap;color:${CREAM_DIM}`;
+      fitText(wn, `${t(`weapon.${held}`)} ${t('weapons.lv', { n: save.arsenal.weapons[held].level })}`, 22, 172);
       pressable(zone, () => true, ui.unlock, tap(hooks.ranks));
       // top centre: the run's chest, "Open!" (left closed, it waits in the Home tab's chest pile)
       const kind = r.chest ? hooks.runChest() : null;
       if (kind) {
-        const ch = el('div', '', root);
+        const ch = el('div', 'ok-res-chest', root);
         ch.dataset.testid = 'result-chest';
-        ch.style.cssText = 'position:absolute;left:285px;top:4px;width:150px;height:146px;pointer-events:auto;cursor:pointer;touch-action:none';
         const ic = iconCanvas(ch, 150, 112, (g) => drawChestIcon(g, kind, 75, 60, 1.35));
         ic.style.cssText += ';position:absolute;left:0;top:0';
-        const pill = el('div', '', ch);
-        pill.style.cssText = `position:absolute;left:10px;right:10px;top:104px;height:40px;border-radius:20px;background:${'#ffc93c'};border:4px solid #2a1838;color:#2a1838;font-size:24px;line-height:32px;text-align:center;white-space:nowrap`;
-        fitText(pill, t('chest.openRun'), 24, 120);
+        fitText(el('span', '', ch), t('chest.openRun'), 26, 112);
         if (!calmMotion()) {
           ic.animate([{ transform: 'none' }, { transform: 'rotate(-6deg) scale(1.06)', offset: 0.1 }, { transform: 'rotate(5deg) scale(1.06)', offset: 0.2 }, { transform: 'none', offset: 0.3 }, { transform: 'none' }], { duration: 1600, iterations: Infinity, delay: 900 });
           ch.animate([{ transform: 'scale(0)' }, { transform: 'none' }], { duration: 360, delay: 450, easing: EASE.backOut, fill: 'backwards' });
@@ -587,11 +625,11 @@ export function createResult(ui: Ui, parent: HTMLElement, hooks: ResultHooks): R
     },
     update(real) {
       clock += real;
-      if (rankBadge) drawBadge(rankBadge.begin().phaser, 600, 78, 34, rank, clock);
+      if (rankBadge) drawBadge(rankBadge.begin().phaser, 100, 42, 30, rank, clock);
       if (done || !scoreEl) return;
       age += real;
       const u = Math.min(1, age / dur);
-      const shown = String(Math.round(score * (1 - (1 - u) ** 3)));
+      const shown = num(Math.round(score * (1 - (1 - u) ** 3)));
       if (scoreEl.textContent !== shown) scoreEl.textContent = shown;
       if (u < 1) return;
       done = true;

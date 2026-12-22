@@ -2,6 +2,8 @@
  * Small motion pieces the menus share: numbers that count, sparkles and a ring thrown out of a
  * point, a sunburst that turns behind something, a shine that sweeps across a card, things that
  * fly to a counter (coins, power bolts), bars that grow, and a tag that pops beside a number.
+ * The materials move their own way: a board drops on its ropes and settles (`hang`), a banner
+ * unrolls from its rod (`unfurl`) and then sways with light running over its folds (`sway`).
  *
  * Everything is DOM in the HUD's logical 720 × 1280 layer and moves with `transform` / `opacity`
  * only (no layout work per frame). Every piece removes itself when it ends, and every piece does
@@ -55,6 +57,51 @@ export function countTo(e: HTMLElement, from: number, to: number, ms: number, fm
 export function pop(e: HTMLElement, k = 1.18, ms = 420): void {
   if (calmMotion()) return;
   e.animate([{ transform: 'scale(1)' }, { transform: `scale(${k}, ${2 - k})`, offset: 0.28 }, { transform: `scale(${1 - (k - 1) * 0.35}, ${1 + (k - 1) * 0.35})`, offset: 0.6 }, { transform: 'scale(1)' }], { duration: ms, easing: 'ease-out' });
+}
+
+/** A board comes down on its ropes, overshoots a little, swings once and hangs still. */
+export function hang(e: HTMLElement, delay = 0, drop = 90): void {
+  if (calmMotion()) return;
+  e.style.transformOrigin = '50% -60px';
+  e.animate(
+    [
+      { transform: `translateY(${-drop}px) rotate(-1.6deg)`, opacity: 0, easing: 'cubic-bezier(.3,.1,.5,1)' },
+      { transform: 'translateY(7px) rotate(.7deg)', opacity: 1, offset: 0.56, easing: 'ease-in-out' },
+      { transform: 'translateY(-2px) rotate(-.35deg)', opacity: 1, offset: 0.8, easing: 'ease-in-out' },
+      { transform: 'none', opacity: 1 },
+    ],
+    { delay, duration: 460, fill: 'backwards' },
+  );
+}
+
+/** A row of boards comes down one after another. */
+export function hangAll(items: readonly HTMLElement[], delay = 0, gap = 45): void {
+  items.forEach((e, i) => hang(e, delay + Math.min(i, 7) * gap, 70));
+}
+
+/** A banner rolls down from its rod. */
+export function unfurl(e: HTMLElement, delay = 0, ms = 420): void {
+  if (calmMotion()) return;
+  e.animate(
+    [
+      { clipPath: 'inset(0 -20px 100% -20px)', transform: 'scaleY(.8)', transformOrigin: '50% 0', easing: 'cubic-bezier(.3,0,.3,1)' },
+      { clipPath: 'inset(0 -20px -30px -20px)', transform: 'scaleY(1.05)', transformOrigin: '50% 0', offset: 0.7, easing: 'ease-out' },
+      { clipPath: 'inset(0 -20px -30px -20px)', transform: 'none', transformOrigin: '50% 0' },
+    ],
+    { delay, duration: ms, fill: 'backwards' },
+  );
+}
+
+/** Hanging cloth, never quite still: it leans in the wind and soft light runs over its folds. */
+export function sway(e: HTMLElement, period = 5200, lean = 0.7): void {
+  if (calmMotion()) return;
+  e.style.transformOrigin = '50% 0';
+  e.animate([{ transform: `skewX(${-lean}deg) scaleY(1)` }, { transform: `skewX(${lean}deg) scaleY(1.012)` }], { duration: period / 2, direction: 'alternate', iterations: Infinity, easing: EASE.sine });
+  const clip = el('div', '', e);
+  clip.style.cssText = 'position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none';
+  const folds = el('div', '', clip);
+  folds.style.cssText = 'position:absolute;top:0;bottom:0;left:-240px;right:0;background:repeating-linear-gradient(97deg,rgba(255,255,255,0) 0,rgba(255,255,255,.1) 52px,rgba(255,255,255,0) 96px,rgba(4,6,40,.16) 160px,rgba(255,255,255,0) 240px);will-change:transform';
+  folds.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(240px)' }], { duration: period, iterations: Infinity, easing: 'linear' });
 }
 
 export interface SparkleOpts {
@@ -165,10 +212,10 @@ export function popIn(items: readonly HTMLElement[], delay = 0, gap = 70): void 
   items.forEach((e, i) => e.animate([{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1.25)', opacity: 1, offset: 0.65 }, { transform: 'scale(1)', opacity: 1 }], { delay: delay + i * gap, duration: 320, easing: 'ease-out', fill: 'backwards' }));
 }
 
-/** Paper confetti thrown up from (x, y) across `spread` px, fluttering down and out. */
+/** Scraps of tournament bunting thrown up from (x, y) across `spread` px, fluttering down and out. */
 export function confetti(host: HTMLElement, x: number, y: number, spread: number, n = 26): void {
   if (calmMotion()) return;
-  const colors = [PALETTE.gold, PALETTE.pink, PALETTE.bubble, PALETTE.leaf, PALETTE.white];
+  const colors = [PALETTE.gold, 0xcf2b3a, 0x3a58b4, PALETTE.cream, 0xf3ae2b];
   for (let i = 0; i < n; i++) {
     const s = el('div', '', host);
     const w = 12 + (i % 3) * 5;
@@ -252,7 +299,7 @@ export function growBar(fill: HTMLElement, from: number, delay = 0, ms = 520): v
 }
 
 /**
- * A small pill that pops at (x, y) (its centre), holds and drifts away: "+18" beside POWER, "−500"
+ * A small painted plaque that pops at (x, y) (its centre), holds and drifts away: "+18" beside POWER, "−500"
  * under the coins. `bolt` puts the power glyph in front of the text.
  */
 export function tag(host: HTMLElement, x: number, y: number, text: string, o: { color: number; ink?: number; size?: number; bolt?: boolean; rise?: number; hold?: number }): void {
@@ -261,7 +308,7 @@ export function tag(host: HTMLElement, x: number, y: number, text: string, o: { 
   const a = el('div', '', host);
   a.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:0;height:0;pointer-events:none;will-change:transform,opacity`;
   const p = el('div', '', a);
-  p.style.cssText = `position:absolute;left:0;top:0;transform:translate(-50%,-50%);height:${size + 16}px;padding:0 ${Math.round(size * 0.5)}px;border-radius:${(size + 16) / 2}px;background:${css(o.color)};border:4px solid ${css(INK)};color:${css(o.ink ?? INK)};font-size:${size}px;line-height:${size + 8}px;white-space:nowrap;display:flex;align-items:center;gap:5px;box-shadow:0 5px 0 ${rgba(INK, 0.45)}`;
+  p.style.cssText = `position:absolute;left:0;top:0;transform:translate(-50%,-50%);height:${size + 14}px;padding:0 ${Math.round(size * 0.5)}px;border-radius:9px;background:var(--grain),${css(o.color)};color:${css(o.ink ?? INK)};font-size:${size}px;line-height:1;white-space:nowrap;display:flex;align-items:center;gap:5px;box-shadow:inset 0 2px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(20,8,14,.28),0 4px 0 ${css(mix(o.color, 0x140810, 0.62))},0 8px 12px rgba(8,6,30,.4)`;
   if (o.bolt) {
     const b = el('i', '', p);
     b.style.cssText = `width:${Math.round(size * 0.62)}px;height:${Math.round(size * 0.9)}px;flex:none;background:${css(o.ink ?? INK)};clip-path:${BOLT}`;
@@ -271,4 +318,46 @@ export function tag(host: HTMLElement, x: number, y: number, text: string, o: { 
   const hold = o.hold ?? 1300;
   a.animate([{ transform: 'scale(0.2)', opacity: 0 }, { transform: 'scale(1.25)', opacity: 1, offset: 0.6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 300, easing: 'ease-out' });
   a.animate([{ transform: 'none', opacity: 1 }, { transform: `translateY(${rise}px)`, opacity: 0 }], { delay: hold, duration: 380, easing: EASE.cubicIn, fill: 'forwards' }).onfinish = () => a.remove();
+}
+
+/**
+ * A bank of clouds blows over the view towards `dir`; `under` runs while it covers everything (the
+ * other island comes up there). Taps go through it. Reduced motion: `under` at once, no clouds.
+ */
+export function cloudSweep(parent: HTMLElement, dir: 1 | -1, under: () => void): void {
+  if (calmMotion()) {
+    under();
+    return;
+  }
+  const bank = el('div', '', parent);
+  bank.style.cssText = 'position:absolute;left:-560px;top:-420px;width:1840px;height:2120px;pointer-events:none;z-index:50;will-change:transform';
+  const puff = (x: number, y: number, r: number, c: string): string => `radial-gradient(circle ${r}px at ${x}px ${y}px,${c} 0 97%,transparent)`;
+  for (const [side, tint] of [[1, '#cfe6f8'], [0, '#f6fbff']] as const) {
+    const e = el('div', '', bank);
+    const puffs: string[] = [];
+    // both ragged edges, the near bank a little inside the far one
+    for (let i = 0; i < 9; i++) for (const x of [side ? 170 : 250, side ? 1670 : 1590]) puffs.push(puff(x + (i % 2 ? 26 : -20), 120 + i * 235, side ? 165 : 172, tint));
+    // the near bank has a body of its own: big lobes, each row in front of the one above it
+    if (!side) {
+      for (let row = 0; row < 7; row++) {
+        for (let col = 0; col < 3; col++) {
+          const r = 290 + ((row * 2 + col) % 3) * 34;
+          puffs.unshift(`radial-gradient(circle ${r}px at ${470 + col * 450 + (row % 2) * 190}px ${120 + row * 310 + ((col * 2) % 3) * 60}px,#fff 0,#f9fcff 66%,#dfeefa 98.6%,transparent)`);
+        }
+      }
+    }
+    e.style.cssText = `position:absolute;inset:0;will-change:transform;background:${puffs.join(',')},linear-gradient(${tint},${tint}) ${side ? 170 : 250}px 0/${side ? 1500 : 1340}px 100% no-repeat`;
+    // (both banks cover the view from 38% to 56% of the way)
+    e.animate(
+      [
+        { transform: `translateX(${dir * (side ? 1500 : 1700)}px)`, easing: 'cubic-bezier(.3,.5,.5,1)' },
+        { transform: `translateX(${dir * 60}px)`, offset: 0.38 },
+        { transform: `translateX(${-dir * 60}px)`, offset: 0.56, easing: 'cubic-bezier(.5,0,.75,.6)' },
+        { transform: `translateX(${-dir * (side ? 1500 : 1700)}px)` },
+      ],
+      { duration: 460, fill: 'both' },
+    );
+  }
+  window.setTimeout(under, 200);
+  window.setTimeout(() => bank.remove(), 480);
 }

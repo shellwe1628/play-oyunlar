@@ -80,9 +80,6 @@ async function startMode(g, mode, level) {
   await g.run(300, 100);
 }
 
-/** Keep a caption phrase on one line (no-break spaces), so captions break where they read well. */
-const keep = (phrase) => phrase.replace(/ /g, '\u00a0');
-
 function withSkin(base, shape, trail) {
   const s = structuredClone(base);
   s.data.skin.shape = shape;
@@ -173,7 +170,7 @@ export default {
       // Level 21 (Storm Spire, teal): wind streaks across the shaft, a gem ahead.
       id: 'climb',
       save: 'flame',
-      caption: { 'en-US': `Hold to veer right, ${keep('let go to veer left')}`, 'tr-TR': `Basılı tut, sağa git; ${keep('bırak, sola dön')}` },
+      caption: { 'en-US': 'Hold to veer right, let go to veer left', 'tr-TR': 'Bas, sağa git; bırak, sola dön' },
       async run(g) {
         await startMode(g, 'level', 21);
         await fly(g, 'L21', at('L21', 0.6));
@@ -183,7 +180,7 @@ export default {
       // Level 34 (Void Gate): the mirror twin flies the other side; the prism trail at flow ×2+.
       id: 'trail',
       save: 'prism',
-      caption: { 'en-US': `Collect 24 trails, ${keep('up to mythic')}`, 'tr-TR': '24 iz topla, mitik olanlara kadar' },
+      caption: { 'en-US': 'Collect 24 trails, up to mythic', 'tr-TR': '24 iz topla, mitik olanlara kadar' },
       async run(g) {
         await startMode(g, 'level', 34);
         await fly(g, 'L34', at('L34', 0.66));
@@ -193,7 +190,7 @@ export default {
       // Level 30 (Storm Spire boss): the storm eye in the backdrop, its HP bar, a laser.
       id: 'boss',
       save: 'aurora',
-      caption: { 'en-US': `Every world ends in ${keep('a boss finale')}`, 'tr-TR': 'Her dünya bir patron finaliyle biter' },
+      caption: { 'en-US': 'Every world ends in a boss finale', 'tr-TR': 'Her dünya bir patron finaliyle biter' },
       async run(g) {
         await startMode(g, 'level', 30);
         await fly(g, 'L30', at('L30', 0.6));
@@ -219,7 +216,7 @@ export default {
       // Level 45 (world 5, Vortex): the view dived upside down and leaning, spinners ahead.
       id: 'vortex',
       save: 'maelstrom',
-      caption: { 'en-US': `World 5 flips ${keep('and tilts the view')}`, 'tr-TR': '5. dünyada görüntü ters döner, eğilir' },
+      caption: { 'en-US': 'World 5 flips and tilts the view', 'tr-TR': '5. dünyada görüntü ters döner, eğilir' },
       async run(g) {
         await startMode(g, 'level', 45);
         await fly(g, 'L45', at('L45', VORTEX_AT));
@@ -255,7 +252,7 @@ export default {
       // Endless, flown by the game's autopilot to the first power-up it meets: taken in the run itself.
       id: 'powers',
       save: 'sunset',
-      caption: { 'en-US': `Shield, magnet, slow time: ${keep('climb further')}`, 'tr-TR': `Kalkan, mıknatıs, yavaş zaman: ${keep('daha yükseğe')}` },
+      caption: { 'en-US': 'Shield, magnet, slow time: climb further', 'tr-TR': 'Kalkan, mıknatıs, yavaş zaman: daha yükseğe' },
       async run(g) {
         await startMode(g, 'endless', 1);
         await g.act('autopilot', true);

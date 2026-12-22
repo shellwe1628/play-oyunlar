@@ -9,7 +9,6 @@ ACCOUNT, SERVER, CONTENT
 - No account, no login and no sign-in is needed to play. There is no server of ours and no remote configuration: the whole game is bundled in the app and works offline. Progress is saved on the device only.
 - Every player gets the same features. Nothing is unlocked, switched on or changed remotely; levels, worlds and modes open only through play on the device.
 - No real-money purchases. Gems are earned in play and only unlock cosmetic trails, spark shapes and the power-up upgrades.
-- This build removes the developer test code (test hooks and URL switches) that earlier builds still contained.
 
 CONTROLS
 - Hold anywhere to fly up and right, let go to fly up and left. A tap after a crash restarts the level.

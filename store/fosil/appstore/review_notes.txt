@@ -5,14 +5,13 @@ NEW IN THIS VERSION (nothing hidden, nothing switched on remotely)
 - Rare finds land on a plate below the dig instead of covering it with a card.
 - Skill tree: main menu > Skills, or the Skills button in the Upgrades drawer. Fossil cores are earned by play only and cannot be bought.
 - Weekly gifts replace the daily dig (see below).
-- "New version available" card, unchanged from the last version: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only, no user data). It cannot appear for the version under review, because no newer version is live.
-- Ratings, unchanged: Apple's own request prompt only, at most once every 45 days, and a "Rate" link on the main menu.
+- Unchanged: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only, no user data) to show a "New version available" card.
+- Unchanged: ratings use Apple's own prompt only, at most every 45 days, and a "Rate" link on the main menu.
 
 ACCOUNT, SERVER, CONTENT
 - No account, no login and no sign-in is needed to play. There is no server of ours and no remote configuration: the whole game is bundled in the app and works offline. Progress is saved on the device only.
 - Every player gets the same features. Nothing is unlocked, switched on or changed remotely; everything described below opens through play on the device.
 - No real-money purchases. Dust, the in-game currency, is only dug up in play and only spent on upgrades.
-- This build removes the developer test code (test hooks and URL switches) that earlier builds still contained.
 
 HOW TO REACH EVERY SCREEN
 - The app opens on the main menu: Play, Museum, Ranks, the depth map (top left) and the Privacy link (under the Museum and Ranks buttons).
@@ -34,7 +33,7 @@ ADS
 - Every ad request is child-directed and non-personalised. There is no tracking, the IDFA is not read and there is no App Tracking Transparency prompt.
 
 ONLINE RANKING (OPTIONAL)
-- Game Center only: main menu > Ranks > the globe button (top right). There is no age question on iPhone. Game Center is not started before the player taps Sign in there; Apple's own sign-in appears if the device is not signed in. Scores go only to Game Center. Nothing else in the game needs a sign-in.
+- Game Center only: main menu > Ranks > the globe button (top right). Game Center is not started before the player taps Sign in there. Scores go only to Game Center. Nothing else needs a sign-in.
 
 PRIVACY
 - The privacy policy is linked from the main menu (Privacy) and from the online panel.

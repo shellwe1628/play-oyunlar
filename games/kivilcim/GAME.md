@@ -17,7 +17,7 @@ build has failed, whatever the tests say.
 
 ## Pitch
 
-A spark races up a neon shaft. Hold to veer right, let go to veer left. Thread the
+A spark races up a glowing shaft. Hold to veer right, let go to veer left. Thread the
 zigzag, grab the gems, do not touch the walls.
 
 ## Core loop
@@ -213,7 +213,7 @@ generated beat.
   reward ladder 5/6/7/8/10/12/20 then 12.
 - **Save v3** with a v2 → v3 migration (levels, gems, skins, records kept; finish and gem stars
   derived; tested).
-- **Polish round** (presentation only; sim, levels, timing and save untouched). Shared helpers in
+- **Polish round** (superseded in look by "Look: a fireworks maker's night" below; presentation only; sim, levels, timing and save untouched). Shared helpers in
   `src/render/menuFx.ts`: a neon wipe between scenes (140 ms out, the time the old black fade
   took; the slab slides off in the next scene), drifting motes behind the menus, press squash/pop
   for cards, tabs and tiles, staggered entrances, count-ups, and award chips (feats, new trails,
@@ -313,6 +313,82 @@ generated beat.
   - **Save**: still version 3. `normalize` grows `levels` from 40 to 50 and adds the dive
     fields; a 40-level save with the last boss beaten is moved from `unlocked` 40 to 41 (it
     could not say so before). Tested with a literal save from the 40-level build.
+
+### Power-ups (Endless and Dive only)
+`sim/powers.ts`. A power-up hangs beside the centre of the standard port, 60 px below a segment
+join, so it can always be flown through on a clean line (solver test: 8 px clearance, 100 ms
+inputs). The first comes at the first fitting join above 200 m, then one about every 800 m (at
+least 350 m apart), never the same one twice in a row. They are drawn from their own rng stream
+after the shaft is built: a seed's walls, bars and gems are what they were before power-ups
+existed (fingerprints of the old generator are in the tests). Levels 1-50 and the daily shaft
+never have them.
+- **Shield**: takes one hit, then the spark is safe for 1 s (1.3 / 1.6 / 2 s upgraded): it slides
+  along walls and passes through blocks and bars, and the safe moment never ends inside a hazard.
+  Only one is held; a second one pays 2 gems.
+- **Magnet**: 8 s (9.5 / 11 / 13), takes gems within 230 px (260 / 300 / 340). Laid only where at
+  least two gems hang on the next 450 m.
+- **Slow time**: 4 s (5 / 6 / 7) at 0.6 speed, eased in over 0.25 s and out over 0.6 s. Climb,
+  sideways speed and the clock of the moving bars slow down together, so the 45 degree line and
+  every bar's place at every height stay the same. It prefers the join before a needle or a rhythm
+  run.
+- Upgrades: shield 25 / 60 / 120 gems, magnet 15 / 40 / 80, slow time 20 / 50 / 100 (510 in all).
+
+Measured with the human model (24 seeds x 12 attempts, comfort line, `powers.human.test.ts`),
+median endless height without powers, with them, fully upgraded:
+
+| timing noise | none | powers | upgraded | powers per run | gems per run |
+|---|---|---|---|---|---|
+| 40 ms | 4391 m | 5245 m (+19 %) | 5467 m (+25 %) | 3.7 | 1.2 -> 3.6 |
+| 60 ms | 2599 m | 3168 m (+22 %) | 3444 m (+33 %) | 2.1 | 0.6 -> 1.7 |
+
+### Weekly gifts
+`sim/calendar.ts` on core's `weekly.ts`: 5, 6, 8, 10, 12, 15 gems, and on day 7 the trail "Seventh
+Day" (index 23), which comes from nowhere else; a player who has it gets 40 gems. A missed day
+costs nothing; a clock turned back pays nothing.
+
+### Save
+Still version 3: `power` (three upgrade levels) and `week` (last day claimed, gifts claimed) are
+added by `normalize`, tested with literal old saves.
+
+### Look: a fireworks maker's night
+One light source runs through every screen: the hot thing is the thing to press, everything else is
+cool, dark and matte. Colours live in `src/textures.ts` (`HEAT`, plus the shaft `PALETTES`, which did
+not change).
+- **Materials** (`src/render/material.ts`, drawn once on canvas, then cached textures): red-hot tubes
+  with brass-ruled paper collars (primary buttons, chosen tabs), cold rolled paper (secondary),
+  scooped firework labels (sheets), black-powder grain over all of it. Accents are the ember-gold
+  family; one cool colour, the gems. A world's colour appears in its shaft and as its printed paper
+  (`printedPaper`: level cards, bands of the ready and finish cards), nowhere as an outline.
+- **Fuses** (`src/render/fuse.ts`): every progress bar is a cord that burns to a live spark (HUD,
+  quests, rank, death card, level cards, upgrade steps); dividers are cold cord; one runs round PLAY.
+- **Type**: Shrikhand for names and big numbers, Barlow Semi Condensed for everything read (both OFL,
+  latin and latin-ext subsets, licences in `src/fonts/`). No middle dots, stars or gems as glyphs.
+- **Layers**: the vignette is at depth 9, over the shaft and under the spark, HUD and menus, so it
+  never greys a text. The HUD shade does not touch the rows the player steers by.
+- **Title**: rank on the left, quests, ranking, vibration, sound as one group on the right; weekly
+  gifts and the small Privacy link above the ends of the bench. The boss's eye waits for the run.
+- **Contrast** wall against corridor, same frame of the same run, old look -> this look: the mean
+  ratio is higher on all 20 palettes or equal (2.5-9.0 : 1). Light beams drift at random behind the
+  shafts of levels 8 and 9, so those two are the average of five moments (4.24 -> 4.25, 6.69 -> 6.87).
+  The bright edge line against the wall gained on all 20 (12.5-16.0 -> 14.4-16.4 : 1).
+
+### Motion
+Everything here is drawing only; nothing delays a press. With reduced motion things appear in place,
+bursts shrink to a couple of sparks and nothing loops.
+- **Title**: the sign drops in cold (300 ms), a spark flies along it and lights the letters (560 ms),
+  PLAY, the ring, the bench and its cards follow within 400 ms. Idle: three fuses burn on loops, one
+  runs round PLAY, the ring turns, embers drift.
+- **Between screens**: a sheet burns away along its edge (`wipeTo` / `wipeIn`). Lists arrive in 30-50 ms
+  steps. Buttons sink 100-160 ms and throw sparks (`src/render/sparks.ts`, a pool of 72).
+- **Death**: shatter, then a sheet burnt off at both edges; the fuse runs to how far you got (300 ms).
+  Retry lock is still 260 ms. **Finish**: printed band, stars stamped down 130 ms apart with sparks,
+  gems fly into the counter. Quest and weekly gems fly to the purse.
+- **Powers** (`src/render/PowerView.ts`, plain data in, see its header): in the shaft a brass-rimmed
+  paper shell with a gold sign; taken, the sign flies to the HUD tin, whose ring burns down and blinks
+  in the last quarter. Shield: a thin ring round the spark, breaks into nine arcs with a 60 ms stop,
+  then blinks while it still guards. Magnet: dashed rings close in from its reach, gems streak to the
+  spark in 150 ms. Slow time: the rim of the screen turns deep blue, the corridor keeps its colours.
+- **Weekly gifts** (`src/render/WeekCard.ts`): seven packets, today's is hot, day 7 shows its trail.
 
 ### Tuning numbers
 

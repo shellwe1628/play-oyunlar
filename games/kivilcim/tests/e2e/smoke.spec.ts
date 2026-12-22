@@ -122,9 +122,9 @@ test('title → autopilot finishes level 1 → death → retry by tap', async ({
   await act(page, 'pause');
   await waitForScene(page, 'pause');
   await page.waitForTimeout(500);
-  const inCard = await pixel(page, 360 - 240, 640);
+  const inCard = await pixel(page, 100, 800); // bare card, clear of the buttons and their glow
   await shot(page, gameDir, 'pause');
-  expect(colorNear(inCard, 0x2a1263), `pause card pixel ${JSON.stringify(inCard)}`).toBe(true);
+  expect(colorNear(inCard, 0x2a1440), `pause card pixel ${JSON.stringify(inCard)}`).toBe(true);
   await act(page, 'resume');
   await waitForScene(page, 'game');
   // Back from the pause menu the run waits for the player's press (no steering on resume).

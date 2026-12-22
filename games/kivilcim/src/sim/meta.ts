@@ -197,7 +197,7 @@ export function settle(d: SaveData, rankBefore = d.rankSeen): MetaGain {
     });
     const rank = rankOf(progressScore(d));
     TRAILS.forEach((t, i) => {
-      if (!t.unlock || d.skin.ownedTrails & (1 << i)) return;
+      if (!t.unlock || 'calendar' in t.unlock || d.skin.ownedTrails & (1 << i)) return;
       const u = t.unlock;
       const ok = 'rank' in u ? rank >= u.rank : ACHIEVEMENTS.findIndex((a) => a.id === u.achievement) >= 0 && (d.achievements & (1 << ACHIEVEMENTS.findIndex((a) => a.id === u.achievement))) !== 0;
       if (!ok) return;

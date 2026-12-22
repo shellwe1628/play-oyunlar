@@ -5,9 +5,12 @@
  *    moment: its sideways offset from the line, which it corrects by switching earlier or later;
  *  - every change lands with uniform timing noise of ±NOISE_S;
  *  - it cannot correct an error faster than its reaction time.
+ * The plan runs on the shaft's clock. In slow time that clock is behind the player's, whose
+ * reaction and timing noise stay what they are in real seconds: that is all slow time gives.
  */
 import type { Rng } from '@oyun/core/pure';
 import { DT, TICK_HZ } from './constants';
+import type { PowerLevels } from './powers';
 import { RunSim } from './run';
 import type { Track } from './track';
 
@@ -46,6 +49,8 @@ export interface HumanOptions {
   rng: Rng;
   reactS?: number;
   noiseS?: number;
+  /** Fly with the track's power-ups at these upgrade levels. */
+  power?: Readonly<PowerLevels>;
   /** Diagnostics: called every tick with the offset from the line. */
   onTick?: (tick: number, offset: number) => void;
 }
@@ -53,6 +58,17 @@ export interface HumanOptions {
 export interface HumanResult {
   finished: boolean;
   progress: number;
+  gems: number;
+  /** Power-ups taken. */
+  powers: number;
+}
+
+/** The planned x at a (possibly fractional) tick of the plan. */
+function lineAt(x: Float64Array, j: number, fallback: number): number {
+  const n = x.length - 1;
+  if (j >= n) return x[n] ?? fallback;
+  const i = Math.floor(j);
+  return i === j ? x[i]! : x[i]! + (x[i + 1]! - x[i]!) * (j - i);
 }
 
 /** One attempt by the model. */
@@ -60,7 +76,7 @@ export function humanAttempt(track: Track, ref: Reference, opts: HumanOptions): 
   const react = Math.round((opts.reactS ?? REACT_S) * TICK_HZ);
   const noise = (opts.noiseS ?? NOISE_S) * TICK_HZ;
   const maxCorr = MAX_CORRECTION_S * TICK_HZ;
-  const sim = new RunSim(track);
+  const sim = new RunSim(track, opts.power ? { power: opts.power } : {});
   const S = ref.switches;
   const actual: number[] = [];
   const planned: number[] = [];
@@ -68,13 +84,17 @@ export function humanAttempt(track: Track, ref: Reference, opts: HumanOptions): 
   let committed = 0;
   let applied = 0;
   let input = ref.held[0] === 1;
+  let powers = 0;
   const n = ref.held.length;
-  for (let j = 0; j < n + 2 * TICK_HZ && sim.alive && !sim.finished; j++) {
-    while (committed < S.length && j >= S[committed]! - react) {
+  while (sim.clock < n + 2 * TICK_HZ && sim.alive && !sim.finished) {
+    // j: where the run is in the plan (the tick count, until slow time has run).
+    const j = sim.clock;
+    const k = sim.timeK;
+    while (committed < S.length && j >= S[committed]! - react * k) {
       const s = S[committed]!;
-      const v2 = 2 * sim.speed * DT;
+      const v2 = (2 * sim.speed * DT) / k;
       // What the player sees now, plus what its already-committed switches will still do.
-      let predicted = sim.x - (ref.x[Math.min(j, n)] ?? sim.x);
+      let predicted = sim.x - lineAt(ref.x, j, sim.x);
       for (let c = actual.length - 1; c >= 0; c--) {
         const a = actual[c]!;
         const p = planned[c]!;
@@ -86,7 +106,7 @@ export function humanAttempt(track: Track, ref: Reference, opts: HumanOptions): 
       const d0 = ref.dir[s - 1] ?? 1;
       let corr = (predicted * d0) / v2;
       corr = Math.max(-maxCorr, Math.min(maxCorr, corr));
-      const t = s - corr + opts.rng.range(-noise, noise);
+      const t = s - corr + opts.rng.range(-noise, noise) * k;
       const prev = actual.length ? actual[actual.length - 1]! + 1 : 0;
       actual.push(Math.max(j, prev, Math.round(t)));
       planned.push(s);
@@ -97,10 +117,11 @@ export function humanAttempt(track: Track, ref: Reference, opts: HumanOptions): 
       input = !input;
       applied++;
     }
-    sim.step(input);
-    opts.onTick?.(j, sim.x - (ref.x[Math.min(j + 1, n)] ?? sim.x));
+    const ev = sim.step(input);
+    if (ev.power) powers++;
+    opts.onTick?.(sim.tick - 1, sim.x - lineAt(ref.x, sim.clock, sim.x));
   }
-  return { finished: sim.finished, progress: sim.progress };
+  return { finished: sim.finished, progress: sim.progress, gems: sim.gemsTaken, powers };
 }
 
 /** Finish rate of the model over `attempts` seeded attempts. */

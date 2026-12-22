@@ -5,14 +5,15 @@
  *   finish → slow-motion burst → press → next level
  * The sim (src/sim) runs at a fixed 120 Hz; this scene feeds it the hold state, draws the
  * interpolated result and fires the juice. Test actions (web builds only, never in a store build):
- * hold, autopilot, start, tap, pause, home, continue, double, levels, skins, endless, daily, dive.
+ * hold, autopilot, start, tap, pause, home, continue, double, levels, skins, endless, daily, dive,
+ * week, weekClaim.
  *
  * View twists (src/sim/twist.ts): the world layer sits in a `view` container that carries the
  * pose of the moment (flip, fold, lean, zoom); everything drawn at the spark goes through
  * toScreen(). The HUD and the cards never move. Presentation only: the sim is not told.
  */
-import { button, followsRealTime, iconButton, linkLabel, MAX_FRAME_MS, muteButton, OyunScene, realTimeDelta, STORE_BUILD, toast, vibrateButton, type Button, type IconButton } from '@oyun/core';
-import { reviewMoment, storeReviewUrl, type Rng } from '@oyun/core/pure';
+import { button, followsRealTime, iconButton, linkLabel, MAX_FRAME_MS, OyunScene, realTimeDelta, STORE_BUILD, toast, vibrateButton, type Button, type IconButton } from '@oyun/core';
+import { localDay, reviewMoment, storeReviewUrl, type Rng } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { Music } from '../audio/Music';
 import { HoldInput } from '../input/HoldInput';
@@ -23,28 +24,35 @@ import { World } from '../render/World';
 import { ensureWorldArt } from '../render/worldArt';
 import { ensureCanvasArt } from '../render/canvasArt';
 import { ShaftView } from '../render/Shaft';
-import { ensureBadges } from '../render/badges';
+import { ensureBadges, RANK_HEAT } from '../render/badges';
 import { Boss } from '../render/Boss';
 import { MechView } from '../render/MechView';
+import { Fuse, FuseRing } from '../render/fuse';
+import { art, artImage, grain, noise, piece, printedPaper, rgba, rounded } from '../render/material';
+import { PowerView, type PowerFrame } from '../render/PowerView';
+import { sparksOf } from '../render/sparks';
 import { TWIST_COLORS, TWIST_OUT_COLOR, TwistView } from '../render/TwistView';
-import { awardChips, countUp, isCalm, wipeIn, wipeTo } from '../render/menuFx';
+import { awardChips, countUp, isCalm, wipeIn, wipeTo, type Award } from '../render/menuFx';
+import { WeekCard } from '../render/WeekCard';
 import { hue, Trail, TRAIL_LEN } from '../render/Trail';
 import { gameOnline, openOnline, PRIVACY_URL } from '../online';
 import { gameSave } from '../save';
 import { BEAT_PX, DT, MINI_R, SHAFT_W, SPARK_R, START_X } from '../sim/constants';
+import { calendarView, claimCalendar, WEEK_TRAIL } from '../sim/calendar';
 import { EdgeQueue } from '../sim/input';
 import { buildEndless, dailyKey, dailySeed, DIVE_STREAM } from '../sim/endless';
 import { buildLevel, isBoss, LEVEL_COUNT, levelInfo, worldOf } from '../sim/levels';
 import { ACHIEVEMENTS, FLOW_MAX, progressScore, RANKS, rankOf, settle, totalStars, type MetaGain } from '../sim/meta';
 import { claimableQuests, questDone, refreshQuests } from '../sim/quests';
 import { MECHANICS, type Mechanic } from '../sim/patterns';
-import { endlessUnlocked, levelOpen, levelToPlay, recordDaily, recordDive, recordEndless, recordLevelRun, recordStats } from '../sim/progress';
+import { powerLevels, powerStats, SPARE_SHIELD_GEMS, type PowerKind } from '../sim/powers';
+import { endlessUnlocked, equipSkin, levelOpen, levelToPlay, recordDaily, recordDive, recordEndless, recordLevelRun, recordStats } from '../sim/progress';
 import { RunSim } from '../sim/run';
 import { COLOR_SHIFT_STYLES, TIERS, TRAILS } from '../sim/skins';
 import { sdf, segmentAt, TWIST_KINDS, wallXAt, type GateKind, type Track, type TwistKind } from '../sim/track';
 import { lookahead, mirrored, NORMAL_POSE, poseAt, poseMatrix, project, SPARK_Y, twistCues, viewRange, type Mat, type Pose, type Pt, type TwistCue } from '../sim/twist';
-import { ENDLESS_THEMES, GATE_COLORS, PALETTE, PALETTES, type Palette } from '../textures';
-import { bigText, fitText, IconTile, MenuCard, NeonButton, type MenuHit } from '../ui';
+import { ENDLESS_THEMES, GATE_COLORS, HEAT, PALETTE, PALETTES, type Palette } from '../textures';
+import { bigText, fitText, IconTile, inkText, MenuCard, Press, type MenuHit } from '../ui';
 import { Autopilot } from './autopilot';
 import { SCENES, UNLOCKED_KEY } from './keys';
 import { TRIAL_KEY } from './SkinsScene';
@@ -68,8 +76,8 @@ const RAD = Math.PI / 180;
 /** A flip passes through zero; a container's scale must not (its matrix has to stay invertible). */
 const offZero = (k: number): number => (Math.abs(k) < 0.02 ? (k < 0 ? -0.02 : 0.02) : k);
 
-/** Title: height of the neon sign (logo) under the safe top edge. */
-const SIGN_Y = 272;
+/** Title: height of the paper sign (logo) under the safe top edge. */
+const SIGN_Y = 254;
 const DT_MS = DT * 1000;
 const FREEZE_MS = 80;
 const RETRY_LOCK_MS = 260;
@@ -104,6 +112,69 @@ function mix(a: number, b: number, t: number): number {
   const bl = (a & 255) + ((b & 255) - (a & 255)) * t;
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
 }
+
+/**
+ * The sheet a card is printed on, right across the screen: matte plum with a strip of the world's
+ * firework paper along its top and bottom.
+ */
+function drawBand(c: CanvasRenderingContext2D, w: number, h: number, world: number): void {
+  c.fillStyle = 'rgba(28,11,44,0.9)';
+  c.fillRect(0, 0, w, h);
+  const g = c.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, 'rgba(255,200,160,0.10)');
+  g.addColorStop(0.5, 'rgba(255,200,160,0)');
+  g.addColorStop(1, 'rgba(8,0,16,0.35)');
+  c.fillStyle = g;
+  c.fillRect(0, 0, w, h);
+  grain(c, 0, 0, w, h, 0.22);
+  for (const y of [0, h - 26]) {
+    printedPaper(c, 0, y, w, 26, world);
+    c.fillStyle = rgba(HEAT.brass);
+    c.fillRect(0, y === 0 ? 26 : y - 3, w, 3);
+  }
+}
+
+/** The death card: the same sheet, burnt off along both edges. */
+function drawBurnt(c: CanvasRenderingContext2D, w: number, h: number): void {
+  const r = noise(83);
+  const n = 74;
+  const edge = (): number[] => {
+    let v = 0;
+    return Array.from({ length: n + 1 }, (_, i) => (v = v * 0.5 + (r() - 0.5) * 22) + (i % 2 ? 4 : -4));
+  };
+  const top = edge();
+  const bot = edge();
+  const path = (d: number): void => {
+    c.beginPath();
+    for (let i = 0; i <= n; i++) c.lineTo((i / n) * (w + 20) - 10, 26 + top[i]! + d);
+    for (let i = n; i >= 0; i--) c.lineTo((i / n) * (w + 20) - 10, h - 26 + bot[i]! - d);
+    c.closePath();
+  };
+  for (const [d, col] of [
+    [-12, 'rgba(255,96,16,0.12)'],
+    [-7, 'rgba(255,110,20,0.28)'],
+    [-3, 'rgba(255,190,80,0.95)'],
+    [0, 'rgba(226,74,18,1)'],
+    [4, 'rgba(96,22,18,0.95)'],
+  ] as const) {
+    path(d);
+    c.fillStyle = col;
+    c.fill();
+  }
+  path(9);
+  c.fillStyle = '#1d0b2e';
+  c.fill();
+  c.save();
+  c.clip();
+  grain(c, 0, 0, w, h, 0.3);
+  c.restore();
+}
+
+/** Lowest line for "tap to start": on tall screens the middle comes down onto the waiting spark. */
+const TAP_Y = SPARK_Y - 250;
+
+/** Rest scale of the launch ring (baked at 1.5): it fits between PLAY and the bench. */
+const RING = 0.56;
 
 /** Rolling frame-time statistics (fixed buffer). */
 class FrameStats {
@@ -228,9 +299,7 @@ export class GameScene extends OyunScene {
   private frameA = 0;
   private frameFx!: Phaser.GameObjects.Image;
   private impact!: Phaser.GameObjects.Image;
-  private barHead!: Phaser.GameObjects.Image;
   private slotPing!: Phaser.GameObjects.Image;
-  private deadEdges: Phaser.GameObjects.Image[] = [];
   private finishPct!: Phaser.GameObjects.Text;
   private finishGemIcon!: Phaser.GameObjects.Image;
   private finishFly: Phaser.GameObjects.Image[] = [];
@@ -276,9 +345,12 @@ export class GameScene extends OyunScene {
   private fallSparks!: Phaser.GameObjects.Particles.ParticleEmitter;
   private milestones: Phaser.GameObjects.Text[] = [];
   private milestoneBands: Phaser.GameObjects.TileSprite[] = [];
-  private logoLetters: Phaser.GameObjects.Text[] = [];
+  /** The logo twice: cold iron, and red-hot over it (cropped to where the spark has been). */
+  private logoCold!: Phaser.GameObjects.Text;
+  private logoHot!: Phaser.GameObjects.Text;
+  private logoGlow!: Phaser.GameObjects.Image;
+  private logoSpark!: Phaser.GameObjects.Image;
   private finishRays!: Phaser.GameObjects.Image;
-  private logoShine!: Phaser.GameObjects.Image;
   private shaft!: ShaftView;
   private mech!: MechView;
   private boss!: Boss;
@@ -290,23 +362,19 @@ export class GameScene extends OyunScene {
   private titleRank!: Phaser.GameObjects.Image;
   private titleRankText!: Phaser.GameObjects.Text;
   private titleRankScore!: Phaser.GameObjects.Text;
-  private rankChip!: NeonButton;
+  private rankChip!: Press;
   private rankChipX = 0;
   private logoGroup!: Phaser.GameObjects.Container;
-  private signTubes!: Phaser.GameObjects.Graphics;
-  private signRunners: Phaser.GameObjects.Image[] = [];
+  private signFuses: Fuse[] = [];
   private titlePlate!: Phaser.GameObjects.Container;
-  private levelPlate!: Phaser.GameObjects.Graphics;
+  private levelPlate!: Phaser.GameObjects.Image;
   private playBtn!: Phaser.GameObjects.Container;
-  private playW = 0;
-  private playH = 0;
-  private fuse!: Phaser.GameObjects.Particles.ParticleEmitter;
-  private fuseGlow!: Phaser.GameObjects.Image;
-  private ringA!: Phaser.GameObjects.Graphics;
-  private ringB!: Phaser.GameObjects.Graphics;
+  private playHalo!: Phaser.GameObjects.Image;
+  private ringA!: Phaser.GameObjects.Image;
+  private ringB!: Phaser.GameObjects.Image;
   private deck!: Phaser.GameObjects.Container;
   private deckTop = 0;
-  private deckRunner!: Phaser.GameObjects.Image;
+  private deckFuse!: Fuse;
   private titleCards: MenuCard[] = [];
   private deadStars!: Phaser.GameObjects.Text;
   private finishStars: Phaser.GameObjects.Image[] = [];
@@ -327,9 +395,8 @@ export class GameScene extends OyunScene {
   // HUD
   private hud!: Phaser.GameObjects.Container;
   private pctText!: Phaser.GameObjects.Text;
-  private barBg!: Phaser.GameObjects.Graphics;
-  private barFill!: Phaser.GameObjects.Image;
-  private barBest!: Phaser.GameObjects.Rectangle;
+  private bar!: Fuse;
+  private barBest!: Phaser.GameObjects.Image;
   private barW = 420;
   private chip!: Phaser.GameObjects.Text;
   private attemptText!: Phaser.GameObjects.Text;
@@ -346,7 +413,8 @@ export class GameScene extends OyunScene {
   private titleUi!: Phaser.GameObjects.Container;
   private readyUi!: Phaser.GameObjects.Container;
   private resumeUi!: Phaser.GameObjects.Container;
-  private readyPlate!: Phaser.GameObjects.Graphics;
+  private readyPlate!: Phaser.GameObjects.Image;
+  private readyFuse!: Fuse;
   private readyStars: Phaser.GameObjects.Image[] = [];
   private readyTitle!: Phaser.GameObjects.Text;
   private readySub!: Phaser.GameObjects.Text;
@@ -355,14 +423,15 @@ export class GameScene extends OyunScene {
   private deadBest!: Phaser.GameObjects.Text;
   private deadBadge!: Phaser.GameObjects.Text;
   private deadAttempt!: Phaser.GameObjects.Text;
-  private deadBarBg!: Phaser.GameObjects.Graphics;
+  private deadBar!: Fuse;
+  private deadBarTo = 0;
   private deadBarBest!: Phaser.GameObjects.Image;
-  private deadBarNow!: Phaser.GameObjects.Image;
   private deadBarMark!: Phaser.GameObjects.Text;
   private deadBarW = 560;
   private deadRetry!: Phaser.GameObjects.Text;
   private continueBtn!: Button;
   private finishUi!: Phaser.GameObjects.Container;
+  private finishPlate!: Phaser.GameObjects.Image;
   private finishTitle!: Phaser.GameObjects.Text;
   private finishGems!: Phaser.GameObjects.Text;
   private finishNext!: Phaser.GameObjects.Text;
@@ -374,17 +443,23 @@ export class GameScene extends OyunScene {
   private homeTile!: IconTile;
   /** title only: online ranking (Game Center / Play Games), beside the sound button */
   private onlineTile!: IconTile;
-  /** Daily quests (title, top left under the rank chip) with a badge of quests to claim. */
+  /** Daily quests, with a badge of quests to claim. */
   private questTile!: IconTile;
   private questBadge!: Phaser.GameObjects.Container;
   private questBadgeText!: Phaser.GameObjects.Text;
   private questsDone = -1;
+  /** The 7-day gifts: a button above the deck (with a mark while one waits) and its sheet. */
+  private weekTile!: IconTile;
+  private weekMark!: Phaser.GameObjects.Image;
+  private weekCard: WeekCard | null = null;
+  private powerView!: PowerView;
+  private readonly pf: PowerFrame = { now: 0, pulse: 0, y: 0, below: 0, above: 0, taken: null, sx: 0, sy: 0, zoom: 1, upright: 1, shield: false, guard: 0, magnet: 0, slow: 0, magnetSecs: 0, slowSecs: 0, slowDepth: 0, reach: 0, live: false };
   private vibeBtn!: IconButton;
   private endlessTile!: MenuCard;
   private titleLevel!: Phaser.GameObjects.Text;
   private titleBest!: Phaser.GameObjects.Text;
   private muteBtn!: IconButton;
-  /** title only: the privacy policy, top centre between the rank chip and the sound button */
+  /** title only: the privacy policy, small, above the deck's right end */
   private privacyLink!: Phaser.GameObjects.Container;
   private rateLink: Phaser.GameObjects.Container | null = null;
 
@@ -411,7 +486,8 @@ export class GameScene extends OyunScene {
     this.trialRun = false;
     this.finishStars = [];
     this.finishFly = [];
-    this.deadEdges = [];
+    this.signFuses = [];
+    this.weekCard = null;
     this.readyStars = [];
     this.calm = isCalm(this);
     this.frameA = 0;
@@ -435,7 +511,6 @@ export class GameScene extends OyunScene {
     this.speedK = 1;
     this.milestones = [];
     this.milestoneBands = [];
-    this.logoLetters = [];
     this.mode = data.mode ?? 'level';
     this.level = data.level ?? levelToPlay(save);
     this.phase = data.phase ?? 'title';
@@ -570,7 +645,7 @@ export class GameScene extends OyunScene {
         gravityY: 1100,
         rotate: { min: 0, max: 360 },
         scale: { min: 0.7, max: 1.4 },
-        tint: [0xffe14d, 0x3ff6ff, 0xff4fd8, 0x9dff3a, 0xffffff],
+        tint: [HEAT.gold, HEAT.ember, HEAT.red, HEAT.text, PALETTE.gem],
         emitting: false,
       })
       .setDepth(150);
@@ -635,18 +710,15 @@ export class GameScene extends OyunScene {
     this.hud = this.add.container(0, 0).setDepth(100);
     const cx = L.cx;
     const top = L.top;
-    const pill = this.add.graphics();
-    pill.fillStyle(PALETTE.ink, 0.6).fillRoundedRect(L.left + 22, top + 34, 132, 60, 30);
-    pill.lineStyle(4, 0xffffff, 0.85).strokeRoundedRect(L.left + 22, top + 34, 132, 60, 30);
-    this.chip = bigText(this, L.left + 88, top + 63, '', 34).setOrigin(0.5);
-    this.pctText = bigText(this, cx, top + 58, '0%', 62);
-    this.barW = Math.min(440, L.width - 280);
-    this.barBg = this.add.graphics();
-    this.barBg.fillStyle(PALETTE.ink, 0.55).fillRoundedRect(cx - this.barW / 2 - 6, top + 104, this.barW + 12, 30, 15);
-    this.barFill = this.add.image(cx - this.barW / 2, top + 119, 'flash').setOrigin(0, 0.5).setDisplaySize(1, 18);
-    this.barBest = this.add.rectangle(cx - this.barW / 2, top + 119, 6, 30, 0xffffff).setOrigin(0.5);
-    // A bright head on the progress bar, breathing with the beat.
-    this.barHead = this.add.image(cx - this.barW / 2, top + 119, 'glow').setBlendMode(Phaser.BlendModes.ADD).setScale(0.4);
+    const tag = piece(this, L.left + 88, top + 64, 136, 62, 'paper');
+    this.chip = inkText(this, L.left + 88, top + 63, '', 34);
+    this.pctText = bigText(this, cx, top + 56, '0%', 64);
+    this.barW = Math.min(420, L.width - 372);
+    // Progress is a fuse; a brass clip on it marks the best run. No sparks fall off it here: they
+    // would fall into the flight path.
+    this.bar = new Fuse(this, cx - this.barW / 2, top + 119, this.barW, 1.05);
+    this.bar.rate = 0;
+    this.barBest = this.add.image(cx, top + 119, 'fuse-cap').setScale(0.5, 0.95);
     this.slotPing = this.add.image(0, 0, 'ring-burst').setBlendMode(Phaser.BlendModes.ADD).setTint(PALETTE.gem).setVisible(false);
     this.attemptText = bigText(this, cx, top + 210, '', 30);
     for (let i = 0; i < 3; i++) {
@@ -654,8 +726,8 @@ export class GameScene extends OyunScene {
     }
     // Banners live in the top band under the HUD (out of the flight path), small and brief.
     this.edgeText = bigText(this, cx, SPARK_Y + 122, '', 34, PALETTE.gold).setAlpha(0);
-    this.gateText = bigText(this, cx, top + 262, '', 58).setAlpha(0);
-    this.gateSub = bigText(this, cx, top + 318, '', 30).setAlpha(0);
+    this.gateText = bigText(this, cx, top + 278, '', 58).setAlpha(0);
+    this.gateSub = bigText(this, cx, top + 332, '', 30).setAlpha(0);
     // While controls are swapped, a tag rides under the spark.
     this.flipTag = bigText(this, cx, SPARK_Y + 58, this.t('hud.flipped'), 26, GATE_COLORS.flip).setVisible(false);
     this.cue = bigText(this, cx, SPARK_Y - 190, '', 84, PALETTE.gold).setAlpha(0);
@@ -669,194 +741,258 @@ export class GameScene extends OyunScene {
     this.flowPips = this.add.graphics();
     this.flowText = bigText(this, L.left + 88, top + 150, '', 22, PALETTE.gold);
     // Boss health (boss levels only), in place of the attempt line.
-    const bossLabel = bigText(this, cx, top + 200, '', 24, 0xff8aa0);
+    const bossLabel = bigText(this, cx, top + 200, '', 24, HEAT.gold);
     this.boss = new Boss(this, L.cx, L.top + 470, bossLabel);
-    this.hud.add([pill, this.chip, this.barBg, this.barFill, this.barHead, this.barBest, this.slotPing, this.pctText, this.attemptText, ...this.gemSlots, this.edgeText, this.gateText, this.gateSub, this.flipTag, this.cue, this.holdArrow, this.holdText, this.flowPips, this.flowText, this.boss.bar, bossLabel]);
+    this.hud.add([tag, this.chip, this.bar, this.barBest, this.slotPing, this.pctText, this.attemptText, ...this.gemSlots, this.edgeText, this.gateText, this.gateSub, this.flipTag, this.cue, this.holdArrow, this.holdText, this.flowPips, this.flowText, this.boss.bar, bossLabel]);
+    this.powerView = new PowerView(this, this.world, this.hud, cx, top + 178, (x, y) => bigText(this, x, y, '', 28));
     this.pauseBtn = iconButton(this, L.right - 70, top + 70, 'pause', () => this.openPauseMenu());
     this.pauseBtn.setDepth(101);
   }
 
   /**
-   * The title is a launch bay built over the live shaft:
-   *   a neon sign bolted across the shaft (logo, tagline) · your rank chip, top left · a small
-   *   Privacy link between the chip and the sound button (opens the policy in the system browser)
-   *   the level plate and a big PLAY capsule with a fuse spark running round it
-   *   the ignition ring around the waiting spark (a press anywhere outside the menu starts the run)
-   *   a glass control deck at the bottom: Levels, Shop, and Endless, Dive, Daily, each with a
- *   live status.
+   * The title is the maker's bench over the live shaft:
+   *   top row: your rank on the left, then quests, ranking, vibration and sound in one group
+   *   the sign: a printed paper band across the shaft; a spark flies along it and sets the
+   *   letters glowing, fuses keep burning along its edges
+   *   the level tag and PLAY, a hot tube with a fuse running round it
+   *   the brass launch ring round the waiting spark (a press outside the menu starts the run)
+   *   the bench: Levels, Shop, and Endless, Dive, Daily, each with a live status; the weekly
+   *   gifts and the small Privacy link sit just above its ends.
    */
   private buildTitle(): void {
     const L = this.layout;
     const c = this.add.container(0, 0).setDepth(200);
     this.titleUi = c;
-    const CYAN = 0x3ff6ff;
 
-    // ── The sign: a dark band across the shaft with two cyan tubes, the logo riding on it.
+    // ── The sign.
     const sign = this.add.container(L.cx, L.top + SIGN_Y);
     this.logoGroup = sign;
     const bw = L.width + 60;
-    const bh = 176;
-    const band = this.add.graphics().setAngle(-5);
-    band.fillStyle(PALETTE.ink, 0.66).fillRect(-bw / 2, -bh / 2, bw, bh);
-    band.fillStyle(0xff2d95, 0.14).fillRect(-bw / 2, -bh / 2, bw, bh * 0.45);
-    band.fillStyle(0x000000, 0.18).fillRect(-bw / 2, bh * 0.2, bw, bh * 0.3);
-    const tubes = this.add.graphics().setAngle(-5);
-    for (const sy of [-bh / 2, bh / 2]) {
-      tubes.lineStyle(18, CYAN, 0.2).lineBetween(-bw / 2, sy, bw / 2, sy);
-      tubes.lineStyle(6, CYAN, 1).lineBetween(-bw / 2, sy, bw / 2, sy);
-      tubes.lineStyle(2, 0xffffff, 0.9).lineBetween(-bw / 2, sy, bw / 2, sy);
-    }
-    this.signTubes = tubes;
-    // light running along the tubes
-    const runners = this.add.container(0, 0).setAngle(-5);
-    this.signRunners = [-bh / 2, bh / 2].map((sy) => this.add.image(0, sy, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xbffcff).setDisplaySize(150, 46));
-    runners.add(this.signRunners);
-    const logoGlow = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(720, 260).setAlpha(0.45).setTint(0xffb03b);
-    const logo = bigText(this, 0, -4, this.t('title.logo'), 112, PALETTE.white).setAngle(-5);
-    logo.setStroke('#14062b', 22);
-    fitText(logo, L.width - 80, 112);
-    const grad = logo.context.createLinearGradient(0, 20, 0, logo.height - 20);
+    const bh = 182;
+    const band = artImage(this, 0, 0, 'title-band', bw, bh, (g) => {
+      g.save();
+      g.shadowColor = 'rgba(8,0,16,0.8)';
+      g.shadowBlur = 30;
+      g.shadowOffsetY = 14;
+      g.fillStyle = '#2a0c22';
+      g.fillRect(0, 0, bw, bh);
+      g.restore();
+      printedPaper(g, 0, 0, bw, bh, 1);
+      // singed dark behind the letters, so they carry the light
+      const m = g.createLinearGradient(0, 0, 0, bh);
+      m.addColorStop(0, 'rgba(34,8,30,0.35)');
+      m.addColorStop(0.5, 'rgba(34,8,30,0.8)');
+      m.addColorStop(1, 'rgba(34,8,30,0.45)');
+      g.fillStyle = m;
+      g.fillRect(0, 0, bw, bh);
+      g.fillStyle = rgba(HEAT.brass);
+      g.fillRect(0, 14, bw, 2.5);
+      g.fillRect(0, bh - 16.5, bw, 2.5);
+    });
+    this.signFuses = [-bh / 2, bh / 2].map((y, i) => {
+      const f = new Fuse(this, i === 0 ? -bw / 2 : bw / 2, y, bw, 1.1, false);
+      if (i === 1) f.setScale(-1, 1);
+      return f;
+    });
+    const paper = this.add.container(0, 0, [band, ...this.signFuses]).setAngle(-5);
+    this.logoGlow = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(820, 300).setAlpha(0.4).setTint(0xff7a1f);
+    const word = (color: string): Phaser.GameObjects.Text => {
+      const t = inkText(this, 0, -6, this.t('title.logo'), 132, HEAT.text, true).setColor(color).setAngle(-5);
+      t.setStroke('#240818', 14);
+      return fitText(t, L.width - 70, 132);
+    };
+    this.logoCold = word('#8a4a5c');
+    const hot = word('#ffd257');
+    const grad = hot.context.createLinearGradient(0, hot.height * 0.2, 0, hot.height * 0.82);
     grad.addColorStop(0, '#fffbe0');
-    grad.addColorStop(0.45, '#ffe14d');
-    grad.addColorStop(1, '#ff7a1a');
-    logo.setFill(grad);
-    this.logoLetters = [logo];
-    this.logoShine = this.add.image(0, 0, 'w-beam').setBlendMode(Phaser.BlendModes.ADD).setScale(2.2, 0.7).setAngle(20).setAlpha(0.8);
-    const tag = fitText(bigText(this, 0, bh / 2 + 62, this.t('title.tagline'), 34), L.width - 120);
-    sign.add([band, logoGlow, tubes, runners, logo, this.logoShine, tag]);
+    grad.addColorStop(0.4, '#ffd95e');
+    grad.addColorStop(0.75, '#ff8a24');
+    grad.addColorStop(1, '#e2481a');
+    hot.setFill(grad);
+    this.logoHot = hot;
+    this.logoSpark = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff3c4).setScale(1.1).setVisible(false);
+    const line = fitText(bigText(this, 0, bh / 2 + 58, this.t('title.tagline'), 34), L.width - 120);
+    sign.add([paper, this.logoGlow, this.logoCold, hot, this.logoSpark, line]);
 
-    // ── Rank chip (top left; opens the rank ladder).
-    this.titleRank = this.add.image(0, 0, 'badge-0').setScale(0.36);
-    this.titleRankText = bigText(this, 0, -14, '', 30, PALETTE.gold).setOrigin(0, 0.5);
-    this.titleRankScore = bigText(this, 0, 20, '', 22).setOrigin(0, 0.5);
-    this.rankChipX = L.left + 24 + 140;
-    this.rankChip = new NeonButton(this, this.rankChipX, L.top + 70, 280, 84, 0xc35bff, () => this.menuGo(() => this.leave(SCENES.ranks)));
+    // ── Top row.
+    const ry = L.top + 58;
+    const size = 80;
+    this.titleRank = this.add.image(0, 0, 'badge-0').setScale(0.4);
+    this.titleRankText = inkText(this, 0, -13, '', 30, HEAT.gold).setOrigin(0, 0.5);
+    this.titleRankScore = inkText(this, 0, 17, '', 23, HEAT.ash).setOrigin(0, 0.5);
+    this.rankChipX = L.left + 16 + 140;
+    this.rankChip = new Press(this, this.rankChipX, ry, 280, 80, 'paper', () => this.menuGo(() => this.leave(SCENES.ranks)));
     this.rankChip.add([this.titleRank, this.titleRankText, this.titleRankScore]);
+    this.questTile = new IconTile(this, L.right - 320, ry, 'ic-quests', () => this.menuGo(() => this.leave(SCENES.quests)), size);
+    // online ranking one tap from the title, not only behind the Ranks screen's corner
+    this.onlineTile = new IconTile(this, L.right - 232, ry, 'ic-globe', () => this.menuGo(() => openOnline(this.oyun)), size);
+    this.vibeBtn = vibrateButton(this, L.right - 144, ry, size);
+    this.muteBtn = this.soundButton(L.right - 56, ry, size);
+    for (const b of [this.questTile, this.onlineTile, this.vibeBtn, this.muteBtn]) b.setDepth(201);
+    const dot = piece(this, 0, 0, 40, 40, 'hotlid');
+    this.questBadgeText = inkText(this, 0, -1, '', 26, HEAT.char);
+    this.questBadge = this.add.container(L.right - 288, ry + 30, [dot, this.questBadgeText]).setDepth(202).setVisible(false);
+    this.homeTile = new IconTile(this, L.left + 62, L.top + 62, 'ic-back', () => this.goHome());
+    this.homeTile.setDepth(201);
 
-    // ── Launch: level plate, the PLAY capsule, the ignition ring round the spark.
+    // ── Launch: the level tag, PLAY, the ring round the spark.
     const playY = SPARK_Y - 226;
-    this.levelPlate = this.add.graphics();
-    this.titleLevel = bigText(this, L.cx, playY - 112, '', 34, PALETTE.gold).setOrigin(0, 0.5);
-    this.titleBest = bigText(this, L.cx, playY - 112, '', 28).setOrigin(0, 0.5);
+    this.levelPlate = piece(this, L.cx, playY - 122, 320, 60, 'paper');
+    this.titleLevel = inkText(this, L.cx, playY - 123, '', 32, HEAT.gold).setOrigin(0, 0.5);
+    this.titleBest = inkText(this, L.cx, playY - 123, '', 28).setOrigin(0, 0.5);
     this.titlePlate = this.add.container(0, 0, [this.levelPlate, this.titleLevel, this.titleBest]);
 
     const pw = 404;
-    const ph = 124;
-    this.playW = pw;
-    this.playH = ph;
+    const ph = 122;
     const play = this.add.container(L.cx, playY);
     this.playBtn = play;
-    const halo = this.add.image(0, 6, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb03b).setDisplaySize(pw + 260, ph + 170).setAlpha(0.7);
-    const pg = this.add.graphics();
-    pg.fillStyle(PALETTE.ink, 0.5).fillRoundedRect(-pw / 2, -ph / 2 + 12, pw, ph, ph / 2);
-    pg.fillStyle(0xff7a1a, 1).fillRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
-    pg.fillStyle(0xffd23d, 1).fillRoundedRect(-pw / 2, -ph / 2, pw, ph - 14, (ph - 14) / 2);
-    pg.fillStyle(0xfff6b0, 0.55).fillRoundedRect(-pw / 2 + 26, -ph / 2 + 10, pw - 52, ph * 0.3, ph * 0.15);
-    pg.lineStyle(7, PALETTE.ink, 1).strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, ph / 2);
-    const label = fitText(bigText(this, 0, -4, this.t('menu.play'), 76), pw - 150, 76);
+    this.playHalo = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a24).setDisplaySize(pw + 300, ph + 220).setAlpha(0.6);
+    const label = fitText(inkText(this, 0, -3, this.t('menu.play'), 84, HEAT.char, true), pw - 150, 84);
+    label.setShadow(0, 3, 'rgba(255,244,190,0.8)', 0, false, true);
+    const total = 44 + 18 + label.width;
     const tri = this.add.graphics();
-    const lw = label.displayWidth;
-    const total = 46 + 16 + lw;
-    const tx = -total / 2 + 20;
-    tri.fillStyle(PALETTE.ink, 1).fillTriangle(tx - 22, -34, tx - 22, 26, tx + 30, -4);
-    tri.fillStyle(0xffffff, 1).fillTriangle(tx - 15, -24, tx - 15, 16, tx + 18, -4);
-    label.setX(-total / 2 + 46 + 16 + lw / 2);
-    this.fuse = this.add.particles(0, 0, 'oyun-dot', {
-      lifespan: { min: 260, max: 520 },
-      speed: { min: 20, max: 110 },
-      scale: { start: 0.55, end: 0 },
-      alpha: { start: 1, end: 0 },
-      tint: [0xffffff, 0xffe14d, 0xff8a1a],
-      blendMode: Phaser.BlendModes.ADD,
-      emitting: false,
+    const tx = -total / 2;
+    tri.fillStyle(0xfff0b0, 0.8).fillTriangle(tx, -25, tx, 31, tx + 44, 3);
+    tri.fillStyle(HEAT.char, 1).fillTriangle(tx, -28, tx, 28, tx + 44, 0);
+    label.setX(tx + 44 + 18 + label.width / 2);
+    play.add([this.playHalo, piece(this, 0, 0, pw, ph, 'hot'), tri, label, new FuseRing(this, 0, 0, pw + 40, ph + 40, 34)]);
+
+    this.ringA = artImage(this, L.cx, SPARK_Y, 'launch-ring', 300, 300, (g) => {
+      // a brass collar in three pieces, bolted at the joints
+      g.translate(150, 150);
+      for (let k = 0; k < 3; k++) {
+        const a0 = (k * 2 * Math.PI) / 3;
+        const a1 = a0 + 1.5;
+        for (const [w, col] of [
+          [20, 'rgba(8,0,16,0.55)'],
+          [14, rgba(HEAT.brassLo)],
+          [9, rgba(HEAT.brass)],
+          [3, rgba(HEAT.brassHi)],
+        ] as const) {
+          g.strokeStyle = col;
+          g.lineWidth = w;
+          g.beginPath();
+          g.arc(0, 0, 132 + (w === 3 ? 2 : 0), a0, a1);
+          g.stroke();
+        }
+        for (const a of [a0 + 0.07, a1 - 0.07]) {
+          g.fillStyle = rgba(HEAT.brassHi);
+          g.beginPath();
+          g.arc(Math.cos(a) * 132, Math.sin(a) * 132, 4.5, 0, Math.PI * 2);
+          g.fill();
+        }
+      }
     });
-    this.fuseGlow = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff1a8).setScale(0.5);
-    play.add([halo, pg, tri, label, this.fuse, this.fuseGlow]);
+    this.ringB = artImage(this, L.cx, SPARK_Y, 'launch-ticks', 240, 240, (g) => {
+      g.translate(120, 120);
+      for (let k = 0; k < 48; k++) {
+        const long = k % 4 === 0;
+        g.strokeStyle = long ? rgba(HEAT.gold, 0.95) : rgba(HEAT.ember, 0.6);
+        g.lineWidth = long ? 4 : 2.5;
+        const a = (k * Math.PI) / 24;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * (long ? 96 : 102), Math.sin(a) * (long ? 96 : 102));
+        g.lineTo(Math.cos(a) * 112, Math.sin(a) * 112);
+        g.stroke();
+      }
+    });
 
-    const ringA = this.add.graphics({ x: L.cx, y: SPARK_Y });
-    const R = 128;
-    ringA.lineStyle(2, 0xffffff, 0.35).strokeCircle(0, 0, R);
-    for (let k = 0; k < 3; k++) {
-      const a0 = (k * 120 * Math.PI) / 180;
-      const a1 = a0 + (74 * Math.PI) / 180;
-      ringA.lineStyle(16, PALETTE.gold, 0.22).beginPath().arc(0, 0, R, a0, a1).strokePath();
-      ringA.lineStyle(6, PALETTE.gold, 1).beginPath().arc(0, 0, R, a0, a1).strokePath();
-      // a bright head on each arc
-      ringA.fillStyle(0xffffff, 1).fillCircle(Math.cos(a1) * R, Math.sin(a1) * R, 5);
-    }
-    const ringB = this.add.graphics({ x: L.cx, y: SPARK_Y });
-    for (let k = 0; k < 36; k++) {
-      const a0 = (k * 10 * Math.PI) / 180;
-      ringB.lineStyle(4, CYAN, k % 9 === 0 ? 1 : 0.55).beginPath().arc(0, 0, R - 18, a0, a0 + (4.5 * Math.PI) / 180).strokePath();
-    }
-    for (let k = 0; k < 4; k++) {
-      const a = (k * Math.PI) / 2 + Math.PI / 4;
-      const x = Math.cos(a);
-      const y = Math.sin(a);
-      ringB.lineStyle(4, CYAN, 0.9).lineBetween(x * (R + 10), y * (R + 10), x * (R + 26), y * (R + 26));
-    }
-    this.ringA = ringA;
-    this.ringB = ringB;
-
-    // ── Control deck.
-    const cw = Math.min(326, (L.width - 72) / 2);
-    const ch = 82;
-    const rowB = L.bottom - 64;
-    const rowA = rowB - 94;
-    this.deckTop = rowA - ch / 2 - 22;
+    // ── The bench.
+    const cw = Math.min(332, (L.width - 48) / 2);
+    const ch = 88;
+    const rowB = L.bottom - 62;
+    const rowA = rowB - 100;
+    this.deckTop = rowA - ch / 2 - 28;
     const deck = this.add.container(0, 0);
     this.deck = deck;
-    const dg = this.add.graphics();
-    const top = this.deckTop;
-    const chamfer = 40;
-    const V = Phaser.Math.Vector2;
-    const pts = [new V(0, top + chamfer), new V(chamfer, top), new V(L.width - chamfer, top), new V(L.width, top + chamfer), new V(L.width, L.height + 40), new V(0, L.height + 40)];
-    dg.fillStyle(PALETTE.ink, 0.8).fillPoints(pts, true);
-    dg.fillStyle(0x6a3dff, 0.12).fillRect(0, top + chamfer, L.width, 60);
-    const edge = pts.slice(0, 4);
-    dg.lineStyle(16, 0xff4fd8, 0.2).strokePoints(edge, false);
-    dg.lineStyle(5, 0xff4fd8, 1).strokePoints(edge, false);
-    dg.lineStyle(1.5, 0xffffff, 0.85).strokePoints(edge, false);
-    this.deckRunner = this.add.image(0, top, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc8f4).setDisplaySize(170, 50);
-    deck.add([dg, this.deckRunner]);
-    const xl = L.cx - cw / 2 - 10;
-    const xr = L.cx + cw / 2 + 10;
+    const dh = L.height + 40 - this.deckTop;
+    const bench = artImage(this, L.width / 2, this.deckTop + dh / 2, `bench:${dh}`, L.width, dh, (g) => {
+      g.save();
+      g.shadowColor = 'rgba(8,0,16,0.8)';
+      g.shadowBlur = 40;
+      g.fillStyle = '#1b0b2c';
+      g.fillRect(0, 0, L.width, dh);
+      g.restore();
+      const f = g.createLinearGradient(0, 0, 0, dh);
+      f.addColorStop(0, 'rgba(120,50,70,0.55)');
+      f.addColorStop(0.3, 'rgba(70,26,60,0.3)');
+      f.addColorStop(1, 'rgba(10,2,20,0.3)');
+      g.fillStyle = f;
+      g.fillRect(0, 0, L.width, dh);
+      grain(g, 0, 0, L.width, dh, 0.32);
+    });
+    this.deckFuse = new Fuse(this, 0, this.deckTop, L.width, 1, false);
+    deck.add([bench, this.deckFuse]);
+    const xl = L.cx - cw / 2 - 6;
+    const xr = L.cx + cw / 2 + 6;
     const go = (fn: () => void) => () => this.menuGo(fn);
-    const levels = new MenuCard(this, xl, rowA, cw, ch, 'ic-levels', this.t('title.levels'), 0x5aa8ff, 0x2a6bff, go(() => this.leave(SCENES.levels)));
-    const skins = new MenuCard(this, xr, rowA, cw, ch, 'ic-skins', this.t('title.skins'), 0x3dffb0, 0x16b886, go(() => this.leave(SCENES.skins)));
+    const levels = new MenuCard(this, xl, rowA, cw, ch, 'ic-levels', this.t('title.levels'), go(() => this.leave(SCENES.levels)));
+    const skins = new MenuCard(this, xr, rowA, cw, ch, 'ic-skins', this.t('title.skins'), go(() => this.leave(SCENES.skins)));
     // The bottom row holds the three run modes, side by side across the same span.
-    const c3 = (2 * cw + 20 - 2 * 12) / 3;
-    this.endlessTile = new MenuCard(this, L.cx - c3 - 12, rowB, c3, ch, 'ic-endless', this.t('title.endless'), 0xff6fb5, 0xff3d8b, go(() => this.openEndless()));
-    this.diveTile = new MenuCard(this, L.cx, rowB, c3, ch, 'ic-dive', this.t('title.dive'), 0x5fd8ff, 0x1a8fe0, go(() => this.openDive()));
-    const daily = new MenuCard(this, L.cx + c3 + 12, rowB, c3, ch, 'ic-daily', this.t('title.daily'), 0xffaa4a, 0xff8a1a, go(() => this.openDaily()));
+    const c3 = Math.floor((2 * cw + 12 - 2 * 10) / 3);
+    this.endlessTile = new MenuCard(this, L.cx - c3 - 10, rowB, c3, ch, 'ic-endless', this.t('title.endless'), go(() => this.openEndless()));
+    this.diveTile = new MenuCard(this, L.cx, rowB, c3, ch, 'ic-dive', this.t('title.dive'), go(() => this.openDive()));
+    const daily = new MenuCard(this, L.cx + c3 + 10, rowB, c3, ch, 'ic-daily', this.t('title.daily'), go(() => this.openDaily()));
     this.titleCards = [levels, skins, this.endlessTile, this.diveTile, daily];
     deck.add(this.titleCards);
     // Order kept for the test hooks: levels, endless, daily, skins, ranks; dive joined last.
     this.titleTiles = [levels, this.endlessTile, daily, skins, this.rankChip, this.diveTile];
+    this.weekTile = new IconTile(this, L.left + 62, this.deckTop - 62, 'ic-gift', () => this.menuGo(() => this.openWeek()));
+    this.weekMark = piece(this, 36, -36, 34, 34, 'hotlid');
+    this.weekTile.add(this.weekMark);
+    this.weekTile.setDepth(201);
 
-    c.add([ringA, ringB, sign, this.titlePlate, play, deck, this.rankChip]);
-    this.muteBtn = muteButton(this, L.right - 70, L.top + 70);
-    this.muteBtn.setDepth(201);
-    // online ranking one tap from the title, not only behind the Ranks screen's corner
-    this.onlineTile = new IconTile(this, L.right - 172, L.top + 70, 'ic-globe', null, () => this.menuGo(() => openOnline(this.oyun)), { radius: 46 });
-    this.onlineTile.setDepth(201);
-    // the free strip between the rank chip (ends at left + 304) and the online button (right - 218)
-    const linkX = Math.round((L.left + 24 + 280 + L.right - 218) / 2);
-    this.privacyLink = linkLabel(this, linkX, L.top + 70, this.t('core.privacy'), PRIVACY_URL, { size: 26, color: 0xd8c8ff }).setDepth(201);
-    // iOS store build: "Rate ★" (the App Store review page) under Privacy
+    c.add([this.ringA, this.ringB, sign, this.titlePlate, play, deck, this.rankChip]);
+    this.privacyLink = linkLabel(this, 0, this.deckTop - 34, this.t('core.privacy'), PRIVACY_URL, { size: 24, color: HEAT.text }).setDepth(201);
+    this.privacyLink.setX(L.right - 20 - this.privacyLink.width / 2);
+    // iOS store build: "Rate" (the App Store review page) over Privacy
     const rateUrl = storeReviewUrl();
-    if (rateUrl) this.rateLink = linkLabel(this, linkX, L.top + 118, this.t('core.rate'), rateUrl, { size: 24, color: 0xd8c8ff }).setDepth(201);
-    this.homeTile = new IconTile(this, L.left + 70, L.top + 70, 'ic-back', null, () => this.goHome(), { radius: 46, color: PALETTE.ui });
-    this.homeTile.setDepth(201);
-    // under the rank chip, left of the sign's low end: daily quests and the vibration switch
-    this.questTile = new IconTile(this, L.left + 70, L.top + 172, 'ic-quests', null, () => this.menuGo(() => this.leave(SCENES.quests)), { radius: 42, color: 0xff8a1a });
-    this.questTile.setDepth(201);
-    const bg = this.add.graphics();
-    bg.fillStyle(0xff3d5a, 1).fillCircle(0, 0, 20).lineStyle(4, 0xffffff, 1).strokeCircle(0, 0, 20);
-    this.questBadgeText = bigText(this, 0, -1, '', 24);
-    this.questBadge = this.add.container(L.left + 104, L.top + 140, [bg, this.questBadgeText]).setDepth(202).setVisible(false);
-    this.vibeBtn = vibrateButton(this, L.left + 170, L.top + 172, 84);
-    this.vibeBtn.setDepth(201);
+    if (rateUrl) {
+      this.rateLink = linkLabel(this, 0, this.deckTop - 86, this.t('core.rate'), rateUrl, { size: 24, color: HEAT.text }).setDepth(201);
+      this.rateLink.setX(L.right - 20 - this.rateLink.width / 2);
+    }
+  }
+
+  /** The sound switch at the title row's size (core's own is a size larger). */
+  private soundButton(x: number, y: number, size: number): IconButton {
+    const audio = this.oyun.audio;
+    const btn: IconButton = iconButton(this, x, y, audio.muted ? 'sound-off' : 'sound-on', () => {
+      const muted = audio.toggleMute();
+      btn.setIcon(muted ? 'sound-off' : 'sound-on');
+      if (!muted) audio.play('pop');
+    }, size);
+    return btn;
+  }
+
+  // ───────────────────────────────────────────────────────────── weekly gifts
+
+  private openWeek(): void {
+    this.weekCard ??= new WeekCard(this, () => this.claimWeek(), () => this.wearWeek(), () => this.weekCard?.hide());
+    this.weekCard.fill(calendarView(gameSave(this.oyun).data, localDay()));
+    this.weekCard.show();
+  }
+
+  private claimWeek(): void {
+    const save = gameSave(this.oyun);
+    const rankSeen = save.data.rankSeen;
+    let got: ReturnType<typeof claimCalendar> = null;
+    save.update((d) => void (got = claimCalendar(d, localDay())));
+    const gift = got as ReturnType<typeof claimCalendar>;
+    if (!gift) return;
+    this.oyun.audio.play(gift.trail === null ? 'coin' : 'win');
+    this.oyun.platform.haptic('success');
+    this.weekCard?.fill(calendarView(save.data, localDay()), gift.index, gift.trail !== null);
+    const at = this.weekCard?.spot(gift.index);
+    if (gift.gems > 0 && at) this.juice.floatText(at.x, at.y - 40, `+${gift.gems}`, { color: PALETTE.gem, size: 60 });
+    this.settleMeta(rankSeen, false);
+    this.refreshTitle();
+  }
+
+  private wearWeek(): void {
+    gameSave(this.oyun).update((d) => void equipSkin(d, 'trail', WEEK_TRAIL));
+    this.applySkin();
+    this.oyun.audio.play('pop');
+    this.weekCard?.hide();
   }
 
   /** Bring today's quests up to date; the badge shows how many wait to be claimed. */
@@ -890,48 +1026,92 @@ export class GameScene extends OyunScene {
     fn();
   }
 
-  /** Entrance: the sign drops in and flickers on, the deck slides up, the launch pops in. */
+  private get titleParts(): Phaser.GameObjects.GameObject[] {
+    return [this.logoGroup, this.logoGlow, this.rankChip, this.titlePlate, this.playBtn, this.ringA, this.ringB, this.deck, this.weekTile, ...this.titleCards];
+  }
+
+  /** How far the spark has lit the logo, 0..1. */
+  private lightLogo(k: number): void {
+    const hot = this.logoHot;
+    hot.setVisible(k > 0.01).setCrop(0, 0, hot.frame.width * k, hot.frame.height);
+    const x = (k - 0.5) * hot.width;
+    const lean = Math.tan(5 * RAD);
+    this.logoSpark.setVisible(k > 0 && k < 1).setPosition(x, -6 - x * lean + Math.sin(k * 21) * 34);
+    this.logoGlow.setAlpha(0.45 * k);
+  }
+
+  /** Entrance: the sign drops in cold, a spark flies along it and lights the letters; the rest follows. */
   private enterTitle(): void {
     const L = this.layout;
     const tw = this.tweens;
-    for (const p of [this.logoGroup, this.signTubes, this.rankChip, this.titlePlate, this.playBtn, this.ringA, this.ringB, this.deck, ...this.titleCards]) tw.killTweensOf(p);
+    for (const p of this.titleParts) tw.killTweensOf(p);
     this.titleUi.setVisible(true).setAlpha(1);
-    const flicker = (k: number): number => (k < 0.25 ? 0 : k < 0.32 ? 1 : k < 0.42 ? 0.15 : k < 0.55 ? 1 : k < 0.6 ? 0.4 : 1);
-    this.logoGroup.setPosition(L.cx, L.top + SIGN_Y - 240).setAlpha(1);
-    tw.add({ targets: this.logoGroup, y: L.top + SIGN_Y, duration: 640, ease: 'Back.easeOut' });
-    this.signTubes.setAlpha(0);
-    tw.add({ targets: this.signTubes, alpha: 1, duration: 900, delay: 200, ease: flicker });
-    this.rankChip.setX(-260).setScale(1);
-    tw.add({ targets: this.rankChip, x: this.rankChipX, duration: 520, delay: 260, ease: 'Cubic.easeOut' });
+    this.logoGroup.setPosition(L.cx, L.top + SIGN_Y).setAlpha(1);
+    this.rankChip.setX(this.rankChipX).setScale(1);
+    this.titlePlate.setAlpha(1).setY(0);
+    this.playBtn.setScale(1).setAlpha(1);
+    this.deck.setY(0);
+    this.weekTile.setScale(1).setAlpha(1);
+    for (const r of [this.ringA, this.ringB]) r.setScale(RING).setAlpha(1);
+    for (const card of this.titleCards) card.setScale(1).setAlpha(1);
+    this.lightLogo(1);
+    if (this.calm) return;
+    const pool = sparksOf(this);
+    this.lightLogo(0);
+    this.logoGroup.y -= 230;
+    tw.add({ targets: this.logoGroup, y: L.top + SIGN_Y, duration: 300, ease: 'Back.easeOut' });
+    const lit = { k: 0 };
+    tw.add({
+      targets: lit,
+      k: 1,
+      delay: 260,
+      duration: 560,
+      ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        if (this.phase !== 'title') return;
+        this.lightLogo(lit.k);
+        pool.burst(L.cx + this.logoSpark.x, this.logoGroup.y + this.logoSpark.y, 2, { speed: 380, angle: Math.PI * 0.75, spread: 0.9, life: 0.5 });
+      },
+      onComplete: () => {
+        this.lightLogo(1);
+        if (this.phase !== 'title') return;
+        this.logoGlow.setAlpha(1);
+        tw.add({ targets: this.logoGlow, alpha: 0.45, duration: 420, ease: 'Cubic.easeOut' });
+      },
+    });
+    this.rankChip.setX(-260);
+    tw.add({ targets: this.rankChip, x: this.rankChipX, duration: 280, delay: 80, ease: 'Cubic.easeOut' });
     this.titlePlate.setAlpha(0).setY(-20);
-    tw.add({ targets: this.titlePlate, alpha: 1, y: 0, duration: 360, delay: 420, ease: 'Cubic.easeOut' });
-    this.playBtn.setScale(0.2).setAlpha(0);
-    tw.add({ targets: this.playBtn, scale: 1, alpha: 1, duration: 560, delay: 320, ease: 'Back.easeOut' });
+    tw.add({ targets: this.titlePlate, alpha: 1, y: 0, duration: 240, delay: 200, ease: 'Cubic.easeOut' });
+    this.playBtn.setScale(0.5).setAlpha(0);
+    tw.add({ targets: this.playBtn, scale: 1, alpha: 1, duration: 300, delay: 140, ease: 'Back.easeOut' });
     for (const r of [this.ringA, this.ringB]) {
-      r.setScale(2).setAlpha(0);
-      tw.add({ targets: r, scale: 1, alpha: 1, duration: 520, delay: 160, ease: 'Cubic.easeOut' });
+      r.setScale(1.3).setAlpha(0);
+      tw.add({ targets: r, scale: RING, alpha: 1, duration: 320, delay: 60, ease: 'Cubic.easeOut' });
     }
     this.deck.setY(L.height - this.deckTop + 40);
-    tw.add({ targets: this.deck, y: 0, duration: 520, delay: 80, ease: 'Cubic.easeOut' });
+    tw.add({ targets: this.deck, y: 0, duration: 280, ease: 'Cubic.easeOut' });
     this.titleCards.forEach((card, i) => {
-      card.setScale(0.6).setAlpha(0);
-      tw.add({ targets: card, scale: 1, alpha: 1, duration: 420, delay: 300 + i * 70, ease: 'Back.easeOut' });
+      card.setAlpha(0);
+      tw.add({ targets: card, alpha: 1, duration: 180, delay: 160 + i * 40 });
     });
+    this.weekTile.setScale(0.3).setAlpha(0);
+    tw.add({ targets: this.weekTile, scale: 1, alpha: 1, duration: 260, delay: 320, ease: 'Back.easeOut' });
   }
 
   /** Exit when a run (or a mode's ready screen) takes over: everything flies off, the ring blows out. */
   private exitTitle(): void {
     const L = this.layout;
     const tw = this.tweens;
-    for (const p of [this.logoGroup, this.signTubes, this.rankChip, this.titlePlate, this.playBtn, this.ringA, this.ringB, this.deck, ...this.titleCards]) tw.killTweensOf(p);
+    for (const p of this.titleParts) tw.killTweensOf(p);
     for (const card of this.titleCards) card.setScale(1).setAlpha(1);
-    this.signTubes.setAlpha(1);
+    this.lightLogo(1);
     tw.add({ targets: this.logoGroup, y: this.logoGroup.y - 220, duration: 240, ease: 'Quad.easeIn' });
     tw.add({ targets: this.logoGroup, alpha: 0, duration: 220 });
     tw.add({ targets: this.rankChip, x: -260, duration: 220, ease: 'Cubic.easeIn' });
     tw.add({ targets: this.titlePlate, alpha: 0, duration: 120 });
     tw.add({ targets: this.playBtn, scale: 1.4, alpha: 0, duration: 200, ease: 'Cubic.easeOut' });
-    tw.add({ targets: [this.ringA, this.ringB], scale: 2.4, alpha: 0, duration: 260, ease: 'Cubic.easeOut' });
+    tw.add({ targets: [this.ringA, this.ringB], scale: 1.6, alpha: 0, duration: 260, ease: 'Cubic.easeOut' });
     tw.add({
       targets: this.deck,
       y: L.height - this.deckTop + 40,
@@ -945,77 +1125,63 @@ export class GameScene extends OyunScene {
 
   /** Idle life of the title (drawing only). */
   private animateTitle(now: number, pulse: number): void {
-    if (!this.titleUi.visible || !this.fx) return;
-    const logo = this.logoLetters[0]!;
-    logo.setScale(1 + 0.06 * pulse).setAngle(-5 + Math.sin(now / 700) * 2);
-    const sweep = (now / 2400) % 1;
-    this.logoShine.setX(-420 + sweep * 840).setAlpha(sweep < 0.75 ? 0.85 : 0);
-    const bw = this.layout.width + 60;
-    const run = (now / 2200) % 1;
-    this.signRunners[0]!.setX(-bw / 2 + run * bw);
-    this.signRunners[1]!.setX(bw / 2 - run * bw);
-    if (!this.tweens.isTweening(this.signTubes)) {
-      const f = now % 5300;
-      this.signTubes.setAlpha(f < 70 ? 0.3 : f < 140 ? 1 : f < 190 ? 0.55 : 1);
-    }
-    if (this.phase === 'title' && !this.tweens.isTweening(this.playBtn)) this.playBtn.setScale(1 + 0.03 * Math.sin(now / 280) + 0.035 * pulse);
-    // the fuse: a spark running round the PLAY capsule, shedding embers
-    const r = this.playH / 2;
-    const s = this.playW - this.playH;
-    let d = ((now / 2600) % 1) * (2 * s + 2 * Math.PI * r);
-    let x: number;
-    let y: number;
-    if (d < s) {
-      x = -s / 2 + d;
-      y = -r;
-    } else if ((d -= s) < Math.PI * r) {
-      const a = -Math.PI / 2 + d / r;
-      x = s / 2 + Math.cos(a) * r;
-      y = Math.sin(a) * r;
-    } else if ((d -= Math.PI * r) < s) {
-      x = s / 2 - d;
-      y = r;
-    } else {
-      const a = Math.PI / 2 + (d - s) / r;
-      x = -s / 2 + Math.cos(a) * r;
-      y = Math.sin(a) * r;
-    }
-    this.fuseGlow.setPosition(x, y).setScale(0.42 + 0.12 * Math.sin(now / 45));
-    if (this.phase === 'title') this.fuse.emitParticleAt(x, y, 2);
-    if (!this.tweens.isTweening(this.ringA)) {
-      const k = 1 + 0.05 * pulse;
-      this.ringA.setRotation(now * 0.0007).setScale(k);
-      this.ringB.setRotation(-now * 0.0011).setScale(k);
-    }
-    this.deckRunner.setX(((now / 1900) % 1) * (this.layout.width + 200) - 100);
+    if (!this.titleUi.visible || !this.fx || this.calm) return;
+    const k = 1 + 0.025 * pulse;
+    this.logoCold.setScale(k);
+    this.logoHot.setScale(k);
+    // Fuses burn along the sign and the bench, die down and start again.
+    this.burnLoop(this.signFuses[0]!, now / 9000);
+    this.burnLoop(this.signFuses[1]!, now / 9000 + 0.55);
+    this.burnLoop(this.deckFuse, now / 14_000 + 0.3);
+    const still = this.phase === 'title';
+    if (still && !this.tweens.isTweening(this.playBtn)) this.playBtn.setScale(1 + 0.012 * Math.sin(now / 300) + 0.02 * pulse);
+    this.playHalo.setAlpha(0.5 + 0.12 * Math.sin(now / 170) + 0.2 * pulse);
+    this.ringA.setRotation(now * 0.0005);
+    this.ringB.setRotation(-now * 0.0009);
+    if (still && this.weekMark.visible) this.weekMark.setScale((1 + 0.12 * Math.sin(now / 240)) / 1.5);
+  }
+
+  /** One fuse on a loop: burns through in 4/5 of it, cools in the rest. */
+  private burnLoop(f: Fuse, at: number): void {
+    const k = (at % 1) / 0.8;
+    f.set(Math.min(1, k)).cool(k <= 1 ? 1 : 1 - (k - 1) * 4);
   }
 
   private buildReady(): void {
     const L = this.layout;
+    const tapY = Math.min(L.cy + 40, TAP_Y);
     const c = this.add.container(0, 0).setDepth(200);
-    // A glass plate with neon edges in the level's colour (drawn in refreshReady).
-    // Everything rides in a body that sits lower in Dive mode (the spark waits near the top).
+    // The mode's name on a sheet edged in its world's paper (set in refreshReady). Everything
+    // rides in a body that sits lower in Dive mode (the spark waits near the top).
     const body = this.add.container(0, 0);
     this.readyBody = body;
     c.add(body);
-    this.readyPlate = this.add.graphics();
-    body.add(this.readyPlate);
-    for (let k = 0; k < 3; k++) this.readyStars.push(this.add.image(L.cx + (k - 1) * 70, L.top + 456, 'star-off').setScale(1.05));
-    this.readyTitle = bigText(this, L.cx, L.top + 300, '', 84);
-    this.readySub = bigText(this, L.cx, L.top + 390, '', 38, PALETTE.gold);
-    const tap = fitText(bigText(this, L.cx, L.cy + 40, this.t('ready.tap'), 62), L.width - 170);
-    this.tweens.add({ targets: tap, scale: 1.1, alpha: 0.75, yoyo: true, repeat: -1, duration: 420, ease: 'Sine.easeInOut' });
-    const tag = fitText(bigText(this, L.cx, L.cy + 120, this.t('title.tagline'), 34), L.width - 140);
+    this.readyPlate = this.add.image(L.cx, 0, '__DEFAULT').setScale(1 / 1.5);
+    this.readyFuse = new Fuse(this, 0, 0, L.width, 0.9, false);
+    this.readyFuse.rate = 0;
+    body.add([this.readyPlate, this.readyFuse]);
+    for (let k = 0; k < 3; k++) this.readyStars.push(this.add.image(L.cx + (k - 1) * 84, L.top + 446, 'star-off').setScale(0.68));
+    this.readyTitle = inkText(this, L.cx, L.top + 306, '', 92, HEAT.text, true);
+    this.readySub = inkText(this, L.cx, L.top + 386, '', 36, HEAT.gold);
+    const tap = fitText(bigText(this, L.cx, tapY, this.t('ready.tap'), 62), L.width - 120);
+    this.breathe(tap);
+    const tag = fitText(bigText(this, L.cx, tapY + 76, this.t('title.tagline'), 34), L.width - 140);
     body.add([...this.readyStars, this.readyTitle, this.readySub, tap, tag]);
     this.readyUi = c;
   }
 
+  /** A prompt that asks for the tap: swells and settles (still with reduced motion). */
+  private breathe(t: Phaser.GameObjects.Text): void {
+    if (!this.calm) this.tweens.add({ targets: t, scale: 1.06, yoyo: true, repeat: -1, duration: 420, ease: 'Sine.easeInOut' });
+  }
+
   private buildResume(): void {
     const L = this.layout;
+    const tapY = Math.min(L.cy + 40, TAP_Y);
     const c = this.add.container(0, 0).setDepth(200);
-    const tap = fitText(bigText(this, L.cx, L.cy + 40, this.t('resume.tap'), 62), L.width - 170);
-    this.tweens.add({ targets: tap, scale: 1.1, alpha: 0.75, yoyo: true, repeat: -1, duration: 420, ease: 'Sine.easeInOut' });
-    const sub = fitText(bigText(this, L.cx, L.cy + 120, this.t('resume.sub'), 34), L.width - 140);
+    const tap = fitText(bigText(this, L.cx, tapY, this.t('resume.tap'), 62), L.width - 120);
+    this.breathe(tap);
+    const sub = fitText(bigText(this, L.cx, tapY + 76, this.t('resume.sub'), 34), L.width - 140);
     c.add([tap, sub]);
     this.resumeUi = c;
   }
@@ -1023,74 +1189,56 @@ export class GameScene extends OyunScene {
   private buildDead(): void {
     const L = this.layout;
     const c = this.add.container(0, 0).setDepth(200);
-    const band = this.add.graphics();
-    band.fillStyle(PALETTE.ink, 0.72).fillRect(0, L.cy - 480, L.width, 600);
-    // Neon edges in the level's colour (tinted at each death): a soft inner glow, a tube, a core.
-    const edges: Phaser.GameObjects.Image[] = [];
-    for (const [y, flip] of [
-      [L.cy - 482, false],
-      [L.cy + 124, true],
-    ] as const) {
-      const glow = this.add.image(0, y, 'bg-grad').setOrigin(0, 0).setDisplaySize(L.width, 90).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.4).setFlipY(flip);
-      if (flip) glow.setY(y - 90);
-      const tube = this.add.image(0, y, 'flash').setOrigin(0, 0.5).setDisplaySize(L.width, 8);
-      const core = this.add.image(0, y, 'flash').setOrigin(0, 0.5).setDisplaySize(L.width, 2).setAlpha(0.9);
-      edges.push(glow, tube);
-      this.deadEdges.push(glow, tube);
-      edges.push(core);
-    }
-    this.deadBadge = bigText(this, L.cx, L.cy - 420, this.t('dead.newBest'), 46, PALETTE.gold);
-    this.deadPct = bigText(this, L.cx, L.cy - 280, '0%', 170);
-    // "You got further": this attempt against the best, on one bar.
+    // wider than the screen: the card slides in from the side
+    const bandW = L.width + 200;
+    const band = artImage(this, L.cx, L.cy - 180, 'dead-band', bandW, 640, (g) => drawBurnt(g, bandW, 640), 0);
+    this.deadBadge = inkText(this, L.cx, L.cy - 416, this.t('dead.newBest'), 50, HEAT.gold, true);
+    this.deadPct = inkText(this, L.cx, L.cy - 288, '0%', 180, HEAT.text, true);
+    // How far the fuse burnt this time; a brass clip marks the best run.
     const bw = L.width - 160;
-    this.deadBarBg = this.add.graphics();
-    this.deadBarBg.fillStyle(0x000000, 0.45).fillRoundedRect(L.cx - bw / 2 - 6, L.cy - 140, bw + 12, 44, 22);
-    this.deadBarBest = this.add.image(L.cx - bw / 2, L.cy - 118, 'flash').setOrigin(0, 0.5).setTint(0xffffff).setAlpha(0.35);
-    this.deadBarNow = this.add.image(L.cx - bw / 2, L.cy - 118, 'flash').setOrigin(0, 0.5);
-    this.deadBarMark = bigText(this, L.cx, L.cy - 70, '', 34);
     this.deadBarW = bw;
-    this.deadBest = bigText(this, L.cx, L.cy - 20, '', 40);
-    this.deadAttempt = bigText(this, L.cx, L.cy + 50, '', 32);
-    this.deadRetry = fitText(bigText(this, L.cx, L.cy + 230, this.t('dead.retry'), 66), L.width - 120);
-    this.tweens.add({ targets: this.deadRetry, scale: 1.1, yoyo: true, repeat: -1, duration: 380, ease: 'Sine.easeInOut' });
-    this.continueBtn = button(this, L.cx, L.bottom - 150, this.t('dead.continue'), () => void this.continueRun(), { width: 380, height: 104, fontSize: 40, variant: 'secondary', ad: true });
-    const adIcon = this.add.image(-150, 0, 'ic-ad').setScale(0.6);
-    this.continueBtn.add(adIcon);
+    this.deadBar = new Fuse(this, L.cx - bw / 2, L.cy - 150, bw, 1.4);
+    this.deadBarBest = this.add.image(L.cx, L.cy - 150, 'fuse-cap').setScale(0.75, 1.4);
+    this.deadBarMark = inkText(this, L.cx, L.cy - 94, '', 32, HEAT.gold);
+    this.deadBest = inkText(this, L.cx, L.cy - 34, '', 40, HEAT.gold);
+    this.deadAttempt = inkText(this, L.cx, L.cy + 38, '', 34, HEAT.ash);
+    this.deadRetry = fitText(bigText(this, L.cx, L.cy + 230, this.t('dead.retry'), 66), L.width - 100);
+    this.breathe(this.deadRetry);
+    this.continueBtn = button(this, L.cx, L.bottom - 150, this.t('dead.continue'), () => void this.continueRun(), { width: 400, height: 108, fontSize: 38, variant: 'secondary', ad: true });
+    this.continueBtn.add(this.add.image(-140, 0, 'ic-ad').setScale(0.6).setTint(HEAT.text));
     // The card rides in a body that sits lower in Dive mode, clear of the spark near the top.
-    this.deadBody = this.add.container(0, 0, [band, ...edges, this.deadBadge, this.deadPct, this.deadBarBg, this.deadBarBest, this.deadBarNow, this.deadBarMark, this.deadBest, this.deadAttempt, this.deadRetry, this.continueBtn]);
+    this.deadBody = this.add.container(0, 0, [band, this.deadBadge, this.deadPct, this.deadBar, this.deadBarBest, this.deadBarMark, this.deadBest, this.deadAttempt, this.deadRetry, this.continueBtn]);
     c.add(this.deadBody);
     this.deadUi = c;
+  }
+
+  /** Middle of the finish card: the screen's, but always clear above the spark on tall screens. */
+  private get finishCy(): number {
+    return Math.min(this.layout.cy, SPARK_Y - 290);
   }
 
   private buildFinish(): void {
     const L = this.layout;
     const c = this.add.container(0, 0).setDepth(200);
-    const band = this.add.graphics();
-    band.fillStyle(PALETTE.ink, 0.72).fillRect(0, L.cy - 470, L.width, 540);
-    band.fillStyle(PALETTE.gold, 1).fillRect(0, L.cy - 478, L.width, 10).fillRect(0, L.cy + 66, L.width, 10);
-    band.fillStyle(0xffffff, 0.9).fillRect(0, L.cy - 474, L.width, 2).fillRect(0, L.cy + 70, L.width, 2);
-    const glowTop = this.add.image(0, L.cy - 468, 'bg-grad').setOrigin(0, 0).setDisplaySize(L.width, 110).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.3).setTint(PALETTE.gold);
-    const glowBot = this.add.image(0, L.cy + 66 - 110, 'bg-grad').setOrigin(0, 0).setDisplaySize(L.width, 110).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.3).setTint(PALETTE.gold).setFlipY(true);
-    this.finishTitle = bigText(this, L.cx, L.cy - 390, this.t('finish.title'), 72, PALETTE.gold);
-    this.finishRays = this.add.image(L.cx, L.cy - 250, 'w-rays').setBlendMode(Phaser.BlendModes.ADD).setScale(1.2).setTint(PALETTE.gold).setAlpha(0.9);
-    const pct = bigText(this, L.cx, L.cy - 262, '100%', 150);
+    this.finishPlate = this.add.image(L.cx, this.finishCy - 201, '__DEFAULT').setScale(1 / 1.5);
+    this.finishTitle = inkText(this, L.cx, this.finishCy - 398, this.t('finish.title'), 72, HEAT.gold, true);
+    this.finishRays = this.add.image(L.cx, this.finishCy - 262, 'w-rays').setBlendMode(Phaser.BlendModes.ADD).setScale(1.15).setTint(HEAT.ember).setAlpha(0.6);
+    const pct = inkText(this, L.cx, this.finishCy - 280, this.t('call.pct', { n: 100 }), 150, HEAT.text, true);
     this.finishPct = pct;
-    this.finishGems = bigText(this, L.cx + 30, L.cy - 56, '', 56, PALETTE.gem);
-    const gemIcon = this.add.image(L.cx - 60, L.cy - 56, 'gem').setScale(0.9);
+    this.finishGems = inkText(this, L.cx - 4, this.finishCy - 50, '', 60, PALETTE.gem).setOrigin(0, 0.5);
+    const gemIcon = this.add.image(L.cx - 44, this.finishCy - 50, 'gem').setScale(0.95);
     this.finishGemIcon = gemIcon;
     // Gems that fly from the spark into the counter (a fixed pool of eight).
     for (let k = 0; k < 8; k++) this.finishFly.push(this.add.image(0, 0, 'gem').setDepth(210).setVisible(false));
-    this.finishStyle = bigText(this, L.cx, L.cy + 2, '', 30, PALETTE.gold);
-    this.finishBonus = bigText(this, L.cx, L.cy + 40, '', 28, PALETTE.white);
-    for (let k = 0; k < 3; k++) this.finishStars.push(this.add.image(L.cx + (k - 1) * 96, L.cy - 138, 'star-off').setScale(1.5));
-    this.finishNext = fitText(bigText(this, L.cx, L.cy + 170, this.t('finish.next'), 56), L.width - 120);
-    this.tweens.add({ targets: this.finishNext, scale: 1.08, alpha: 0.8, yoyo: true, repeat: -1, duration: 400, ease: 'Sine.easeInOut' });
-    this.doubleBtn = button(this, L.cx, L.bottom - 170, this.t('finish.double'), () => void this.doubleGems(), { width: 440, height: 104, fontSize: 40, ad: true });
-    // The reward itself, not a second ad mark: the "▶ AD" tag already says how it is earned
-    // (an ink-tinted ic-ad also turned its play triangle into a solid black block).
-    const doubleGem = this.add.image(-172, 0, 'gem').setScale(0.9);
-    this.doubleBtn.add(doubleGem);
-    c.add([band, glowTop, glowBot, this.finishRays, this.finishTitle, pct, gemIcon, this.finishGems, this.finishStyle, this.finishBonus, ...this.finishStars, this.finishNext, this.doubleBtn]);
+    this.finishStyle = inkText(this, L.cx, this.finishCy + 4, '', 30, HEAT.ash);
+    this.finishBonus = inkText(this, L.cx, this.finishCy + 38, '', 28, HEAT.gold);
+    for (let k = 0; k < 3; k++) this.finishStars.push(this.add.image(L.cx + (k - 1) * 118, this.finishCy - 146, 'star-off').setScale(1));
+    this.finishNext = fitText(bigText(this, L.cx, this.finishCy + 170, this.t('finish.next'), 56), L.width - 100);
+    this.breathe(this.finishNext);
+    this.doubleBtn = button(this, L.cx, L.bottom - 170, this.t('finish.double'), () => void this.doubleGems(), { width: 460, height: 112, fontSize: 40, ad: true });
+    // The reward itself, not a second ad mark: the "▶ AD" tag already says how it is earned.
+    this.doubleBtn.add(this.add.image(-166, 0, 'gem').setScale(0.9));
+    c.add([this.finishPlate, this.finishRays, this.finishTitle, pct, gemIcon, this.finishGems, this.finishStyle, this.finishBonus, ...this.finishStars, this.finishNext, this.doubleBtn]);
     this.finishUi = c;
   }
 
@@ -1101,11 +1249,15 @@ export class GameScene extends OyunScene {
     // Two plates, each kept inside its half of the shaft so a long word ("BASILI TUT") never runs into the wall.
     const half = Math.min(240, SHAFT_W / 3);
     const dx = half / 2 + 12;
-    const plates = this.add.graphics();
-    for (const sx of [-1, 1]) {
-      plates.fillStyle(PALETTE.ink, 0.5).fillRoundedRect(L.cx + sx * dx - half / 2, y - 52, half, 104, 28);
-      plates.lineStyle(3, sx < 0 ? PALETTE.white : PALETTE.gold, 0.35).strokeRoundedRect(L.cx + sx * dx - half / 2, y - 52, half, 104, 28);
-    }
+    const plates = artImage(this, L.cx, y, 'hint-plates', half * 2 + 24, 104, (g) => {
+      for (const x of [0, half + 24]) {
+        g.fillStyle = 'rgba(24,8,40,0.62)';
+        rounded(g, x, 0, half, 104, 10);
+        g.fill();
+        g.fillStyle = rgba(HEAT.brass, 0.7);
+        g.fillRect(x + 10, 100, half - 20, 2);
+      }
+    }, 2);
     const l1 = fitText(bigText(this, L.cx - dx, y - 20, this.t('hint.release'), 40, PALETTE.white), half - 28, 40);
     const l2 = fitText(bigText(this, L.cx - dx, y + 24, `← ${this.t('hint.left')}`, 28), half - 28, 28);
     const r1 = fitText(bigText(this, L.cx + dx, y - 20, this.t('hint.hold'), 40, PALETTE.gold), half - 28, 40);
@@ -1131,7 +1283,7 @@ export class GameScene extends OyunScene {
         this.endlessSeed = this.oyun.rng.int(1, 2 ** 31 - 1);
       }
       this.endlessSegments = 160;
-      this.track = buildEndless(this.endlessSeed, { segments: this.endlessSegments, dive: this.mode === 'dive' }).track;
+      this.track = this.buildShaft();
       this.pal = PALETTES[this.themes()[0]!]!;
       this.endlessThemeIdx = 0;
     }
@@ -1141,12 +1293,13 @@ export class GameScene extends OyunScene {
     this.edgeFx.color = this.pal.edge;
     this.shaft.setTrack(this.track, this.pal);
     this.mech.setTrack(this.track, this.pal);
+    this.powerView.setPickups(this.track.powers ?? []);
     this.twistView.setTrack(this.track);
     this.buildTwistEvents();
     this.shaft.showFinish = this.mode === 'level';
     const boss = this.mode === 'level' && isBoss(this.level);
     this.boss.setLevel(worldOf(this.level), boss);
-    if (boss) fitText(this.boss.label.setText(`${this.t('boss.fight')} · ${this.t(`boss.${worldOf(this.level)}` as 'boss.1')}`), 420, 24);
+    if (boss) fitText(this.boss.label.setText(this.t(`boss.${worldOf(this.level)}` as 'boss.1')), 420, 24);
     this.bossSections = Math.max(1, this.track.sections.filter((x) => x.scored).length);
     // Where each mechanic first shows up in this track (one-time cues).
     const tr = this.track;
@@ -1164,6 +1317,11 @@ export class GameScene extends OyunScene {
     this.music.theme = this.mode === 'level' ? levelInfo(this.level).theme : 4;
     const save = gameSave(this.oyun).data;
     this.attempts = this.mode === 'level' ? save.levels[this.level - 1]!.attempts : 0;
+  }
+
+  /** The endless shaft of this seed so far. Powers hang in Endless and Dive, never in the daily. */
+  private buildShaft(): Track {
+    return buildEndless(this.endlessSeed, { segments: this.endlessSegments, dive: this.mode === 'dive', powers: this.mode !== 'daily' }).track;
   }
 
   /** Palette themes an endless-style mode steps through. */
@@ -1334,7 +1492,8 @@ export class GameScene extends OyunScene {
   }
 
   private resetRun(): void {
-    this.sim = new RunSim(this.track);
+    this.sim = this.mode === 'endless' || this.mode === 'dive' ? new RunSim(this.track, { power: powerLevels(gameSave(this.oyun).data) }) : new RunSim(this.track);
+    this.powerView.reset();
     this.pilot?.newRun(this.mode);
     this.acc = 0;
     this.prevX = this.rx = this.sim.x;
@@ -1397,7 +1556,7 @@ export class GameScene extends OyunScene {
       const on = k < level;
       const x = x0 + k * 26;
       g.fillStyle(PALETTE.ink, 0.6).fillTriangle(x, y - 11, x + 11, y, x, y + 11).fillTriangle(x, y - 11, x - 11, y, x, y + 11);
-      g.fillStyle(on ? (level >= FLOW_MAX ? PALETTE.gold : this.pal.edge) : 0xffffff, on ? 1 : 0.25).fillTriangle(x, y - 8, x + 8, y, x, y + 8).fillTriangle(x, y - 8, x - 8, y, x, y + 8);
+      g.fillStyle(on ? (level >= FLOW_MAX ? 0xfff0b8 : HEAT.ember) : 0xffffff, on ? 1 : 0.25).fillTriangle(x, y - 8, x + 8, y, x, y + 8).fillTriangle(x, y - 8, x - 8, y, x, y + 8);
     }
     this.flowText.setText(level > 0 ? this.t('hud.flow', { n: level }) : '');
     this.trail.length = TRAIL_LEN * (1 + 0.12 * level);
@@ -1458,6 +1617,9 @@ export class GameScene extends OyunScene {
     this.rateLink?.setVisible(p === 'title');
     this.onlineTile.setVisible(p === 'title');
     this.questTile.setVisible(p === 'title');
+    this.weekTile.setVisible(p === 'title');
+    this.boss.setShown(p !== 'title');
+    if (p !== 'title') this.weekCard?.hide();
     this.vibeBtn.setVisible(p === 'title');
     if (p !== 'title') this.questBadge.setVisible(false);
     this.homeTile.setVisible(p === 'ready' || p === 'dead' || p === 'finished');
@@ -1511,53 +1673,50 @@ export class GameScene extends OyunScene {
     const L = this.layout;
     this.refreshQuests();
     const save = gameSave(this.oyun).data;
-    // Level plate: "LEVEL n · Best x%" on a dark pill above the PLAY capsule.
+    // The level tag: "LEVEL n" and the best run, on paper cut to their width.
     this.titleLevel.setText(this.t('title.level', { n: this.level }));
     const best = save.levels[this.level - 1]!.best;
     this.titleBest.setText(best > 0 ? this.t('dead.best', { n: best }) : '');
-    const gap = best > 0 ? 18 : 0;
-    const pw = this.titleLevel.displayWidth + gap + this.titleBest.displayWidth;
+    const gap = best > 0 ? 24 : 0;
+    const pw = this.titleLevel.width + gap + this.titleBest.width;
     const px = L.cx - pw / 2;
     this.titleLevel.setX(px);
-    this.titleBest.setX(px + this.titleLevel.displayWidth + gap);
-    const py = this.titleLevel.y;
-    this.levelPlate
-      .clear()
-      .fillStyle(PALETTE.ink, 0.62)
-      .fillRoundedRect(px - 28, py - 30, pw + 56, 60, 30)
-      .lineStyle(2, PALETTE.gold, 0.6)
-      .strokeRoundedRect(px - 28, py - 30, pw + 56, 60, 30);
+    this.titleBest.setX(px + this.titleLevel.width + gap);
+    const cut = piece(this, 0, 0, Math.ceil((pw + 76) / 20) * 20, 60, 'paper');
+    this.levelPlate.setTexture(cut.texture.key);
+    cut.destroy();
+    this.weekMark.setVisible(calendarView(save, localDay()).open);
     // Deck cards: a live line under each.
     const [levels, skins, endless, dive, daily] = this.titleCards as [MenuCard, MenuCard, MenuCard, MenuCard, MenuCard];
-    levels.setSub(this.t('menu.stars', { n: totalStars(save) }));
-    skins.setSub(this.t('menu.gems', { n: save.gems }));
+    levels.setSub(this.t('menu.stars', { n: totalStars(save), m: LEVEL_COUNT * 3 }), 'star-on');
+    skins.setSub(`${save.gems}`, 'gem');
     const unlocked = endlessUnlocked(save);
     endless.setIcon(unlocked ? 'ic-endless' : 'ic-lock').setSub(unlocked ? (save.endlessBest > 0 ? this.t('dead.height', { n: save.endlessBest }) : this.t('menu.new')) : this.t('menu.locked'));
     dive.setIcon(unlocked ? 'ic-dive' : 'ic-lock').setSub(unlocked ? (save.diveBest > 0 ? this.t('dead.height', { n: save.diveBest }) : this.t('menu.diveNew')) : this.t('menu.locked'));
     const today = save.daily.date === dailyKey(new Date());
     daily.setSub(!today ? this.t('menu.dailyNew') : save.daily.streak > 1 ? this.t('menu.streak', { n: save.daily.streak }) : this.t('daily.best', { n: save.daily.best }));
-    // Rank chip: badge, rank name in its colour, points; sized to its text, clear of the mute button.
+    // Rank tag: badge, rank name at its heat, points; cut to its text, clear of the icon group.
     const score = progressScore(save);
     const r = rankOf(score);
-    const col = RANKS[r]!.color;
     this.titleRank.setTexture(`badge-${r}`);
-    this.titleRankText.setText(this.t(`rank.${RANKS[r]!.id}` as 'rank.ember')).setColor(`#${col.toString(16).padStart(6, '0')}`);
+    this.titleRankText.setText(this.t(`rank.${RANKS[r]!.id}` as 'rank.ember')).setColor(rgba(RANK_HEAT[r]!));
     this.titleRankScore.setText(this.t('rank.score', { n: score }));
     const bw = this.titleRank.displayWidth;
-    const maxText = L.right - 150 - (L.left + 24) - (16 + bw + 12 + 24);
+    const lead = 22 + bw + 6;
+    const maxText = L.right - 372 - (L.left + 16) - lead - 30;
     fitText(this.titleRankText, maxText, 30);
-    fitText(this.titleRankScore, maxText, 22);
-    const w = Math.max(220, 16 + bw + 12 + Math.max(this.titleRankText.displayWidth, this.titleRankScore.displayWidth) + 24);
-    this.rankChip.reshape(w, 84, mix(col, 0xffffff, 0.15));
-    this.rankChipX = L.left + 24 + w / 2;
+    fitText(this.titleRankScore, maxText, 23);
+    const w = Math.ceil((lead + Math.max(this.titleRankText.width, this.titleRankScore.width) + 30) / 10) * 10;
+    this.rankChip.reshape(w, 80);
+    this.rankChipX = L.left + 16 + w / 2;
     this.rankChip.setX(this.rankChipX);
-    this.titleRank.setX(-w / 2 + 16 + bw / 2);
-    this.titleRankText.setX(-w / 2 + 16 + bw + 12);
-    this.titleRankScore.setX(-w / 2 + 16 + bw + 12);
+    this.titleRank.setX(-w / 2 + 22 + bw / 2);
+    this.titleRankText.setX(-w / 2 + lead);
+    this.titleRankScore.setX(-w / 2 + lead);
   }
 
   /** Award achievements, earned trails and rank-ups after a save change; show what was gained. */
-  private settleMeta(rankBefore: number, button: boolean, extra: readonly string[] = []): void {
+  private settleMeta(rankBefore: number, button: boolean, extra: readonly Award[] = []): void {
     let gain: MetaGain | null = null;
     gameSave(this.oyun).update((d) => void (gain = settle(d, rankBefore)));
     this.refreshQuests();
@@ -1570,9 +1729,9 @@ export class GameScene extends OyunScene {
       if (extra.length) awardChips(this, extra, chipY);
       return;
     }
-    const msgs: string[] = [...extra];
-    for (const i of g.achievements) msgs.push(this.t('ach.got', { name: this.t(`ach.${ACHIEVEMENTS[i]!.id}` as 'ach.first'), n: ACHIEVEMENTS[i]!.gems }));
-    for (const i of g.trails) msgs.push(this.t('trail.new', { name: this.t(`trail.${TRAILS[i]!.id}` as 'trail.white') }));
+    const msgs: Award[] = [...extra];
+    for (const i of g.achievements) msgs.push({ text: this.t('ach.got', { name: this.t(`ach.${ACHIEVEMENTS[i]!.id}` as 'ach.first') }), gems: ACHIEVEMENTS[i]!.gems });
+    for (const i of g.trails) msgs.push({ text: this.t('trail.new', { name: this.t(`trail.${TRAILS[i]!.id}` as 'trail.white') }) });
     if (msgs.length) {
       awardChips(this, msgs, chipY);
       if (g.achievements.length || g.trails.length) this.oyun.audio.play('win', { volume: 0.5, pitch: 5 });
@@ -1594,11 +1753,11 @@ export class GameScene extends OyunScene {
   private showRankUp(rank: number): void {
     const L = this.layout;
     this.rankUp?.destroy();
-    const col = RANKS[rank]!.color;
+    const col = RANK_HEAT[rank]!;
     const rays = this.add.image(0, 0, 'w-rays').setBlendMode(Phaser.BlendModes.ADD).setTint(col).setScale(0.6).setAlpha(0.7);
     const glow = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(col).setScale(2.4);
     const badge = this.add.image(0, 0, `badge-${rank}`).setScale(0.62);
-    const title = bigText(this, 70, -22, this.t('rank.up'), 40, PALETTE.gold).setOrigin(0, 0.5);
+    const title = bigText(this, 70, -22, this.t('rank.up'), 40, PALETTE.gold, true).setOrigin(0, 0.5);
     const name = bigText(this, 70, 22, this.t(`rank.${RANKS[rank]!.id}` as 'rank.ember'), 36, col).setOrigin(0, 0.5);
     // Between the home button (left) and the mute button (right), whatever the language.
     const cx = L.left + 196;
@@ -1634,24 +1793,24 @@ export class GameScene extends OyunScene {
     const stars = level ? gameSave(this.oyun).data.levels[this.level - 1]!.stars : 0;
     this.readyStars.forEach((img, k) => {
       const on = (stars & (1 << k)) !== 0;
-      img.setVisible(level).setTexture(on ? 'star-on' : 'star-off').setScale(1.05);
+      img.setVisible(level).setTexture(on ? 'star-on' : 'star-off').setScale(0.68).setAlpha(1);
       if (on && !this.calm) {
         this.tweens.killTweensOf(img);
-        img.setScale(0);
-        this.tweens.add({ targets: img, scale: 1.05, delay: 220 + k * 110, duration: 320, ease: 'Back.easeOut' });
+        img.setScale(1.4).setAlpha(0);
+        this.tweens.add({ targets: img, scale: 0.68, alpha: 1, delay: 200 + k * 90, duration: 180, ease: 'Cubic.easeIn' });
       }
     });
-    const y0 = L.top + 226;
-    const h = level ? 280 : this.readySub.text ? 214 : 150;
-    const edge = this.pal.edge;
-    const g = this.readyPlate.clear();
-    g.fillStyle(PALETTE.ink, 0.58).fillRect(0, y0, L.width, h);
-    g.fillStyle(edge, 0.1).fillRect(0, y0, L.width, h * 0.4);
-    for (const y of [y0, y0 + h]) {
-      g.lineStyle(16, edge, 0.2).lineBetween(0, y, L.width, y);
-      g.lineStyle(6, edge, 1).lineBetween(0, y, L.width, y);
-      g.lineStyle(2, 0xffffff, 0.9).lineBetween(0, y, L.width, y);
-    }
+    const y0 = L.top + 222;
+    const h = level ? 288 : this.readySub.text ? 218 : 160;
+    const world = level ? worldOf(this.level) : this.mode === 'dive' ? 5 : this.mode === 'daily' ? 2 : 1;
+    this.readyPlate.setTexture(this.bandKey(world, h)).setY(y0 + h / 2);
+    this.readyFuse.setY(y0 + h).set(0).burnTo(1, 420, 120);
+  }
+
+  /** A full-width sheet edged with a world's paper (one texture per world and height). */
+  private bandKey(world: number, h: number): string {
+    const w = this.layout.width;
+    return art(this, `band:${world}:${h}`, w, h, (g) => drawBand(g, w, h, world), 0);
   }
 
   private fillReady(): void {
@@ -1665,7 +1824,7 @@ export class GameScene extends OyunScene {
     } else if (this.mode === 'daily') {
       this.readyTitle.setText(this.t('daily.title'));
       const today = save.daily.date === this.dailyDate ? save.daily.best : 0;
-      this.readySub.setText(save.daily.streak > 0 ? `${this.t('daily.best', { n: today })} · ${this.t('daily.streak', { n: save.daily.streak })}` : this.t('daily.best', { n: today }));
+      this.readySub.setText(save.daily.streak > 0 ? `${this.t('daily.best', { n: today })}, ${this.t('daily.streak', { n: save.daily.streak })}` : this.t('daily.best', { n: today }));
     } else {
       this.readyTitle.setText(this.t('title.level', { n: this.level }));
       const best = save.levels[this.level - 1]!.best;
@@ -1679,6 +1838,9 @@ export class GameScene extends OyunScene {
     if (this.leaving || this.scene.isPaused() || !this.scene.isActive()) return true;
     if (this.phase === 'playing') return this.pauseBtn.visible && Math.abs(x - this.pauseBtn.x) < 60 && Math.abs(y - this.pauseBtn.y) < 60;
     if (this.phase === 'title') {
+      // the weekly sheet covers the title: every press is its own
+      if (this.weekCard?.shown) return true;
+      if (this.weekTile.hits(x, y)) return true;
       for (const t of this.titleTiles) if (t.hits(x, y)) return true;
       // the control deck is all menu: a press on its glass never starts a run
       if (y >= this.deckTop && this.deck.y < 40) return true;
@@ -1689,7 +1851,7 @@ export class GameScene extends OyunScene {
       if (rl?.visible && Math.abs(x - rl.x) < rl.width / 2 && Math.abs(y - rl.y) < rl.height / 2) return true;
       if (this.onlineTile.visible && this.onlineTile.hits(x, y)) return true;
       if (this.questTile.visible && this.questTile.hits(x, y)) return true;
-      if (this.vibeBtn.visible && Math.abs(x - this.vibeBtn.x) < 56 && Math.abs(y - this.vibeBtn.y) < 56) return true;
+      if (this.vibeBtn.visible && Math.abs(x - this.vibeBtn.x) < 48 && Math.abs(y - this.vibeBtn.y) < 56) return true;
     }
     if (this.homeTile.hits(x, y)) return true;
     if (this.muteBtn.visible && Math.abs(x - this.muteBtn.x) < 60 && Math.abs(y - this.muteBtn.y) < 60) return true;
@@ -1899,7 +2061,6 @@ export class GameScene extends OyunScene {
     this.flashA = this.calm ? 0.06 : 0.2;
     this.flash.setTint(mix(this.pal.edge, 0xffffff, 0.4));
     this.rimPulse(PALETTE.danger, 1);
-    for (const e of this.deadEdges) e.setTint(this.pal.edge);
     // Record the attempt now (the overlay reads it).
     const pct = Math.floor(sim.progress * 100);
     const save = gameSave(this.oyun);
@@ -1907,7 +2068,7 @@ export class GameScene extends OyunScene {
     const date = dailyKey(new Date());
     let best = 0;
     let prevBest = 0;
-    const rewardLines: string[] = [];
+    const rewardLines: Award[] = [];
     if (this.mode === 'level') {
       save.update((d) => {
         prevBest = d.levels[this.level - 1]!.best;
@@ -1944,7 +2105,7 @@ export class GameScene extends OyunScene {
         streak = r.streak;
         best = d.daily.best;
       });
-      if (streakGems > 0) rewardLines.push(this.t('daily.reward', { n: streak, g: streakGems }));
+      if (streakGems > 0) rewardLines.push({ text: this.t('daily.reward', { n: streak }), gems: streakGems });
     }
     save.update((d) => recordStats(d, sim.bestEdge, this.bestFlowRun));
     this.endTrial();
@@ -1958,22 +2119,27 @@ export class GameScene extends OyunScene {
     // Bar: this attempt (bright) over the best so far (ghost); levels in %, endless in metres.
     const now = this.mode === 'level' ? pct / 100 : 1;
     const ref = this.mode === 'level' ? best / 100 : best > 0 ? Math.floor(sim.y / 10) / best : 1;
-    this.deadBarBest.setDisplaySize(Math.max(2, this.deadBarW * (this.mode === 'level' ? ref : 1)), 32);
-    this.deadBarNow.setDisplaySize(Math.max(2, this.deadBarW * (this.mode === 'level' ? now : Math.min(1, ref))), 32).setTint(this.newBest ? PALETTE.gold : this.pal.edge);
-    this.deadBarMark.setText(this.mode === 'level' && !this.newBest && best > pct ? `▲ ${this.t('dead.best', { n: best })}` : '');
-    const markX = this.layout.cx - this.deadBarW / 2 + this.deadBarW * ref;
-    const half = this.deadBarMark.width / 2 + 20;
-    this.deadBarMark.setX(Math.min(this.layout.width - half, Math.max(half, markX))).setVisible(this.deadBarMark.text !== '');
+    const shown = this.mode === 'level' ? ref : 1;
+    this.deadBarTo = this.mode === 'level' ? now : Math.min(1, ref);
+    this.deadBar.set(this.deadBarTo);
+    this.deadBarBest.setX(this.layout.cx - this.deadBarW / 2 + this.deadBarW * shown).setVisible(!this.newBest && shown > this.deadBarTo && shown < 1);
+    this.deadBarMark.setText(this.mode === 'level' && !this.newBest && best > pct ? this.t('dead.best', { n: best }) : '');
+    // the label keeps inside the bar's ends
+    const half = (this.deadBarW - this.deadBarMark.width) / 2;
+    const markX = this.deadBarW * (ref - 0.5);
+    this.deadBarMark.setX(this.layout.cx + Math.min(half, Math.max(-half, markX))).setVisible(this.deadBarMark.text !== '');
     this.oyun.platform.track('run_end', { mode: this.mode, level: this.level, percent: pct, cause: sim.deathCause ?? 'wall' });
-    this.deadPct.setText(this.mode === 'level' ? `${pct}%` : this.t('hud.height', { n: Math.floor(sim.y / 10) }));
+    this.deadPct.setText(this.mode === 'level' ? this.t('call.pct', { n: pct }) : this.t('hud.height', { n: Math.floor(sim.y / 10) }));
     this.deadBest.setText(this.mode === 'level' ? (this.deadBarMark.visible ? '' : this.t('dead.best', { n: best })) : this.t('dead.height', { n: best }));
     const style = sim.style > 0 ? this.t('dead.style', { n: sim.style }) : '';
-    this.deadAttempt.setText([this.mode === 'level' ? this.t('hud.attempt', { n: this.attempts }) : '', style].filter(Boolean).join('  ·  '));
+    // without a best line the attempt moves up into its place
+    this.deadAttempt.setY(this.layout.cy + (this.deadBest.text ? 34 : -20)).setText([this.mode === 'level' ? this.t('hud.attempt', { n: this.attempts }) : '', style].filter(Boolean).join(', '));
     // The badge: "so close" near the finish; otherwise a new best, sized by the improvement.
     if (this.soClose) this.deadBadge.setText(this.t('dead.soClose')).setVisible(true);
     else if (this.newBest && prevBest > 0 && this.mode === 'level') this.deadBadge.setText(this.t(this.bestDelta >= 30 ? 'dead.huge' : 'dead.better', { n: this.bestDelta })).setVisible(true);
     else this.deadBadge.setText(this.t('dead.newBest')).setVisible(this.newBest && prevBest > 0);
-    fitText(this.deadBadge, this.layout.width - 60, 46);
+    fitText(this.deadBadge, this.layout.width - 80, 50);
+    fitText(this.deadPct, this.layout.width - 80, 180);
     this.continueBtn.setVisible(canContinue).setEnabled(true);
     const L = this.layout;
     const lift = this.deadLow ? 300 : 0;
@@ -2065,9 +2231,7 @@ export class GameScene extends OyunScene {
         onComplete: () => this.deadPct.setText(finalText),
       });
     }
-    const barW = this.deadBarNow.displayWidth;
-    this.deadBarNow.setDisplaySize(2, 32);
-    this.tweens.add({ targets: this.deadBarNow, displayWidth: barW, duration: 300, delay: 60, ease: 'Cubic.easeOut' });
+    this.deadBar.set(0).burnTo(this.deadBarTo, 300, 60);
     if (this.newBest) {
       // Bigger improvements get bigger fanfares.
       const big = this.mode === 'level' ? this.bestDelta >= 30 : this.bestDelta >= 200;
@@ -2076,7 +2240,7 @@ export class GameScene extends OyunScene {
       this.stars.explode(big ? 40 : mid ? 28 : 18, this.rx, -this.ry);
       if (mid) this.oyun.audio.play('coin', { pitch: 9 });
       if (big) {
-        this.confetti.explode(this.calm ? 20 : 70, this.layout.cx, this.layout.cy - 300);
+        this.confetti.explode(this.calm ? 20 : 70, this.layout.cx, this.finishCy - 300);
         this.oyun.audio.play('win', { volume: 0.7 });
       }
       this.juice.pop(this.deadBadge, big ? 1.8 : 1.3);
@@ -2130,12 +2294,13 @@ export class GameScene extends OyunScene {
     this.finishNewBits = newStars;
     this.finishStars.forEach((img, k) => {
       this.tweens.killTweensOf(img);
-      img.setTexture((stars & (1 << k)) !== 0 ? 'star-on' : 'star-off').setScale(1.5).setAngle(0);
+      img.setTexture((stars & (1 << k)) !== 0 ? 'star-on' : 'star-off').setScale(1.2).setAngle(0);
     });
+    this.finishPlate.setTexture(this.bandKey(worldOf(this.level), 554));
     const bonusParts: string[] = [];
-    if (bonus > 0) bonusParts.push(`${this.t('finish.newStars', { n: bonus / 2 })}  +${bonus} ◆`);
-    if (worldGems > 0) bonusParts.push(this.t('finish.world', { n: worldGems }));
-    fitText(this.finishBonus.setText(bonusParts.join('   ')), this.layout.width - 80, 28);
+    if (bonus > 0) bonusParts.push(`${this.t('finish.starGems')} +${bonus}`);
+    if (worldGems > 0) bonusParts.push(`${this.t('finish.world')} +${worldGems}`);
+    fitText(this.finishBonus.setText(bonusParts.join(', ')), this.layout.width - 80, 28);
     if (this.boss.active) {
       this.boss.defeat();
       this.flashGateText(this.t('boss.down'), '', PALETTE.gold, 72);
@@ -2156,7 +2321,7 @@ export class GameScene extends OyunScene {
     this.rimPulse(PALETTE.gold, 1);
     this.juice.shake(this.boss.active ? 0.5 : 0.3);
     this.oyun.audio.play('win');
-    this.pctText.setText('100%').setScale(1.8);
+    this.pctText.setText(this.t('call.pct', { n: 100 })).setScale(1.8);
     this.tweens.add({ targets: this.pctText, scale: 1, duration: 420, ease: 'Back.easeOut' });
     this.gemSlots.forEach((g, i) => this.tweens.add({ targets: g, scale: 0.95, yoyo: true, delay: 200 + i * 120, duration: 160 }));
     fitText(this.finishTitle.setText(all && this.level === LEVEL_COUNT ? this.t('finish.all') : this.boss.active ? this.t('boss.down') : this.t('finish.title')), this.layout.width - 60);
@@ -2190,13 +2355,16 @@ export class GameScene extends OyunScene {
     this.finishStars.forEach((img, k) => {
       if ((this.finishStarBits & (1 << k)) === 0) return;
       const fresh = (this.finishNewBits & (1 << k)) !== 0;
-      const delay = 200 + k * 150;
-      img.setScale(0).setAngle(fresh ? -200 : 0);
-      tw.add({ targets: img, scale: 1.5, angle: 0, delay, duration: fresh ? 420 : 300, ease: 'Back.easeOut' });
-      this.time.delayedCall(delay + 120, () => {
+      const delay = 160 + k * 130;
+      // Stamped down from above: sparks fly at the strike, more for a star just earned.
+      img.setScale(2.6).setAlpha(0).setAngle(fresh ? -24 : 0);
+      tw.add({ targets: img, scale: 1.2, angle: 0, alpha: 1, delay, duration: 150, ease: 'Cubic.easeIn' });
+      this.time.delayedCall(delay + 150, () => {
         if (this.phase !== 'finished') return;
         this.oyun.audio.play('coin', { pitch: 6 + k * 3, volume: fresh ? 1 : 0.5 });
-        if (fresh) this.juice.burst(img.x, img.y, { count: 8, color: PALETTE.gold, texture: 'oyun-star', distance: 90, duration: 380 });
+        sparksOf(this).burst(img.x, img.y, fresh ? 18 : 6, { speed: fresh ? 640 : 360, life: 0.5 });
+        img.setScale(1.2); // the stamp's last frame may still be to come
+        this.juice.pop(img, 1.12, 140);
       });
     });
     // Gems: up to eight fly in; the counter ticks up with each arrival.
@@ -2212,8 +2380,8 @@ export class GameScene extends OyunScene {
       tw.add({
         targets: fly,
         props: {
-          x: { value: L.cx - 60, ease: 'Sine.easeIn' },
-          y: { value: L.cy - 56, ease: 'Cubic.easeOut' },
+          x: { value: L.cx - 44, ease: 'Sine.easeIn' },
+          y: { value: this.finishCy - 50, ease: 'Cubic.easeOut' },
           scale: { value: 0.9, ease: 'Cubic.easeOut' },
           alpha: { value: 1, duration: 120 },
         },
@@ -2343,7 +2511,7 @@ export class GameScene extends OyunScene {
     this.finishTotal += n;
     this.juice.pop(this.finishGems, 1.4);
     this.juice.pop(this.finishGemIcon, 1.5);
-    awardChips(this, [this.t('finish.doubled')], this.layout.bottom - 150, PALETTE.gem);
+    awardChips(this, [{ text: this.t('finish.doubled') }], this.layout.bottom - 150, PALETTE.gem);
   }
 
   // ───────────────────────────────────────────────────────────── per-tick events
@@ -2402,13 +2570,14 @@ export class GameScene extends OyunScene {
     }
   }
 
-  private onGem(i: number): void {
+  private onGem(i: number, pulled: boolean): void {
     this.runGems += 1;
     this.addFlow(1);
     const g = this.track.gems[i]!;
     this.oyun.audio.play('coin', { pitch: this.runGems * 3 });
     this.stars.setParticleTint(PALETTE.gem);
     this.stars.explode(16, g.x, -g.y);
+    if (pulled) this.pullGem(g.x, g.y);
     const slot = this.gemSlots[Math.min(2, this.runGems - 1)];
     if (this.mode === 'level' && slot) {
       // Fly the gem from the shaft into its HUD slot.
@@ -2436,6 +2605,87 @@ export class GameScene extends OyunScene {
       const from = this.toScreen(g.x, g.y);
       this.juice.floatText(from.x, from.y - 40, '+1', { color: PALETTE.gem, size: 44 });
     }
+  }
+
+  /** The magnet's gem: it streaks from where it hung into the spark (it already counts). */
+  private pullGem(x: number, y: number): void {
+    const from = this.toScreen(x, y);
+    const fly = this.add.image(from.x, from.y, 'gem').setDepth(10.5).setScale(0.8);
+    this.tweens.add({ targets: fly, x: this.sx, y: this.sy, scale: 0.3, duration: 150, ease: 'Cubic.easeIn', onComplete: () => fly.destroy() });
+  }
+
+  private onPower(kind: PowerKind, idx: number, spare: boolean): void {
+    const p = this.track.powers?.[idx];
+    const at = p ? this.toScreen(p.x, p.y) : this.toScreen(this.sim.x, this.sim.y);
+    this.powerView.took(kind, at.x, at.y);
+    this.oyun.platform.haptic('medium');
+    this.oyun.audio.playPreset(
+      kind === 'slow'
+        ? [
+            { wave: 'sine', freq: 880, freqEnd: 330, duration: 0.4, gain: 0.3 },
+            { wave: 'triangle', freq: 660, freqEnd: 247, duration: 0.45, gain: 0.18 },
+          ]
+        : [
+            { wave: 'triangle', freq: kind === 'shield' ? 392 : 523, freqEnd: kind === 'shield' ? 784 : 1046, duration: 0.18, gain: 0.3 },
+            { wave: 'sine', freq: kind === 'shield' ? 588 : 784, freqEnd: kind === 'shield' ? 1176 : 1568, duration: 0.28, gain: 0.22 },
+          ],
+      { jitter: 0 },
+    );
+    if (spare) {
+      this.runGems += SPARE_SHIELD_GEMS;
+      this.juice.floatText(at.x, at.y - 40, `+${SPARE_SHIELD_GEMS}`, { color: PALETTE.gem, size: 44 });
+    } else this.callout(this.t(`power.${kind}`), PALETTE.gold);
+    this.rimPulse(PALETTE.gold, 0.2);
+    // the shaft's clock changes: a plan made by ticks no longer fits
+    if (kind === 'slow') this.pilot?.drop();
+  }
+
+  /** The shield took the hit: the run goes on after the shortest of stops. */
+  private onShieldBroken(): void {
+    const at = this.toScreen(this.sim.x, this.sim.y);
+    this.pilot?.drop(); // the hit bent the flight: plan again from here
+    this.powerView.broke(at.x, at.y);
+    if (!this.calm) this.juice.hitStop(60);
+    this.juice.shake(0.25);
+    this.flashA = this.calm ? 0.04 : 0.12;
+    this.flash.setTint(PALETTE.gold);
+    this.rimPulse(PALETTE.gold, 0.25);
+    this.flashGateText(this.t('power.saved'), '', PALETTE.gold, 56);
+    this.oyun.platform.haptic('heavy');
+    this.oyun.audio.playPreset(
+      [
+        { wave: 'noise', freq: 5200, duration: 0.24, gain: 0.35 },
+        { wave: 'triangle', freq: 1400, freqEnd: 420, duration: 0.26, gain: 0.25 },
+      ],
+      { jitter: 0 },
+    );
+  }
+
+  /** Feed the powers' picture (plain numbers; the frame object is reused). */
+  private updatePowers(now: number, pulse: number): void {
+    const sim = this.sim;
+    const pw = sim.power;
+    const f = this.pf;
+    f.now = now;
+    f.pulse = pulse;
+    f.y = this.ry;
+    f.below = this.range.below;
+    f.above = this.range.above;
+    f.sx = this.sx;
+    f.sy = this.sy;
+    f.zoom = this.pose.zoom;
+    f.upright = this.shaft.labelFlipY;
+    f.live = this.phase === 'playing' || this.phase === 'resume';
+    f.taken = pw ? pw.taken : null;
+    f.shield = pw?.shield ?? false;
+    f.guard = pw?.left('guard') ?? 0;
+    f.magnet = pw?.left('magnet') ?? 0;
+    f.slow = pw?.left('slow') ?? 0;
+    f.magnetSecs = pw ? f.magnet * powerStats('magnet', pw.levels.magnet).seconds : 0;
+    f.slowSecs = pw ? f.slow * powerStats('slow', pw.levels.slow).seconds : 0;
+    f.slowDepth = pw?.depth ?? 0;
+    f.reach = pw?.reach ?? 0;
+    this.powerView.update(f);
   }
 
   private addFlow(pts: number): void {
@@ -2631,7 +2881,7 @@ export class GameScene extends OyunScene {
     if (this.phase === 'ready') this.readyBody.setY(this.sy < 600 ? 390 : 0);
     if (this.mode !== 'level') this.updateEndlessTheme();
     // Bars at the same interpolated moment as the spark (one tick behind + alpha).
-    const drawT = this.phase === 'playing' ? Math.max(0, sim.tick - 1 + alpha) * DT : sim.t;
+    const drawT = this.phase === 'playing' ? Math.max(0, sim.t - (1 - alpha) * DT * sim.timeK) : sim.t;
     this.shaft.update(this.ry, drawT, sim.taken, pulse);
     const trailAlpha = this.phase === 'dead' ? Math.max(0, 1 - (now - this.deathAt) / 500) : 1;
     this.trail.boost = 1 + Math.min(0.6, sim.edge * 0.12) + this.flow * 0.07;
@@ -2655,6 +2905,7 @@ export class GameScene extends OyunScene {
     this.twistView.update(this.ry, this.range.below, this.range.above, pulse, now);
     this.updateMilestones();
     this.updateTwists(now);
+    this.updatePowers(now, pulse);
 
     // Spark.
     const idle = this.phase === 'title' || this.phase === 'ready';
@@ -2743,7 +2994,7 @@ export class GameScene extends OyunScene {
     const prog = this.mode === 'level' ? sim.progress : (this.ry % 6000) / 6000;
     // The backdrop drifts the way the shaft runs on screen: up in a dive, still when sideways.
     const drift = dyScreen * (this.pose.fold < 1 ? Math.max(0, this.pose.fold) : this.pose.flip);
-    this.backdrop.update(prog, drift, pulse, speed, realDt);
+    this.backdrop.update(prog, drift, pulse, speed);
     if (this.fx) this.worldFx.update(realDt, drift, pulse, this.speedK);
     this.animateTitle(now, pulse);
     if (this.phase === 'finished') this.finishRays.rotation += realDt * 0.6;
@@ -2774,7 +3025,6 @@ export class GameScene extends OyunScene {
       this.frameFx.setAlpha(Math.min(1, this.frameA));
       this.frameA *= Math.pow(0.004, realDt);
     } else this.frameFx.setAlpha(0);
-    this.barHead.setScale(0.34 + pulse * 0.16);
 
     this.refreshHud(false);
     if (this.phase === 'playing' && !this.tweens.isTweening(this.pctText)) this.pctText.setScale(1 + pulse * 0.06);
@@ -2805,7 +3055,10 @@ export class GameScene extends OyunScene {
     } else this.trail.sample(px, py, false);
     if (ev.portal >= 0 && !ev.died) this.onPortal(ev.portal);
     if (ev.gate) this.onGate(ev.gate);
-    if (ev.gem >= 0) this.onGem(ev.gem);
+    if (ev.power) this.onPower(ev.power, ev.powerIndex, ev.spare);
+    if (ev.shieldBroken) this.onShieldBroken();
+    if (ev.magnetEnded || ev.slowEnded || ev.guardEnded) this.oyun.audio.play('pop', { pitch: -5, volume: 0.4 });
+    if (ev.gem >= 0) this.onGem(ev.gem, ev.pulled);
     if (!ev.died) this.onProgress();
     if (ev.nearMiss) this.onNearMiss();
     if (ev.died) {
@@ -2824,10 +3077,11 @@ export class GameScene extends OyunScene {
   private growEndless(): void {
     if (this.sim.y < this.track.length - 25_000) return;
     this.endlessSegments += 160;
-    const longer = buildEndless(this.endlessSeed, { segments: this.endlessSegments, dive: this.mode === 'dive' }).track;
+    const longer = this.buildShaft();
     this.track = longer;
     this.sim.setTrack(longer);
     this.shaft.replaceTrack(longer);
+    this.powerView.setPickups(longer.powers ?? []);
     this.mech.setTrack(longer, this.pal);
     this.twistView.setTrack(longer);
     this.buildTwistEvents(true);
@@ -2847,7 +3101,7 @@ export class GameScene extends OyunScene {
     const want = this.tutorialStep === 0 ? 1 : -1;
     if (this.cueDir === 0 && sim.dir === want && room < 190 && this.cue.alpha < 0.5) {
       const left = want === 1;
-      this.cue.setText(left ? `← ${this.t('cue.letGo')}` : `${this.t('cue.hold')} →`).setColor(left ? '#ffffff' : '#ffe14d').setAlpha(1).setScale(1.5);
+      this.cue.setText(left ? `← ${this.t('cue.letGo')}` : `${this.t('cue.hold')} →`).setColor(left ? '#ffffff' : '#ffd257').setAlpha(1).setScale(1.5);
       fitText(this.cue, this.layout.width - 60, 84);
       this.cue.setX(this.layout.cx);
       this.tweens.killTweensOf(this.cue);
@@ -2934,11 +3188,10 @@ export class GameScene extends OyunScene {
         this.oyun.platform.haptic('success');
         this.juice.pop(this.pctText, 1.5);
       }
-      if (this.phase !== 'finishing' && this.phase !== 'finished') this.pctText.setText(level ? `${pct}%` : this.t('hud.height', { n: pct }));
+      if (this.phase !== 'finishing' && this.phase !== 'finished') this.pctText.setText(level ? this.t('call.pct', { n: pct }) : this.t('hud.height', { n: pct }));
       const modeBest = this.mode === 'dive' ? save.diveBest : save.endlessBest;
       const frac = level ? sim.progress : Math.min(1, modeBest > 0 ? sim.y / 10 / modeBest : 0);
-      this.barFill.setDisplaySize(Math.max(1, this.barW * frac), 18);
-      this.barHead.setX(this.layout.cx - this.barW / 2 + this.barW * frac).setVisible(frac > 0.004);
+      this.bar.set(frac);
       const bestFrac = level ? save.levels[this.level - 1]!.best / 100 : 1;
       this.barBest.setX(this.layout.cx - this.barW / 2 + this.barW * bestFrac).setVisible(bestFrac > 0 && bestFrac < 1);
     }
@@ -2948,8 +3201,6 @@ export class GameScene extends OyunScene {
       this.attemptText.setText(level ? this.t('hud.attempt', { n: Math.max(1, this.attempts) }) : '');
       for (const g of this.gemSlots) g.setVisible(level);
     }
-    this.barFill.setTint(mix(this.pal.edge, 0xffffff, 0.35));
-    this.barHead.setTint(mix(this.pal.edge, 0xffffff, 0.6));
     void this.lastEdge;
   }
 
@@ -3039,6 +3290,18 @@ export class GameScene extends OyunScene {
       diveBest: save.diveBest,
       endlessBest: save.endlessBest,
       endlessSeed: this.endlessSeed,
+      power: sim.power
+        ? {
+            shield: sim.power.shield,
+            guard: Math.round(sim.power.left('guard') * 100) / 100,
+            magnet: Math.round(sim.power.left('magnet') * 100) / 100,
+            slow: Math.round(sim.power.left('slow') * 100) / 100,
+            taken: sim.power.taken.reduce((n, v) => n + v, 0),
+          }
+        : null,
+      powers: (this.track.powers ?? []).slice(0, 6).map((p) => ({ ...p })),
+      timeK: Math.round(sim.timeK * 1000) / 1000,
+      week: { shown: this.weekCard?.shown ?? false, open: calendarView(save, localDay()).open },
     };
   }
 
@@ -3080,6 +3343,8 @@ export class GameScene extends OyunScene {
       ranks: () => this.titleTiles[4]?.fire(),
       quests: () => this.questTile.fire(),
       dive: () => this.titleTiles[5]?.fire(),
+      week: () => this.weekTile.fire(),
+      weekClaim: () => this.weekCard?.press(),
     };
   }
 }

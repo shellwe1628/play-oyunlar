@@ -26,6 +26,8 @@ export class Boss {
   ox = 0;
   oy = 0;
 
+  private shown = true;
+
   constructor(
     scene: Phaser.Scene,
     private readonly cx: number,
@@ -45,8 +47,7 @@ export class Boss {
     this.hit = 0;
     this.cracks = 0;
     this.dead = 0;
-    this.g.setVisible(active);
-    this.glow.setVisible(active);
+    this.setShown(this.shown);
     this.bar.setVisible(active);
     this.label.setVisible(active);
   }
@@ -67,6 +68,13 @@ export class Boss {
     if (!this.active) return;
     this.hp = 0;
     this.dead = 1;
+  }
+
+  /** Out of the way of the title's texts; back for the run. */
+  setShown(on: boolean): void {
+    this.shown = on;
+    this.g.setVisible(on && this.active);
+    this.glow.setVisible(on && this.active);
   }
 
   update(sparkX: number, pulse: number, now: number, dt: number, barX: number, barY: number, barW: number): void {
@@ -134,7 +142,7 @@ export class Boss {
     const b = this.bar;
     b.clear();
     b.fillStyle(0x000000, 0.5).fillRoundedRect(barX - 4, barY - 4, barW + 8, 18, 9);
-    b.fillStyle(0xff3d5a, 1).fillRoundedRect(barX, barY, Math.max(4, barW * this.hp), 10, 5);
-    if (this.hit > 0) b.fillStyle(0xffffff, this.hit).fillRoundedRect(barX, barY, Math.max(4, barW * this.hp), 10, 5);
+    b.fillStyle(0xff6a2a, 1).fillRoundedRect(barX, barY, Math.max(4, barW * this.hp), 10, 3);
+    if (this.hit > 0) b.fillStyle(0xffffff, this.hit).fillRoundedRect(barX, barY, Math.max(4, barW * this.hp), 10, 3);
   }
 }

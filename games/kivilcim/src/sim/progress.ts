@@ -1,4 +1,5 @@
 /** Persistent progress rules (pure). The shape is stored by src/save.ts. */
+import { freshWeek, sanitizeWeek, type WeekState } from '@oyun/core/pure';
 import { LEVEL_COUNT, WORLD_COUNT, worldOf } from './levels';
 import {
   bits,
@@ -12,6 +13,7 @@ import {
   WORLD_CLEAR_GEMS,
   WORLD_STAR_REQ,
 } from './meta';
+import { noPowers, sanitizePowers, type PowerLevels } from './powers';
 import { defaultQuests, sanitizeQuests, type QuestSave } from './quests';
 import { SHAPES, TRAILS } from './skins';
 
@@ -76,6 +78,10 @@ export interface SaveData {
   stats: { attempts: number; bestEdge: number; bestFlow: number; meters: number; cleans: number };
   /** Daily quests (quests.ts). */
   quests: QuestSave;
+  /** Upgrade levels of the power-ups (powers.ts). */
+  power: PowerLevels;
+  /** Weekly gift calendar (calendar.ts). */
+  week: WeekState;
 }
 
 const blankLevel = (): LevelRecord => ({ best: 0, attempts: 0, gemMask: 0, done: false, stars: 0, bestDate: '' });
@@ -99,6 +105,8 @@ export function defaults(): SaveData {
     cues: 0,
     stats: { attempts: 0, bestEdge: 0, bestFlow: 0, meters: 0, cleans: 0 },
     quests: defaultQuests(),
+    power: noPowers(),
+    week: freshWeek(),
   };
 }
 
@@ -173,6 +181,9 @@ export function normalize(d: unknown): d is SaveData {
   const st = { ...def.stats, ...(s.stats ?? {}) };
   s.stats = { attempts: int(st.attempts, 0, 1e9, 0), bestEdge: int(st.bestEdge, 0, 1e6, 0), bestFlow: int(st.bestFlow, 0, 100, 0), meters: int(st.meters, 0, 1e12, 0), cleans: int(st.cleans, 0, 1e9, 0) };
   s.quests = sanitizeQuests(s.quests);
+  // Added with the power-ups and the weekly gifts.
+  s.power = sanitizePowers(s.power);
+  s.week = sanitizeWeek(s.week);
   return true;
 }
 

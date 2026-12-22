@@ -7,6 +7,7 @@
  * chunks, so a retry shows instantly without baking anything. Moving and collectable things
  * (bars, gems, gates, finish line) are pooled sprites. Nothing here allocates per frame.
  */
+import { getContext } from '@oyun/core';
 import Phaser from 'phaser';
 import { BEAT_PX, SHAFT_W, STEP_PX } from '../sim/constants';
 import { barCentre, lowerBound, segmentAt, wallXAt, type GateKind, type Track } from '../sim/track';
@@ -173,7 +174,7 @@ export class ShaftView {
       const glow = scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
       const band = scene.add.tileSprite(0, 0, 400, 72, 'gate-band').setVisible(false);
       const text = scene.add
-        .text(0, 0, '', { fontFamily: 'Nunito, sans-serif', fontSize: '44px', fontStyle: '800', color: '#ffffff', stroke: css(PALETTE.ink), strokeThickness: 10 })
+        .text(0, 0, '', { fontFamily: getContext(scene.game).theme.displayFamily, fontSize: '44px', fontStyle: '800', color: '#ffffff', stroke: css(PALETTE.ink), strokeThickness: 10 })
         .setOrigin(0.5)
         .setVisible(false);
       world.add([glow, band, text]);
@@ -189,7 +190,7 @@ export class ShaftView {
     this.finishGlow = scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.finishBand = scene.add.tileSprite(0, 0, 400, 64, 'finish-band').setVisible(false);
     this.finishText = scene.add
-      .text(0, 0, '', { fontFamily: 'Nunito, sans-serif', fontSize: '40px', fontStyle: '800', color: '#ffffff', stroke: css(PALETTE.ink), strokeThickness: 10 })
+      .text(0, 0, '', { fontFamily: getContext(scene.game).theme.displayFamily, fontSize: '40px', fontStyle: '800', color: '#ffffff', stroke: css(PALETTE.ink), strokeThickness: 10 })
       .setOrigin(0.5)
       .setVisible(false);
     world.add([this.finishGlow, this.finishBand, this.finishText]);
@@ -253,7 +254,8 @@ export class ShaftView {
     for (const s of this.start) s.img.setVisible(s.index >= first && s.index <= last);
     let baked = false;
     for (let k = first; k <= last + 1; k++) {
-      if (k < START_CHUNKS - 1) continue;
+      // (Tall screens see below the first start chunk while the spark waits at the bottom.)
+      if (k >= -1 && k < START_CHUNKS - 1) continue;
       let slot: Slot | null = null;
       for (const s of this.pool) if (s.index === k) slot = s;
       if (slot) {

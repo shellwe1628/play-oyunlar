@@ -1,26 +1,25 @@
 Thank you for reviewing Sparkrise.
 
 NEW IN THIS VERSION (nothing hidden, nothing switched on remotely)
-- "New version available" card: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only, no user data). Only when a newer version is live on the App Store does a card appear with "Update" (opens this app's App Store page) and "Later". It cannot appear for the version under review, because no newer version is live.
-- Ratings use Apple's own SKStoreReviewController / AppStore.requestReview prompt only, after about 15 minutes of play, at a happy moment (a level finished), at most once every 45 days. There is no rating prompt of our own.
-- The main menu has a "Rate" link beside Privacy that opens this app's App Store review page.
-- The game now fills tall screens. After "Continue", the spark runs slow for two seconds and blinks so the player is not knocked out at once.
+- New artwork, lettering and motion on every screen. Levels, controls and progress are unchanged.
+- Power-ups in Endless and Dive: a shield (takes one hit), a gem magnet and slow time. They hang in the shaft, the first one from about 200 m up. Each has three upgrades, bought with gems earned in play: Shop > Powers.
+- Weekly gifts: one gift for each calendar day the player opens the game (gems; on day 7 a trail). The packet button is on the title screen. A missed day costs nothing.
 
 ACCOUNT, SERVER, CONTENT
 - No account, no login and no sign-in is needed to play. There is no server of ours and no remote configuration: the whole game is bundled in the app and works offline. Progress is saved on the device only.
 - Every player gets the same features. Nothing is unlocked, switched on or changed remotely; levels, worlds and modes open only through play on the device.
-- No real-money purchases. Gems are earned in play and only unlock cosmetic trails and spark shapes.
+- No real-money purchases. Gems are earned in play and only unlock cosmetic trails, spark shapes and the power-up upgrades.
 - This build removes the developer test code (test hooks and URL switches) that earlier builds still contained.
 
 CONTROLS
 - Hold anywhere to fly up and right, let go to fly up and left. A tap after a crash restarts the level.
 
 HOW TO REACH EVERY MODE AND SCREEN
-- The app opens on the title screen with the current level ready; a touch starts it. The deck under it holds Levels, Shop, Endless, Dive and Daily. At the top: the rank chip (its badge and rank name; it opens Ranks), the Privacy link and the sound button.
+- The app opens on the title screen with the current level ready; a touch starts it. Below it are Levels, Shop, Endless, Dive and Daily, the weekly gifts button and the small Privacy link. At the top: the rank chip (it opens Ranks) on the left; quests, ranking, vibration and sound on the right.
 - Levels: 50 levels in 5 worlds of 10; level 10, 20, 30, 40 and 50 are boss finales. A world opens when the last level of the world before it is finished and the star total is reached: world 2 at 15 stars, world 3 at 36, world 4 at 60, world 5 (Vortex) at 80 stars after level 40. Each level gives up to 3 stars (finish, all 3 gems in one run, finish without a near miss).
 - World 5 (levels 41-50) turns the camera view (upside down, sideways, leaning, swaying, zooming). Each turn is announced on screen before it starts; the controls stay the same.
 - Endless and Dive open once level 3 is finished (before that their cards show a lock and say so). Dive is the endless shaft seen upside down.
-- Shop: trails and spark shapes for gems, with a live preview and a free one-run try. Five trails can only be earned (by rank, a 7-day daily streak, 5 clean levels, finishing world 4, finishing world 5).
+- Shop: trails and spark shapes for gems, with a live preview and a free one-run try, and the upgrades of the three power-ups. Six trails can only be earned (by rank, a 7-day daily streak, 5 clean levels, finishing world 4, finishing world 5, the seventh weekly gift).
 - Ranks: the ladder, records and feats, and the online button.
 
 DATE BASED CONTENT
@@ -34,4 +33,4 @@ ONLINE RANKING (OPTIONAL)
 - Game Center only: title screen > rank chip (Ranks) > the globe button (top right). There is no age question on iPhone. Game Center is not started before the player taps Sign in there; Apple's own sign-in appears if the device is not signed in. Scores go only to Game Center. Nothing else in the game needs a sign-in.
 
 PRIVACY
-- The privacy policy is linked from the title screen (Privacy, top centre) and from the online panel.
+- The privacy policy is linked from the title screen (Privacy) and from the online panel.

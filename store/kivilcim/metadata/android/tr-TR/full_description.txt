@@ -22,8 +22,8 @@ BEŞ DÜNYA, ELLİ BÖLÜM
 • Girdap, 40. bölümden sonra 80 yıldızın olunca açılır.
 
 İZLER
-• Sıradan'dan Mitik'e 23 iz: basit bir şeritten kıvılcımlara, şimşeklere, kuzey ışıklarına, galaksilere ve renk değiştiren en üst seviyelere.
-• Beşi yalnızca kazanılır: rütbeyle, günlük seriyle, temiz koşularla ve son iki dünyayı bitirerek.
+• Sıradan'dan Mitik'e 24 iz: basit bir şeritten kıvılcımlara, şimşeklere, kuzey ışıklarına, galaksilere ve renk değiştiren en üst seviyelere.
+• Altısı yalnızca kazanılır: rütbeyle, günlük seriyle, temiz koşularla, son iki dünyayı bitirerek ve yedi günlük hediyeyle.
 • Sekiz kıvılcım şekli. Mağazada her izi canlı izleyebilir, elmas harcamadan önce bir tur deneyebilirsin. Elmaslar oynayarak kazanılır; izler yalnızca görünüş içindir.
 
 İLERLEMEN
@@ -35,8 +35,10 @@ BEŞ DÜNYA, ELLİ BÖLÜM
 DİĞER MODLAR
 • Sonsuz: kuyu hiç bitmez, hız yavaş yavaş artar. Ne kadar yükseğe çıkabilirsin?
 • Dalış: baş aşağı görülen sonsuz bir kuyu; tırmanmak yerine düşersin.
+• İkisinde de güçlendiriciler: bir çarpmayı karşılayan kalkan, elmas mıknatısı ve yavaş zaman. Kazandığın elmaslarla her birini üç kez yükselt.
 • Sonsuz ve Dalış 3. bölümden sonra açılır.
 • Günlük kuyu: her gün yeni bir kuyu; her gün dönersen seri ödülü kazanırsın.
+• Haftalık hediyeler: oynadığın her gün için bir hediye. Gün kaçırırsan kaldığın yerden sürer.
 
 BİLMEKTE FAYDA VAR
 • İnternetsiz oynanır. Hesap gerekmez.

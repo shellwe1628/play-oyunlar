@@ -108,19 +108,20 @@ export default {
   seed: 1,
 
   look: {
-    bg: ['#3a0f6e', '#14062b'],
-    band: ['#ffffff'],
-    accent: '#3ff6ff',
-    ink: '#14062b',
-    text: '#ffffff',
-    stroke: 12,
-    frame: '#3ff6ffaa',
+    bg: ['#4b1d63', '#1a0838'],
+    band: ['#321a4c'],
+    accent: '#ffd257',
+    ink: '#1a0838',
+    text: '#fff3e0',
+    stroke: 10,
+    font: { family: 'Shrikhand', weight: 400, files: { latin: 'games/kivilcim/src/fonts/shrikhand-latin-400-normal.woff2', 'latin-ext': 'games/kivilcim/src/fonts/shrikhand-latin-ext-400-normal.woff2' } },
+    frame: '#ffd25788',
     pattern: 'neon',
-    ribbons: ['#3ff6ff', '#ff4fa3', '#ffe14d'],
+    ribbons: ['#ff8a24', '#ffd257', '#d8431a'],
   },
 
   // Icon: a glowing four-point spark at the top of its zigzag trail, in the family frame.
-  icon: { emblem: 'spark', bg: ['#ff4fa3', '#5a1aa8'], glow: '#ffe66b', mono: true },
+  icon: { emblem: 'spark', bg: ['#6a2a86', '#1a0838'], glow: '#ff8a24', mono: true, colors: { trail: '#ff6a1f' } },
 
   async stage(load) {
     const M = await loadMods(load);
@@ -182,7 +183,7 @@ export default {
       // Level 34 (Void Gate): the mirror twin flies the other side; the prism trail at flow ×2+.
       id: 'trail',
       save: 'prism',
-      caption: { 'en-US': `Collect 23 trails, ${keep('up to mythic')}`, 'tr-TR': '23 iz topla, mitik olanlara kadar' },
+      caption: { 'en-US': `Collect 24 trails, ${keep('up to mythic')}`, 'tr-TR': '24 iz topla, mitik olanlara kadar' },
       async run(g) {
         await startMode(g, 'level', 34);
         await fly(g, 'L34', at('L34', 0.66));
@@ -251,14 +252,20 @@ export default {
       },
     },
     {
-      id: 'ranks',
-      save: 'aurora',
-      caption: { 'en-US': 'Climb 12 ranks and earn 23 feats', 'tr-TR': '12 rütbeyi tırman, 23 başarımı topla' },
+      // Endless, flown by the game's autopilot to the first power-up it meets: taken in the run itself.
+      id: 'powers',
+      save: 'sunset',
+      caption: { 'en-US': `Shield, magnet, slow time: ${keep('climb further')}`, 'tr-TR': `Kalkan, mıknatıs, yavaş zaman: ${keep('daha yükseğe')}` },
       async run(g) {
-        await g.run(600, 100);
-        await g.act('ranks');
-        await g.scene('ranks');
-        await g.run(1200, 100);
+        await startMode(g, 'endless', 1);
+        await g.act('autopilot', true);
+        for (let i = 0; i < 400; i++) {
+          await g.run(200, 100);
+          const d = await g.data();
+          if (d.power?.taken > 0) return g.run(450, 50);
+          if (d.phase === 'dead') break;
+        }
+        throw new Error('no power-up taken');
       },
     },
   ],

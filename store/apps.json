@@ -58,16 +58,16 @@
         "en-US": "Sparkrise",
         "tr-TR": "Kıvılcım"
       },
-      "versionName": "0.1.0",
+      "versionName": "1.1.0",
       "platform": "capacitor",
-      "background": "#1b1f3b",
+      "background": "#1a0838",
       "icon": {
-        "background": "#1a0f2e",
-        "accent": "#ff4fa3"
+        "background": "#1a0838",
+        "accent": "#ff8a24"
       },
       "releaseNotes": {
-        "en-US": "First release. Fifty one-touch neon levels in five worlds, with Endless, Dive and a daily shaft.",
-        "tr-TR": "İlk sürüm. Beş dünyada elli tek dokunuşluk neon bölüm; Sonsuz, Dalış ve günlük kuyu modlarıyla."
+        "en-US": "A big update: a brand new look, a fireworks maker's night where every bar is a burning fuse, with new motion on every screen. Power-ups in Endless and Dive: shield, magnet and slow time, each with three upgrades. A gift for each day you play, and a new trail on day seven.",
+        "tr-TR": "Büyük güncelleme: baştan yeni görünüm; bir havai fişek ustasının gecesi, her çubuk yanan bir fitil ve her ekranda yeni hareketler. Sonsuz ve Dalış'ta güçlendiriciler: kalkan, mıknatıs ve yavaş zaman, her biri üç kez yükseltilir. Oynadığın her gün için bir hediye, yedinci gün yeni bir iz."
       },
       "playGames": {
         "appId": "219939713455",
@@ -78,7 +78,7 @@
       },
       "ios": {
         "appleId": "6837637999",
-        "version": "1.0.3",
+        "version": "1.1.0",
         "gameCenter": {
           "boards": {
             "rank": "com.playoyunlar.sparkrise.rank",

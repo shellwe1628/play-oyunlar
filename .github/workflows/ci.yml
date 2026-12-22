@@ -12,19 +12,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: list
-        run: echo "list=$(ls -d games/*/ | xargs -n1 basename | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+        # Kıvılcım's flights take longer than one job may: four parts, each its own job.
+        run: |
+          ls -d games/*/ | xargs -n1 basename | jq -Rnc '[inputs
+            | if . == "kivilcim" then (range(1; 5) as $n | {game: ., name: "\(.) \($n) of 4", file: "\(.)-\($n)", args: "--shard=\($n)/4"})
+              else {game: ., name: ., file: ., args: ""} end]' | sed 's/^/list=/' >> "$GITHUB_OUTPUT"
 
-  # One job per game: Kıvılcım's end-to-end flights alone take about 18 minutes here, and all
-  # games in a row ran into the 30-minute limit.
+  # One job per game: all games in a row ran into the 30-minute limit.
   gate:
     needs: games
-    name: gate (${{ matrix.game }})
+    name: gate (${{ matrix.part.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        game: ${{ fromJSON(needs.games.outputs.list) }}
+        part: ${{ fromJSON(needs.games.outputs.list) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,11 +38,11 @@ jobs:
       # The runner has no preinstalled browser; install the Chromium matching the pinned
       # @playwright/test version (locally the gate uses the machine's preinstalled one).
       - run: npx playwright install --with-deps chromium
-      - run: npm run gate -- ${{ matrix.game }}
+      - run: npm run gate -- ${{ matrix.part.game }} ${{ matrix.part.args }}
       - name: Upload smoke screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-screenshots-${{ matrix.game }}
-          path: games/${{ matrix.game }}/tests/artifacts/*.png
+          name: smoke-screenshots-${{ matrix.part.file }}
+          path: games/${{ matrix.part.game }}/tests/artifacts/*.png
           if-no-files-found: ignore

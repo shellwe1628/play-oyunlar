@@ -1,4 +1,4 @@
-import { badge, type Button, button, cssColor, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, STORE_BUILD, vibrateButton } from '@oyun/core';
+import { badge, type Button, button, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, STORE_BUILD, vibrateButton } from '@oyun/core';
 import { storeReviewUrl, type PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { badgeKey } from '../art/badges';
@@ -11,10 +11,11 @@ import { openOnline, PRIVACY_URL } from '../online';
 import { backgroundAware, session } from '../session';
 import { claimableCount } from '../sim/challenges';
 import { at, FOSSIL_BY_ID, FOSSILS, LAYERS, RANKS, TIERS, type Fossil } from '../sim/data';
-import { fossilKey, PALETTE } from '../textures';
+import { LITH, lithKey } from '../art/lithology';
+import { fossilKey, FRAME, PALETTE, SKY } from '../textures';
 import { SCENES } from './keys';
 import { today } from './progress';
-import { big, cardRow, fitText, fossilName, hitZone, oddsText, onPaper, outlined } from './ui';
+import { big, fitText, fossilName, hitZone, oddsText, onPaper, outlined, slab } from './ui';
 
 /** Linear mix of two 0xRRGGBB colours. */
 function mix(a: number, b: number, t: number): number {
@@ -97,7 +98,7 @@ export class MenuScene extends MenuShell {
     const pitH = Math.max(180, Math.min(330, pitBottom - pitTop));
     const pitY = pitBottom - pitH / 2;
 
-    this.drawSky(surfaceY, motion);
+    this.drawSky(surfaceY);
     this.drawStrata(surfaceY, sim.unlocked, sim.layer, motion);
     this.chips = new Particles(this, 40, 60);
     this.drawSurface(surfaceY, motion);
@@ -148,10 +149,8 @@ export class MenuScene extends MenuShell {
   private skyButton(x: number, y: number, art: Phaser.GameObjects.GameObject, captionKey: string, waiting: string, onTap: () => void): void {
     const c = this.add.container(x, y).setDepth(50);
     const g = this.add.graphics();
-    g.fillStyle(PALETTE.shadow, 0.3).fillCircle(0, 9, 42);
-    g.fillStyle(PALETTE.teal, 1).fillCircle(0, 5, 42);
-    g.fillStyle(PALETTE.paper, 1).fillCircle(0, 0, 42);
-    const caption = fitText(outlined(this, 0, 62, this.t(captionKey), 24, 0xffffff, 6), 110);
+    slab(g, -44, -44, 88, 80, PALETTE.paper, 8, 26);
+    const caption = fitText(label(this, 0, 62, this.t(captionKey), { size: 25, color: PALETTE.ink }), 112);
     c.add([g, art, caption]);
     if (waiting) {
       c.add(badge(this, 32, -30, waiting));
@@ -170,9 +169,9 @@ export class MenuScene extends MenuShell {
     sim.refreshChallenges(today());
     const ready = claimableCount(sim.challenges);
     const g = this.add.graphics();
-    g.fillStyle(PALETTE.gold, 1).fillRoundedRect(-19, -24, 38, 48, 6);
-    g.fillStyle(0xffffff, 1).fillRoundedRect(-14, -18, 28, 37, 3);
-    g.fillStyle(PALETTE.teal, 1).fillRoundedRect(-9, -29, 18, 10, 3);
+    g.fillStyle(PALETTE.gold, 1).fillRect(-19, -24, 38, 48);
+    g.fillStyle(0xffffff, 1).fillRect(-14, -18, 28, 37);
+    g.fillStyle(PALETTE.teal, 1).fillRect(-9, -29, 18, 10);
     for (let i = 0; i < 3; i++) {
       const ly = -10 + i * 11;
       g.lineStyle(4, PALETTE.mint, 1).lineBetween(-10, ly, -7, ly + 4).lineBetween(-7, ly + 4, -1, ly - 4);
@@ -209,28 +208,18 @@ export class MenuScene extends MenuShell {
 
   // ---------------------------------------------------------------- backdrop
 
-  private drawSky(surfaceY: number, motion: boolean): void {
+  private drawSky(surfaceY: number): void {
     const { width } = this.layout;
     const g = this.add.graphics().setDepth(-30);
-    const steps = 56;
-    for (let i = 0; i < steps; i++) {
-      const t = i / (steps - 1);
-      const c = t < 0.6 ? mix(0x4fb3d9, 0x9adbe6, t / 0.6) : mix(0x9adbe6, 0xffe9c2, (t - 0.6) / 0.4);
-      g.fillStyle(c, 1).fillRect(0, (surfaceY * i) / steps, width, surfaceY / steps + 1);
-    }
-    // the morning sun behind the hills
-    const sunX = width * 0.74;
-    const sunY = surfaceY - 70;
-    const halo = this.add.image(sunX, sunY, 'glow').setTint(0xfff0b8).setScale(3.6).setAlpha(0.6).setDepth(-29);
-    g.fillStyle(0xffd257, 1).fillCircle(sunX, sunY, 46);
-    g.fillStyle(0xfff3c4, 0.8).fillCircle(sunX - 10, sunY - 10, 26);
-    if (motion) this.tweens.add({ targets: halo, scale: 4, alpha: 0.45, duration: 2600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    // four flat bands, no gradient: the sky of a printed map
+    for (let i = 0; i < 4; i++) g.fillStyle(mix(SKY.high, SKY.low, i / 3), 1).fillRect(0, (surfaceY * i) / 4, width, surfaceY / 4 + 1);
+    g.fillStyle(SKY.sun, 1).fillCircle(width * 0.57, surfaceY - 78, 46);
     // drifting clouds
     for (let i = 0; i < 3; i++) {
       const c = this.add.container(width * (0.15 + i * 0.36), surfaceY * (0.28 + i * 0.17)).setDepth(-27);
       const cg = this.add.graphics();
-      cg.fillStyle(0xffffff, 0.75 - i * 0.12);
-      cg.fillEllipse(0, 0, 120, 30).fillEllipse(-34, -10, 60, 34).fillEllipse(22, -14, 70, 40);
+      cg.fillStyle(0xffffff, 0.8 - i * 0.12);
+      cg.fillRect(-60, 0, 120, 9).fillRect(-34, -11, 82, 9).fillRect(-84, 11, 70, 7);
       c.add(cg);
       c.setScale(0.8 + i * 0.2);
       this.clouds.push({ c, speed: 6 + i * 4 });
@@ -246,8 +235,8 @@ export class MenuScene extends MenuShell {
       pts.push(new Phaser.Math.Vector2(width, surfaceY + 2), new Phaser.Math.Vector2(0, surfaceY + 2));
       hills.fillStyle(color, 1).fillPoints(pts, true);
     };
-    ridge(surfaceY - 12, 70, 0.45, 1.3, 0x8fc6a0);
-    ridge(surfaceY + 2, 44, 0.7, 4.1, 0x5fa574);
+    ridge(surfaceY - 12, 70, 0.45, 1.3, SKY.hill);
+    ridge(surfaceY + 2, 44, 0.7, 4.1, SKY.hillNear);
   }
 
   private drawStrata(surfaceY: number, unlocked: number, current: number, motion: boolean): void {
@@ -261,24 +250,16 @@ export class MenuScene extends MenuShell {
       for (let k = 0; k <= 16; k++) pts.push(new Phaser.Math.Vector2((width * k) / 16, y + Math.sin(k * 0.8 + i * 1.7) * 6 + Math.sin(k * 2.3 + i) * 3));
       return pts;
     };
-    LAYERS.forEach((layer, i) => {
+    LAYERS.forEach((_, i) => {
       const y = top + i * bandH;
       const open = i <= unlocked;
-      const base = at(layer.bands, 1);
-      const depthDark = mix(base, PALETTE.shadow, 0.04 + (i / LAYERS.length) * 0.2);
-      const color = open ? depthDark : mix(base, PALETTE.night, 0.62);
+      const color = open ? at(FRAME, i) : mix(at(FRAME, i), PALETTE.night, 0.66);
       const pts = edge(y, i);
       pts.push(new Phaser.Math.Vector2(width, height), new Phaser.Math.Vector2(0, height));
       g.fillStyle(color, 1).fillPoints(pts, true);
-      // a lighter seam along the top of each stratum
-      g.lineStyle(3, 0xffffff, open ? 0.12 : 0.04).strokePoints(edge(y, i), false);
-      // pebbles and grains
-      for (let k = 0; k < 9; k++) {
-        const px = r() * width;
-        const py = y + 10 + r() * (bandH - 16);
-        const tone = r() > 0.5 ? mix(color, 0xffffff, 0.18) : mix(color, PALETTE.shadow, 0.35);
-        g.fillStyle(tone, 0.9).fillEllipse(px, py, 8 + r() * 16, 5 + r() * 8);
-      }
+      // the contact line, and the rock's pattern under it
+      g.lineStyle(3, PALETTE.ink, 0.7).strokePoints(edge(y, i), false);
+      this.add.tileSprite(0, y + 11, width, bandH - 12, lithKey(i)).setOrigin(0).setTileScale(Math.min(1, (bandH - 12) / LITH)).setAlpha(open ? 0.2 : 0.3).setDepth(-20);
       // one buried fossil per stratum, at the edges where nothing covers it
       const f = FOSSILS.find((x) => x.layer === i);
       if (f) {
@@ -297,12 +278,12 @@ export class MenuScene extends MenuShell {
     }
     const my = top + (current + 0.5) * bandH;
     const marker = this.add.graphics().setDepth(-17);
-    marker.fillStyle(PALETTE.coral, 1).fillTriangle(0, -14, 0, 14, 22, 0);
+    marker.fillStyle(PALETTE.yellow, 1).fillTriangle(0, -14, 0, 14, 22, 0);
     marker.lineStyle(3, PALETTE.shadow, 0.8).strokeTriangle(0, -14, 0, 14, 22, 0);
     marker.setPosition(26, my);
     if (motion) this.tweens.add({ targets: marker, x: 34, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // twinkles in the rock
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 4; i++) {
       const sx = i % 2 === 0 ? 44 + r() * 50 : width - 44 - r() * 50;
       const sy = top + 40 + r() * (height - top - 80);
       const s = this.add.image(sx, sy, 'spark').setScale(0).setTint(i % 3 === 0 ? 0xbfe8ff : 0xfff0b0).setDepth(-16);
@@ -318,9 +299,9 @@ export class MenuScene extends MenuShell {
     const pts: Phaser.Math.Vector2[] = [];
     for (let k = 0; k <= 36; k++) pts.push(new Phaser.Math.Vector2((width * k) / 36, surfaceY - 6 - (k % 2) * 6 - Math.sin(k * 0.7) * 2));
     pts.push(new Phaser.Math.Vector2(width, surfaceY + 16), new Phaser.Math.Vector2(0, surfaceY + 16));
-    g.fillStyle(0x4f9a3e, 1).fillPoints(pts, true);
-    g.fillStyle(0x7cc24f, 1).fillRect(0, surfaceY - 2, width, 8);
-    g.fillStyle(0x3a7532, 1).fillRect(0, surfaceY + 10, width, 6);
+    g.fillStyle(0x6b7a34, 1).fillPoints(pts, true);
+    g.fillStyle(0x8c9a4a, 1).fillRect(0, surfaceY - 2, width, 8);
+    g.fillStyle(0x4f5a28, 1).fillRect(0, surfaceY + 10, width, 6);
     // a spoil heap where the assistant digs
     g.fillStyle(0x7a4b2a, 1).fillEllipse(376, surfaceY + 2, 110, 40);
     g.fillStyle(0x9b6a3f, 1).fillEllipse(370, surfaceY - 4, 76, 24);
@@ -339,36 +320,16 @@ export class MenuScene extends MenuShell {
 
   private drawTitle(top: number, motion: boolean): void {
     const { cx, width } = this.layout;
-    const titleY = top + 136;
+    const titleY = top + 140;
     const c = this.add.container(cx, titleY).setDepth(30);
-    const text = this.t('menu.title');
-    const shadow = label(this, 0, 9, text, { size: 96, color: PALETTE.deep });
-    const main = label(this, 0, 0, text, { size: 96, color: PALETTE.paper });
-    main.setStroke(cssColor(PALETTE.deep), 16);
-    shadow.setStroke(cssColor(PALETTE.night), 16);
-    const maxW = width - 250;
-    fitText(main, maxW);
-    fitText(shadow, maxW);
-    c.add([shadow, main]);
-    // field tag under the title: the promise of the game
-    const tagY = 88;
-    const tag = label(this, 14, tagY, this.t('menu.tagline'), { size: 28, color: PALETTE.ink });
-    fitText(tag, width - 150);
-    const tw = tag.displayWidth + 70;
-    const tg = this.add.graphics();
-    tg.fillStyle(PALETTE.shadow, 0.45).fillRoundedRect(-tw / 2, tagY - 26 + 5, tw, 52, 26);
-    tg.fillStyle(PALETTE.paper, 1).fillRoundedRect(-tw / 2, tagY - 26, tw, 52, 26);
-    tg.fillStyle(PALETTE.coral, 1).fillCircle(-tw / 2 + 26, tagY, 9);
-    tg.fillStyle(PALETTE.paper, 1).fillCircle(-tw / 2 + 26, tagY, 4);
-    const tagC = this.add.container(0, 0, [tg, tag]);
-    c.add(tagC);
+    // set like the title of a map sheet: ink on the sky, one plain line under it
+    const main = fitText(label(this, 0, 0, this.t('menu.title'), { size: 88, color: PALETTE.ink, display: true }), width - 290);
+    const tag = fitText(label(this, 0, 74, this.t('menu.tagline'), { size: 31, color: PALETTE.ink }), width - 150);
+    c.add([main, tag]);
     if (!motion) return;
-    c.y = -160;
-    this.tweens.add({ targets: c, y: titleY, duration: 900, ease: 'Bounce.easeOut' });
-    tagC.setAlpha(0);
-    tagC.y = 24;
-    this.tweens.add({ targets: tagC, alpha: 1, y: 0, duration: 420, delay: 700, ease: 'Cubic.easeOut' });
-    this.tweens.add({ targets: [main, shadow], scale: main.scale * 1.03, duration: 1800, delay: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    c.y = titleY - 40;
+    c.setAlpha(0);
+    this.tweens.add({ targets: c, y: titleY, alpha: 1, duration: 320, ease: 'Cubic.easeOut' });
   }
 
   // ---------------------------------------------------------------- hero: the excavation pit
@@ -406,24 +367,24 @@ export class MenuScene extends MenuShell {
       const y = fy * ry;
       const w = halfW(y);
       g.lineBetween(cx - w, cy + y, cx + w, cy + y);
-      g.fillStyle(PALETTE.coral, 1).fillCircle(cx - w, cy + y, 6).fillCircle(cx + w, cy + y, 6);
+      g.fillStyle(PALETTE.yellow, 1).fillCircle(cx - w, cy + y, 6).fillCircle(cx + w, cy + y, 6);
     }
     for (const fx of [-0.52, 0.52]) {
       const x = fx * rx;
       const hh = ry * 0.97 * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2));
       g.lineBetween(cx + x, cy - hh, cx + x, cy + hh);
-      g.fillStyle(PALETTE.coral, 1).fillCircle(cx + x, cy - hh, 6).fillCircle(cx + x, cy + hh, 6);
+      g.fillStyle(PALETTE.yellow, 1).fillCircle(cx + x, cy - hh, 6).fillCircle(cx + x, cy + hh, 6);
     }
     // the find itself
     const show = this.add.container(cx, cy - 6).setDepth(4);
     const scale = Math.min(1.15, (h * 0.62) / 160);
     if (best) {
       const tier = at(TIERS, best.tier);
-      const glow = this.add.image(0, 0, 'glow').setTint(tier.color).setScale(2.4).setAlpha(0.55);
+      const glow = this.add.image(0, 0, 'glow').setTint(tier.color).setScale(2).setAlpha(0.4);
       show.add(glow);
       show.add(this.add.image(0, 0, fossilKey(best.id)).setScale(scale));
       addCardLife(this, show, best.tier, 160 * scale, 160 * scale, 1);
-      if (motion) this.tweens.add({ targets: glow, alpha: 0.85, scale: 2.7, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      if (motion) this.tweens.add({ targets: glow, alpha: 0.6, scale: 2.2, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     } else {
       show.add(this.add.image(0, 0, fossilKey('topsoil-12')).setScale(scale).setTint(0x120a06).setAlpha(0.9));
       show.add(outlined(this, 0, 0, '?', 84, PALETTE.paper, 10).setAlpha(0.9));
@@ -472,23 +433,16 @@ export class MenuScene extends MenuShell {
     const w = Math.min(540, this.layout.width - 140);
     const c = this.add.container(cx, cy).setDepth(8);
     const g = this.add.graphics();
-    cardRow(g, -w / 2, -h / 2, w, h, PALETTE.paper, PALETTE.teal, 22);
-    for (const sx of [-1, 1]) {
-      g.fillStyle(PALETTE.tealLight, 1).fillCircle(sx * (w / 2 - 26), 0, 7);
-      g.fillStyle(PALETTE.deep, 1).fillCircle(sx * (w / 2 - 26), 0, 3);
-    }
+    slab(g, -w / 2, -h / 2, w, h, PALETTE.paper, 7, 22);
     c.add(g);
-    const textW = w - 110;
+    const textW = w - 56;
     if (best) {
-      const tier = at(TIERS, best.tier);
-      const head = label(this, 0, -20, this.t('menu.rarestTitle'), { size: 22, color: PALETTE.inkSoft });
-      const line = label(this, 0, 14, `${fossilName(this, best)} · ${oddsText(this, best.odds)}`, { size: 32, color: PALETTE.ink });
-      fitText(head, textW);
-      fitText(line, textW);
-      const dot = this.add.graphics();
-      dot.fillStyle(tier.color, 1).fillCircle(-head.displayWidth / 2 - 16, -20, 7);
-      dot.lineStyle(2, PALETTE.ink, 0.6).strokeCircle(-head.displayWidth / 2 - 16, -20, 7);
-      c.add([head, line, dot]);
+      // a specimen label: what it is on the left, how rare on the right
+      const odds = fitText(label(this, textW / 2, 0, oddsText(this, best.odds), { size: 34, color: best.tier === 0 ? PALETTE.ink : onPaper(at(TIERS, best.tier).color), display: true }).setOrigin(1, 0.5), 200);
+      const room = textW - odds.displayWidth - 24;
+      const head = fitText(label(this, -textW / 2, -22, this.t('menu.rarestTitle'), { size: 24, color: PALETTE.inkSoft }).setOrigin(0, 0.5), room);
+      const line = fitText(label(this, -textW / 2, 14, fossilName(this, best), { size: 34, color: PALETTE.ink }).setOrigin(0, 0.5), room);
+      c.add([head, line, odds]);
     } else {
       const line = label(this, 0, -2, this.t('menu.noFind'), { size: 28, color: PALETTE.ink, wrap: textW });
       if (line.height > h - 30) fitText(line, textW);
@@ -496,55 +450,35 @@ export class MenuScene extends MenuShell {
     }
     if (!motion) return;
     c.setAlpha(0);
-    c.y = cy + 40;
-    this.tweens.add({ targets: c, alpha: 1, y: cy, duration: 450, delay: 520, ease: 'Cubic.easeOut' });
+    c.y = cy + 20;
+    this.tweens.add({ targets: c, alpha: 1, y: cy, duration: 260, delay: 120, ease: 'Cubic.easeOut' });
   }
 
   // ---------------------------------------------------------------- buttons
 
   private drawPlay(cx: number, cy: number, h: number, motion: boolean): void {
     const w = Math.min(520, this.layout.width - 120);
-    const glow = this.add.image(cx, cy, 'glow').setTint(0xffc35a).setScale((w * 1.5) / 128, (h * 2.2) / 128).setAlpha(0.35).setDepth(9);
     this.playButton = button(this, cx, cy, '', () => this.play(), { hotkey: 'ENTER', width: w, height: h });
     this.playButton.setDepth(10);
     const pick = this.add.image(-w / 2 + 92, -4, 'pick-0').setScale(0.78).setAngle(-15);
-    const text = fitText(label(this, 46, -6, this.t('core.play'), { size: 72, color: 0xffffff }), w - 230);
-    const sheen = this.add.image(-w / 2, -6, 'sheen').setScale(0.9, (h * 0.8) / 420).setRotation(0.32).setAlpha(0);
-    this.playButton.put([pick, text, sheen]);
+    const text = fitText(label(this, 46, -4, this.t('core.play'), { size: 68, color: PALETTE.ink, display: true }), w - 230);
+    this.playButton.put([pick, text]);
     if (!motion) return;
-    this.tweens.add({ targets: glow, alpha: 0.7, scaleX: (w * 1.7) / 128, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    // the pick taps the slab, then a shine runs across it
+    // the pick taps the slab now and then
     this.tweens.add({ targets: pick, angle: -50, duration: 180, yoyo: true, repeat: 1, repeatDelay: 80, delay: 1800, loop: -1, loopDelay: 2200, ease: 'Quad.easeIn' });
-    this.tweens.addCounter({
-      from: 0,
-      to: 1,
-      duration: 900,
-      delay: 1300,
-      repeat: -1,
-      repeatDelay: 2500,
-      onUpdate: (tw) => {
-        const v = tw.getValue() ?? 0;
-        sheen.x = -w / 2 + 50 + v * (w - 100);
-        sheen.setAlpha(Math.sin(v * Math.PI) * 0.55);
-      },
-    });
-    this.playButton.setScale(0.2);
-    glow.setAlpha(0);
-    this.tweens.add({ targets: this.playButton, scale: 1, duration: 520, delay: 650, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: glow, alpha: 0.35, duration: 400, delay: 800 });
+    this.playButton.setScale(0.92).setAlpha(0);
+    this.tweens.add({ targets: this.playButton, scale: 1, alpha: 1, duration: 240, delay: 180, ease: 'Cubic.easeOut' });
   }
 
-  /** A paper card that is a button: a tinted well for the icon on the left, its title beside it. */
+  /** A chalk slab that is a button: art on the left, its title beside it. */
   private drawer(x: number, y: number, w: number, h: number, title: string, onTap: () => void, motion: boolean, side: -1 | 1): Button {
     const btn = button(this, x, y, '', onTap, { width: w, height: h, color: PALETTE.paper });
     btn.setDepth(10);
-    const g = this.add.graphics();
-    g.fillStyle(0xd6ebe8, 1).fillCircle(-w / 2 + 66, -8, 50);
-    const text = label(this, -w / 2 + 130, -56, title, { size: 32, color: PALETTE.ink }).setOrigin(0, 0.5);
-    btn.put([g, fitText(text, w - 150)]);
+    const text = label(this, -w / 2 + 132, -54, title, { size: 31, color: PALETTE.ink, display: true }).setOrigin(0, 0.5);
+    btn.put([fitText(text, w - 152)]);
     if (motion) {
       btn.x = x + side * (this.layout.width * 0.6);
-      this.tweens.add({ targets: btn, x, duration: 560, delay: 820 + (side > 0 ? 90 : 0), ease: 'Cubic.easeOut' });
+      this.tweens.add({ targets: btn, x, duration: 300, delay: 240 + (side > 0 ? 50 : 0), ease: 'Cubic.easeOut' });
     }
     return btn;
   }
@@ -553,13 +487,13 @@ export class MenuScene extends MenuShell {
     const ix = -w / 2 + 66;
     const iy = -8;
     const g = this.add.graphics();
-    const c = PALETTE.teal;
+    const c = PALETTE.ink;
     g.fillStyle(c, 1).fillTriangle(ix - 40, iy - 14, ix + 40, iy - 14, ix, iy - 38);
-    g.fillStyle(0xd6ebe8, 1).fillTriangle(ix - 24, iy - 18, ix + 24, iy - 18, ix, iy - 30);
+    g.fillStyle(PALETTE.paper, 1).fillTriangle(ix - 24, iy - 18, ix + 24, iy - 18, ix, iy - 30);
     g.fillStyle(c, 1).fillRect(ix - 38, iy - 14, 76, 7);
     for (let k = 0; k < 4; k++) g.fillRect(ix - 31 + k * 20, iy - 5, 8, 30);
     g.fillRect(ix - 40, iy + 25, 80, 6).fillRect(ix - 44, iy + 31, 88, 6);
-    g.fillStyle(PALETTE.coral, 1).fillCircle(ix, iy - 23, 4);
+    g.fillStyle(PALETTE.ink, 1).fillCircle(ix, iy - 23, 4);
     btn.put([g]);
     const left = -w / 2 + 132;
     const colW = w - 150;
@@ -567,8 +501,8 @@ export class MenuScene extends MenuShell {
     fitText(sub, colW);
     // the shelf fills up once the drawer has slid in
     const bar = progressBar(this, left + colW / 2, 18, colW, 18, { color: PALETTE.mint, background: PALETTE.paperLine, value: 0 });
-    fillBar(this, bar, found / FOSSILS.length, 700, 1450);
-    countTo(this, 0, found, 700, (v) => fitText(sub.setText(this.t('menu.species', { a: Math.round(v), b: FOSSILS.length })), colW), 16, 1450);
+    fillBar(this, bar, found / FOSSILS.length, 600, 560);
+    countTo(this, 0, found, 600, (v) => fitText(sub.setText(this.t('menu.species', { a: Math.round(v), b: FOSSILS.length })), colW), 16, 560);
     const where = label(this, left, 48, this.t(`layer.${at(LAYERS, layer).id}`), { size: 22, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
     fitText(where, colW);
     btn.put([sub, bar, where]);
@@ -587,7 +521,7 @@ export class MenuScene extends MenuShell {
     fitText(name, colW);
     const value = next ? (score - r.score) / (next.score - r.score) : 1;
     const bar = progressBar(this, left + colW / 2, 18, colW, 18, { color: r.color, background: PALETTE.paperLine, value: 0 });
-    fillBar(this, bar, Math.max(0, Math.min(1, value)), 700, 1550);
+    fillBar(this, bar, Math.max(0, Math.min(1, value)), 600, 620);
     const pts = label(this, left, 48, this.t('menu.points', { n: big(this, score) }), { size: 22, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
     fitText(pts, colW);
     btn.put([name, bar, pts]);

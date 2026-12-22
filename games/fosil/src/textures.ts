@@ -2,45 +2,76 @@ import { starTexture, type TextureRecipe } from '@oyun/core';
 import Phaser from 'phaser';
 import { drawFossil, FOSSIL_SIZE } from './art/fossils';
 import { FX_TEXTURES } from './art/fxTextures';
+import { LITHOLOGY } from './art/lithology';
 import { MAP_TEXTURES } from './art/mapTextures';
 import { FOSSILS } from './sim/data';
 
 /**
- * Game palette: a dig in daylight. Bone-white paper for cards, a petrol-teal frame around the site,
- * coral for the one main button, mint for luck. Saturated colours beyond these belong to the
- * rarity frames (TIERS in sim/data.ts); on paper they go through `onPaper` (scenes/ui.ts).
+ * Game palette: a geological map. Every layer has its own map colour (`FRAME`) and rock pattern
+ * (art/lithology.ts); lists are beds lying on each other. Fixed colours are few: bone for what is
+ * read, umber ink on it, amber for the one main button. Saturated colours beyond these
+ * belong to the rarity frames (TIERS in sim/data.ts); on bone they go through `onPaper`.
  */
 export const PALETTE = {
-  /** the frame: header, footer, page backgrounds */
-  night: 0x0c333a,
-  deep: 0x13505a,
-  teal: 0x1f7280,
-  tealLight: 0x63b3b8,
-  /** cards */
-  paper: 0xfff8ea,
-  paperDark: 0xf1e6cf,
-  paperLine: 0xdccca8,
-  /** text on paper */
-  ink: 0x17323a,
-  inkSoft: 0x546d75,
-  /** quiet text on the frame */
-  mist: 0xcfe5e2,
-  coral: 0xeb5534,
-  gold: 0xffc94d,
-  glint: 0xfff3b0,
-  /** luck, dust and dig power: bright on the frame, deep on paper */
-  luck: 0x5fe0ae,
-  luckInk: 0x0d7a58,
-  dust: 0xffbf47,
-  dustInk: 0xa85c00,
-  power: 0xff8a5c,
-  powerInk: 0xbd4020,
-  mint: 0x24a47c,
-  silhouette: 0x7d8f8f,
+  /** behind everything, and buttons that are not the main one */
+  night: 0x1d1510,
+  deep: 0x3a291d,
+  teal: 0x533c2b,
+  tealLight: 0x9c8064,
+  /** bone: beds, slabs, panels */
+  paper: 0xf1eadb,
+  paperDark: 0xe3d8c3,
+  paperLine: 0xc4b598,
+  /** text on bone */
+  ink: 0x2a1d14,
+  inkSoft: 0x5a493a,
+  /** quiet text on the map colours */
+  mist: 0xe6d9c2,
+  /** amber: the main button, "you are here", today */
+  yellow: 0xf2ae2e,
+  /** marker red: the pin, "new" */
+  coral: 0xb8452a,
+  gold: 0xf0bf5a,
+  glint: 0xffeab0,
+  /** luck, dust and dig power: bright on the map colours, deep on bone */
+  luck: 0xa9cf8c,
+  luckInk: 0x3f6b2c,
+  dust: 0xf0c15a,
+  dustInk: 0x8a5512,
+  power: 0xe39a63,
+  powerInk: 0x9c4420,
+  mint: 0x5f8040,
+  silhouette: 0x9a8b76,
   /** dust in the air */
   sand: 0xe9d2a8,
-  shadow: 0x06191d,
+  shadow: 0x150e09,
 } as const;
+
+/** The daytime sky over the dig: flat, like the rest of the map. */
+export const SKY = { high: 0xb9cfc6, low: 0xeedfbd, sun: 0xf2ae2e, hill: 0xa8a878, hillNear: 0x7d8650 } as const;
+
+/**
+ * Map colour of each layer, in LAYERS order: earth pigments (moss, slate, fired clay, umber, ochre),
+ * dark enough for white text. They mark a layer; the pages themselves all stand on `ROCK`.
+ */
+export const FRAME = [
+  0x55632f, // topsoil: moss
+  0x4d6570, // ice age: slate
+  0x8a4b2c, // cretaceous: fired clay
+  0x3d5a5e, // deep sea: wet shale
+  0x424629, // coal swamp: bog
+  0x8c5a1c, // amber forest: ochre
+  0x8a5a55, // salt caves: rose salt
+  0x64506b, // geode: smoky amethyst
+  0x7c3524, // magma: burnt sienna
+  0x47695a, // first seas: verdigris
+  0x3a4657, // abyss trench: slate blue
+  0x5a4f4c, // star crater: ash
+  0x5c3a4a, // time rift: garnet
+] as const;
+
+/** The rock every page is cut from: warm umber. */
+export const ROCK = 0x6b4a30;
 
 export const fossilKey = (id: string): string => `fossil-${id}`;
 
@@ -56,6 +87,7 @@ export const TEXTURES: readonly TextureRecipe[] = [
   ...fossilTextures,
   ...FX_TEXTURES,
   ...MAP_TEXTURES,
+  ...LITHOLOGY,
   starTexture('spark', 18, 4, 0xffffff, 0.28),
   {
     // rock chip debris

@@ -1,6 +1,12 @@
 /** Visual theme shared by core widgets. Colours are 0xRRGGBB numbers. */
 export interface Theme {
   fontFamily: string;
+  /** Face for titles, buttons and big numbers (`label(…, { display: true })`); default: fontFamily. */
+  displayFamily: string;
+  /** Multiplies every text size: a condensed face needs a little more to read the same. */
+  fontScale: number;
+  /** Shape of buttons, panels and tabs: rounded, or cut like a hewn slab (flat, no outline). */
+  corner: 'round' | 'cut';
   colors: {
     /** canvas background */
     background: number;
@@ -36,6 +42,9 @@ export interface Theme {
 
 export const DEFAULT_THEME: Theme = {
   fontFamily: '"Nunito", system-ui, sans-serif',
+  displayFamily: '"Nunito", system-ui, sans-serif',
+  fontScale: 1,
+  corner: 'round',
   colors: {
     background: 0x1b1f3b,
     surface: 0x2b3160,
@@ -57,12 +66,15 @@ export const DEFAULT_THEME: Theme = {
   depth: 10,
 };
 
-export type ThemeOverrides = { fontFamily?: string; radius?: number; depth?: number; colors?: Partial<Theme['colors']> };
+export type ThemeOverrides = { fontFamily?: string; displayFamily?: string; fontScale?: number; corner?: Theme['corner']; radius?: number; depth?: number; colors?: Partial<Theme['colors']> };
 
 export function resolveTheme(o: ThemeOverrides = {}): Theme {
   const c = o.colors ?? {};
   return {
     fontFamily: o.fontFamily ?? DEFAULT_THEME.fontFamily,
+    displayFamily: o.displayFamily ?? o.fontFamily ?? DEFAULT_THEME.displayFamily,
+    fontScale: o.fontScale ?? DEFAULT_THEME.fontScale,
+    corner: o.corner ?? DEFAULT_THEME.corner,
     radius: o.radius ?? DEFAULT_THEME.radius,
     depth: o.depth ?? DEFAULT_THEME.depth,
     colors: {

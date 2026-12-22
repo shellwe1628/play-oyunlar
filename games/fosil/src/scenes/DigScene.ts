@@ -10,7 +10,8 @@ import { badgeKey } from '../art/badges';
 import { challengeText, questText, today } from './progress';
 import { CHALLENGE_BY_ID, slotDone } from '../sim/challenges';
 import { Holds, type HoldWorld } from '../input/Holds';
-import { fossilKey, PALETTE } from '../textures';
+import { fossilKey, FRAME, PALETTE } from '../textures';
+import { lithKey } from '../art/lithology';
 import { shade } from '../art/fossils';
 import { addCardLife } from '../fx/CardLife';
 import { Helper } from '../fx/Helper';
@@ -26,7 +27,7 @@ import { Drawer } from './Drawer';
 import { WEEK_GRID, weekGrid } from './WeekCard';
 import { SCENES } from './keys';
 import { Reveal } from './Reveal';
-import { big, counted, fitText, fossilName, frameBand, hitZone, luckLine, mult, oddsText, onPaper, outlined } from './ui';
+import { big, counted, fitText, fossilName, FrameBand, hitZone, luckLine, mult, oddsText, onPaper, outlined, slab } from './ui';
 
 const BLOCK_W = 460;
 /** `?fx=0` switches the presentation layer off (for on/off comparisons; web builds only, never a store build); gameplay is identical. */
@@ -34,6 +35,8 @@ const FX_ON = STORE_BUILD || typeof location === 'undefined' || new URLSearchPar
 const HEADER = 280;
 /** Room for a chip's value beside its icon. */
 const CHIP_W = 140;
+/** First letter upper case, by the language's own rules (i → İ in Turkish). */
+const capital = (t: string, lang: string): string => t.charAt(0).toLocaleUpperCase(lang) + t.slice(1);
 /** Seconds without a touch before a rank-up ceremony may cover the screen. */
 const QUIET_BEFORE_CEREMONY = 1;
 const FOOTER = 362;
@@ -83,6 +86,7 @@ export class DigScene extends OyunScene {
   private chips!: Record<'power' | 'dust' | 'luck', Chip>;
   private comboBar!: ProgressBar;
   private comboText!: Phaser.GameObjects.Text;
+  private slabs: FrameBand[] = [];
   private layerTitle!: Phaser.GameObjects.Text;
   private arrows!: { left: Phaser.GameObjects.Graphics; right: Phaser.GameObjects.Graphics; lock: Phaser.GameObjects.Image; nudge: Phaser.GameObjects.Arc };
   private glint!: Phaser.GameObjects.Container;
@@ -341,19 +345,19 @@ export class DigScene extends OyunScene {
   private buildHeader(): void {
     const L = this.layout;
     const hy = L.top + 60;
-    frameBand(this, 0, this.site.top, 'bottom').setDepth(-2);
-    frameBand(this, this.site.bottom, L.height - this.site.bottom, 'top').setDepth(-2);
+    // header and footer are cut from the layer you dig in
+    this.slabs = [new FrameBand(this, 0, this.site.top, 'bottom', this.sim.layer, true), new FrameBand(this, this.site.bottom, L.height - this.site.bottom, 'top', this.sim.layer, true)];
+    for (const b of this.slabs) b.setDepth(-2);
     this.pauseButton = iconButton(this, L.left + 60, hy, 'pause', () => this.openPauseMenu());
-    this.layerTitle = label(this, L.cx, hy, '', { size: 46, color: 0xffffff });
+    this.layerTitle = label(this, L.cx, hy, '', { size: 40, color: 0xffffff, display: true });
     // the layer name opens the depth map (between the two arrows, which stay as a shortcut)
     hitZone(this, L.cx, hy, 240, 88, () => this.openMap());
     // arrows sit between the pause button (left edge) and the screen edge, clear of both
     const ax = 172;
     const arrow = (dir: -1 | 1): Phaser.GameObjects.Graphics => {
       const g = this.add.graphics({ x: L.cx + dir * ax, y: hy });
-      g.fillStyle(PALETTE.shadow, 0.35).fillCircle(0, 5, 33);
-      g.fillStyle(PALETTE.paper, 1).fillCircle(0, 0, 33);
-      g.fillStyle(PALETTE.coral, 1).fillTriangle(dir * 14, 0, -dir * 9, -15, -dir * 9, 15);
+      slab(g, -32, -33, 64, 60, PALETTE.paper, 6, 20);
+      g.fillStyle(PALETTE.ink, 1).fillTriangle(dir * 14, 0, -dir * 9, -15, -dir * 9, 15);
       hitZone(this, g.x, g.y, 92, 92, () => this.onTravel(this.sim.layer + dir));
       return g;
     };
@@ -369,18 +373,18 @@ export class DigScene extends OyunScene {
 
     // one bar, three readouts: icon on the left, then its name over its value (never under the icon)
     const cy = L.top + 152;
-    const barWidth = L.right - L.left - 32;
+    const barWidth = L.right - L.left;
     const cell = barWidth / 3;
     const plate = this.add.graphics({ x: L.cx, y: cy });
-    plate.fillStyle(PALETTE.shadow, 0.35).fillRoundedRect(-barWidth / 2, -40, barWidth, 94, 26);
-    plate.fillStyle(PALETTE.paperLine, 1).fillRoundedRect(-barWidth / 2, -40, barWidth, 88, 26);
-    plate.fillStyle(PALETTE.paper, 1).fillRoundedRect(-barWidth / 2, -46, barWidth, 88, 26);
-    for (const d of [-1, 1]) plate.fillStyle(PALETTE.paperLine, 1).fillRoundedRect(d * (cell / 2) - 1.5, -30, 3, 56, 1.5);
+    // a bed of chalk right across the header
+    plate.fillStyle(PALETTE.ink, 0.8).fillRect(-L.cx, -48, L.width, 94);
+    plate.fillStyle(PALETTE.paper, 1).fillRect(-L.cx, -46, L.width, 88);
+    for (const d of [-1, 1]) plate.fillStyle(PALETTE.paperLine, 1).fillRect(d * (cell / 2) - 1, -46, 2, 88);
     const mk = (i: -1 | 0 | 1, icon: string, color: number): Chip => {
       const left = L.cx + (i - 0.5) * cell;
       this.add.image(left + 38, cy - 2, icon).setScale(1.05);
       const caption = label(this, left + 70, cy - 24, '', { size: 22, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
-      const value = label(this, left + 70, cy + 12, '', { size: 38, color }).setOrigin(0, 0.5);
+      const value = label(this, left + 70, cy + 12, '', { size: 33, color, display: true }).setOrigin(0, 0.5);
       return { value, caption, last: '' };
     };
     this.chips = {
@@ -407,7 +411,7 @@ export class DigScene extends OyunScene {
 
   private buildFooter(): void {
     const L = this.layout;
-    this.strip = this.add.container(L.cx + 20, L.bottom - 306);
+    this.strip = this.add.container(L.cx + 20, L.bottom - 314);
     this.museumButton = button(this, L.cx - 168, L.bottom - 76, this.t('dig.museum'), () => this.leave(SCENES.museum), { width: 300, height: 104, fontSize: 40, variant: 'secondary' });
     this.upgradesButton = button(this, L.cx + 168, L.bottom - 76, this.t('dig.upgrades'), () => (this.sim.rushActive ? this.note(this.t('rush.busy')) : this.drawer.toggle()), { width: 300, height: 104, fontSize: 40 });
     this.boostButton = button(this, L.cx, L.bottom - 190, this.t('dig.boost'), () => void this.onBoost(), { width: 360, height: 88, fontSize: 34, variant: 'secondary', ad: true });
@@ -425,7 +429,7 @@ export class DigScene extends OyunScene {
     this.streak = { g: this.add.graphics({ x: sx, y: sy }), text: label(this, sx, sy, '', { size: 28, color: PALETTE.ink }), x: sx, y: sy, shown: -1 };
     fitText(label(this, sx, sy - 59, this.t('hud.streakShort'), { size: 22, color: PALETTE.mist }), 120);
     hitZone(this, sx, sy, 110, 110, () => this.showTip('pity', this.t('tip.pity', { n: this.sim.pityAt }), true));
-    this.dailyButton = button(this, L.right - 84, sy, this.t('dig.daily'), () => this.openDaily(), { width: 140, height: 88, fontSize: 28, color: PALETTE.gold, textColor: PALETTE.ink });
+    this.dailyButton = button(this, L.right - 84, sy, this.t('dig.daily'), () => this.openDaily(), { width: 140, height: 88, fontSize: 28 });
     this.tweens.add({ targets: this.dailyButton, scale: 1.06, yoyo: true, repeat: -1, duration: 700 });
   }
 
@@ -592,10 +596,10 @@ export class DigScene extends OyunScene {
     const y = this.hpY + 44;
     if (!ui) {
       const bar = this.add.graphics().setDepth(255);
-      const label = outlined(this, this.layout.cx - 186, y, this.t('dig.drill'), 24, 0xffd23f, 5).setOrigin(1, 0.5).setDepth(256);
+      const label = outlined(this, this.layout.cx - 186, y, this.t('dig.drill'), 24, 0xf2bd45, 5).setOrigin(1, 0.5).setDepth(256);
       let hint: Phaser.GameObjects.Text | null = null;
       if (this.sim.drillFuel > 0 && this.sim.stats.drills < 10) {
-        hint = outlined(this, this.layout.cx, this.blockY + this.blockH / 2 - 44, this.t('dig.drillHint'), 40, 0xffd23f, 8).setDepth(331);
+        hint = outlined(this, this.layout.cx, this.blockY + this.blockH / 2 - 44, this.t('dig.drillHint'), 40, 0xf2bd45, 8).setDepth(331);
         fitText(hint, BLOCK_W + 120);
         if (!this.oyun.reducedMotion) this.tweens.add({ targets: hint, scale: hint.scale * 1.08, yoyo: true, repeat: -1, duration: 380 });
       }
@@ -607,8 +611,8 @@ export class DigScene extends OyunScene {
     const w = 370;
     const x = this.layout.cx - 170;
     u.bar.clear();
-    u.bar.fillStyle(PALETTE.shadow, 0.6).fillRoundedRect(x - 4, y - 13, w + 8, 26, 13);
-    if (f > 0) u.bar.fillStyle(this.holdMode === 'drill' ? 0xffd23f : 0xff6a20, 1).fillRoundedRect(x, y - 9, Math.max(18, w * f), 18, 9);
+    u.bar.fillStyle(PALETTE.shadow, 0.75).fillRect(x - 4, y - 13, w + 8, 26);
+    if (f > 0) u.bar.fillStyle(this.holdMode === 'drill' ? 0xf2bd45 : 0xff6a20, 1).fillRect(x, y - 9, w * f, 18);
     u.label.setAlpha(f > 0 ? 1 : 0.45);
     if (f <= 0 && u.hint) {
       this.tweens.killTweensOf(u.hint);
@@ -655,7 +659,7 @@ export class DigScene extends OyunScene {
           this.endFever();
           break;
         case 'chain':
-          this.juice.floatText(this.block.x + 150, this.block.y - this.blockH / 2 + 30, this.t('hud.chain', { n: mult(this, this.sim.chainMult) }), { color: 0xffd23f, size: 30 + Math.min(16, e.n * 2) });
+          this.juice.floatText(this.block.x + 150, this.block.y - this.blockH / 2 + 30, this.t('hud.chain', { n: mult(this, this.sim.chainMult) }), { color: 0xf2bd45, size: 30 + Math.min(16, e.n * 2) });
           if (e.n >= 3) this.showTip('chain', this.t('tip.chain'));
           break;
         case 'fragment':
@@ -698,19 +702,19 @@ export class DigScene extends OyunScene {
           this.oyun.audio.playPreset(SFX.gong);
           this.juice.shake(0.6);
           tierPattern(this, ['heavy', 'heavy']);
-          this.note(this.t('dig.boss'), { duration: 2400, color: 0x3fe3e0 });
+          this.note(this.t('dig.boss'), { duration: 2400, color: 0x8fd0c4 });
           this.showTip('boss', this.t('tip.boss'));
           break;
         case 'phase':
           this.oyun.audio.playPreset(SFX.gong, { pitch: e.phase * 3 });
-          this.flash(0x3fe3e0, 200);
+          this.flash(0x8fd0c4, 200);
           this.juice.shake(0.4);
           this.oyun.platform.haptic('heavy');
-          this.juice.floatText(this.layout.cx, this.block.y - this.blockH / 2 - 10, this.t('dig.phase', { n: e.phase }), { color: 0x3fe3e0, size: 40 });
+          this.juice.floatText(this.layout.cx, this.block.y - this.blockH / 2 - 10, this.t('dig.phase', { n: e.phase }), { color: 0x8fd0c4, size: 40 });
           break;
         case 'golden':
           this.oyun.audio.playPreset(SFX.glint, { pitch: 7 });
-          this.juice.burst(this.block.x, this.block.y, { count: 18, color: 0xffd23f, texture: 'spark', distance: 260 });
+          this.juice.burst(this.block.x, this.block.y, { count: 18, color: 0xf2bd45, texture: 'spark', distance: 260 });
           this.showTip('golden', this.t('tip.golden', { k: this.sim.goldenRolls }));
           break;
         case 'settled':
@@ -722,7 +726,7 @@ export class DigScene extends OyunScene {
           break;
         case 'quest': {
           const a = ACHIEVEMENTS.find((q) => q.id === e.id);
-          if (a) this.note(this.t('dig.quest', { name: questText(this, a), n: big(this, e.dust) }), { duration: 2400, color: 0xffd23f });
+          if (a) this.note(this.t('dig.quest', { name: questText(this, a), n: big(this, e.dust) }), { duration: 2400, color: 0xf2bd45 });
           this.oyun.audio.playPreset(SFX.buy, { pitch: 8 });
           this.oyun.platform.track('goal_reached', { id: e.id });
           break;
@@ -811,8 +815,8 @@ export class DigScene extends OyunScene {
     this.comboStep = step;
     this.juice.pop(this.comboText, step === 2 ? 1.5 : 1.3, 260);
     const L = this.layout;
-    if (FX_ON) this.fx.emit(L.right - 40, L.top + 236, step === 2 ? 14 : 8, { texture: 'spark', tint: step === 2 ? 0xffd23f : PALETTE.luck, speed: [120, 300], life: [0.3, 0.6], scale: [0.5, 1], drag: 2 });
-    this.juice.floatText(L.left + 140, L.top + 210, this.t('hud.combo', { n: mult(this, step === 2 ? 2 : 1.5) }) + '!', { color: step === 2 ? 0xffd23f : PALETTE.luck, size: step === 2 ? 40 : 32, rise: 50, duration: 600 });
+    if (FX_ON) this.fx.emit(L.right - 40, L.top + 236, step === 2 ? 14 : 8, { texture: 'spark', tint: step === 2 ? 0xf2bd45 : PALETTE.luck, speed: [120, 300], life: [0.3, 0.6], scale: [0.5, 1], drag: 2 });
+    this.juice.floatText(L.left + 140, L.top + 210, this.t('hud.combo', { n: mult(this, step === 2 ? 2 : 1.5) }) + '!', { color: step === 2 ? 0xf2bd45 : PALETTE.luck, size: step === 2 ? 40 : 32, rise: 50, duration: 600 });
     this.oyun.audio.playPreset(SFX.tick, { pitch: step * 5, volume: 0.6 });
   }
 
@@ -837,9 +841,9 @@ export class DigScene extends OyunScene {
         this.oyun.audio.play('hit', { volume: 0.8 });
         const floor = this.blockY + this.blockH / 2;
         this.fx.emit(b.x, floor, 18, { tint: PALETTE.sand, speed: [120, 380], angle: -Math.PI / 2, spread: 3, life: [0.5, 0.9], scale: [1.2, 2.4], endScale: 2, alpha: 0.35, drag: 2 });
-        const ring = this.add.circle(b.x, b.y, 120).setStrokeStyle(10, 0x3fe3e0, 1).setDepth(330);
+        const ring = this.add.circle(b.x, b.y, 120).setStrokeStyle(10, 0x8fd0c4, 1).setDepth(330);
         this.tweens.add({ targets: ring, scale: 2.6, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
-        const title = outlined(this, L.cx, b.y, this.t('dig.boss'), 54, 0x3fe3e0, 10).setDepth(340);
+        const title = outlined(this, L.cx, b.y, this.t('dig.boss'), 54, 0x8fd0c4, 10).setDepth(340);
         fitText(title, L.width - 60);
         this.juice.pop(title, 0.3, 320);
         this.tweens.add({ targets: title, alpha: 0, y: b.y - 60, delay: 900, duration: 400, onComplete: () => title.destroy() });
@@ -856,15 +860,16 @@ export class DigScene extends OyunScene {
     const box = this.add.container(L.cx, y).setDepth(720);
     this.layerBanner = box;
     const g = this.add.graphics();
-    g.fillStyle(0x000000, 0.55).fillRoundedRect(-330, -76, 660, 160, 28);
-    Ly.bands.forEach((c, i) => g.fillStyle(c, 1).fillRect(-310, -58 + i * 24, 620, 24));
-    g.lineStyle(6, PALETTE.glint, 1).strokeRoundedRect(-322, -68, 644, 144, 24);
-    const t1 = outlined(this, 0, -26, this.t('dig.newLayer'), 34, PALETTE.glint, 7);
-    const t2 = outlined(this, 0, 26, this.t(`layer.${Ly.id}`), 54, 0xffffff, 10);
+    // the new bed, right across the screen, in its map colour and rock
+    g.fillStyle(PALETTE.ink, 1).fillRect(-L.cx, -80, L.width, 164);
+    g.fillStyle(at(FRAME, layer), 1).fillRect(-L.cx, -74, L.width, 152);
+    const rock = this.add.tileSprite(0, 2, L.width, 152, lithKey(layer)).setAlpha(0.2);
+    const t1 = label(this, 0, -36, this.t('dig.newLayer'), { size: 32, color: 0xffffff });
+    const t2 = label(this, 0, 20, this.t(`layer.${Ly.id}`), { size: 56, color: 0xffffff, display: true });
     fitText(t2, 600);
-    box.add([g, t1, t2]);
-    box.setScale(0.6, 0).setAlpha(0);
-    this.tweens.add({ targets: box, scaleX: 1, scaleY: 1, alpha: 1, duration: 320, ease: 'Back.easeOut' });
+    box.add([g, rock, t1, t2]);
+    box.setScale(1, 0).setAlpha(0);
+    this.tweens.add({ targets: box, scaleY: 1, alpha: 1, duration: 260, ease: 'Cubic.easeOut' });
     if (FX_ON) this.fx.emit(L.cx, y, 22, { texture: 'spark', tint: PALETTE.glint, speed: [160, 420], life: [0.5, 0.9], scale: [0.5, 1.1], drag: 1.5 });
     this.tweens.add({ targets: box, y: y - 40, alpha: 0, delay: 2200, duration: 420, ease: 'Cubic.easeIn', onComplete: () => this.dropLayerBanner(box) });
   }
@@ -947,12 +952,12 @@ export class DigScene extends OyunScene {
         const a = spin + (i * Math.PI * 2) / 3;
         ring.beginPath().arc(f.x, f.y, R - 24, a, a + 1.1).strokePath();
       }
-      text.setPosition(f.x, f.y - R - 34).setText(this.t('dig.drill')).setColor('#ffd23f');
+      text.setPosition(f.x, f.y - R - 34).setText(this.t('dig.drill')).setColor('#f2bd45');
       return;
     }
     const t = Math.min(1, charged / VEIN.fullHold);
-    track(t >= 1 ? 0xffd23f : 0x7cc4ff, t);
-    text.setPosition(f.x, f.y - R - 34).setText(t >= 1 ? this.t('hud.release') : this.t('hud.charge', { n: mult(this, this.sim.chargeMult(charged)) })).setColor(t >= 1 ? '#ffd23f' : '#e8f4ff');
+    track(t >= 1 ? 0xf2bd45 : 0x7cc4ff, t);
+    text.setPosition(f.x, f.y - R - 34).setText(t >= 1 ? this.t('hud.release') : this.t('hud.charge', { n: mult(this, this.sim.chargeMult(charged)) })).setColor(t >= 1 ? '#f2bd45' : '#e8f4ff');
     if (t >= 1 && !this.holdFx.full) {
       this.holdFx.full = true;
       this.oyun.audio.playPreset(SFX.charge, { pitch: 7 });
@@ -968,9 +973,7 @@ export class DigScene extends OyunScene {
     const box = this.add.container(x, y).setDepth(240);
     const g = this.add.graphics();
     g.fillStyle(PALETTE.shadow, 0.4).fillCircle(0, 7, 44);
-    g.fillStyle(PALETTE.teal, 1).fillCircle(0, 4, 44);
     g.fillStyle(PALETTE.paper, 1).fillCircle(0, 0, 44);
-    g.lineStyle(4, PALETTE.teal, 1).strokeCircle(0, 0, 42);
     const img = this.add.image(0, -1, icon).setScale(0.95);
     const text = outlined(this, 0, 64, caption, 24, 0xffffff, 6);
     fitText(text, 118);
@@ -987,7 +990,7 @@ export class DigScene extends OyunScene {
     const y = this.site.top + 118;
     this.mapButton = this.siteButton(L.left + 62, y, 'ico-map', this.t('map.menu'), () => this.openMap());
     const rx = L.right - 62;
-    const nudge = this.add.circle(rx, y, 46).setStrokeStyle(6, 0xffd23f, 1).setDepth(239).setVisible(false);
+    const nudge = this.add.circle(rx, y, 46).setStrokeStyle(6, 0xf2bd45, 1).setDepth(239).setVisible(false);
     this.tweens.add({ targets: nudge, scale: 1.45, alpha: 0, duration: 900, repeat: -1 });
     const rush = this.siteButton(rx, y, 'ico-rush', this.t('dig.rush'), () => this.onRush());
     const ring = this.add.graphics();
@@ -1002,7 +1005,7 @@ export class DigScene extends OyunScene {
     const glow = this.add.image(0, 0, 'glow').setTint(0xffd27a).setScale(1.1).setAlpha(0.6);
     const mark = this.add.image(0, 0, 'weak-mark').setTint(0xfff0b8);
     const closing = this.add.circle(0, 0, r0).setStrokeStyle(5, 0xffffff, 0.95);
-    const times = outlined(this, 0, 0, '', 28, 0xffd23f, 6);
+    const times = outlined(this, 0, 0, '', 28, 0xf2bd45, 6);
     box.add([area, glow, mark, closing, times]);
     this.weak = { box, ring: closing, mark, label: times, shown: false, mult: 0, r0 };
 
@@ -1010,7 +1013,7 @@ export class DigScene extends OyunScene {
     const sx = rx;
     const sy = this.site.top + 276;
     const sbox = this.add.container(sx, sy).setDepth(240).setVisible(false);
-    const stext = outlined(this, 0, 30, '', 28, 0xffd23f, 6);
+    const stext = outlined(this, 0, 30, '', 28, 0xf2bd45, 6);
     const pips = this.add.graphics();
     sbox.add([this.add.image(0, -4, 'ico-eye'), stext, pips]);
     // (its tap zone exists only while a count is showing: otherwise that spot is dig site)
@@ -1075,7 +1078,7 @@ export class DigScene extends OyunScene {
       const ring = weakRing(spot.life);
       w.box.setPosition(pos.x, pos.y);
       w.ring.setRadius(34 + (w.r0 - 34) * ring.open);
-      w.ring.setStrokeStyle(5, ring.blink ? 0xffd23f : 0xffffff, 0.95);
+      w.ring.setStrokeStyle(5, ring.blink ? 0xf2bd45 : 0xffffff, 0.95);
       if (!reduced && FX_ON) {
         w.mark.setRotation(this.fxClock * 1.4);
         w.box.setAlpha(ring.blink ? 0.55 + 0.45 * Math.abs(Math.sin(this.fxClock * 14)) : 1);
@@ -1101,7 +1104,7 @@ export class DigScene extends OyunScene {
         sh.text.setText(this.t('hud.weak', { n: mult(this, this.sim.weakMult) }));
         const lit = sharpPips(n);
         const g = sh.pips.clear();
-        for (let i = 0; i < 5; i++) g.fillStyle(i < lit ? 0xffd23f : 0x000000, i < lit ? 1 : 0.45).fillCircle(-32 + i * 16, 56, 6);
+        for (let i = 0; i < 5; i++) g.fillStyle(i < lit ? 0xf2bd45 : 0x000000, i < lit ? 1 : 0.45).fillCircle(-32 + i * 16, 56, 6);
         if (rose && FX_ON && !this.oyun.reducedMotion) this.juice.pop(sh.box, 1.3, 220);
       }
     }
@@ -1127,7 +1130,7 @@ export class DigScene extends OyunScene {
     }
     // named at the foot of the block: a find pops out of its upper half, and its odds stay readable
     const tx = Phaser.Math.Clamp(x, this.block.x - 130, this.block.x + 130);
-    this.juice.floatText(tx, this.blockY + this.blockH / 2 - 50, this.t('dig.precise', { n: mult(this, m) }), { color: 0xffd23f, size: 34 + Math.min(4, sharp - 1) * 2, rise: 46, duration: 620 });
+    this.juice.floatText(tx, this.blockY + this.blockH / 2 - 50, this.t('dig.precise', { n: mult(this, m) }), { color: 0xf2bd45, size: 34 + Math.min(4, sharp - 1) * 2, rise: 46, duration: 620 });
     if (sharp >= 2) this.showTip('sharp', this.t('tip.sharp'));
   }
 
@@ -1234,9 +1237,7 @@ export class DigScene extends OyunScene {
     const plaque = this.add.graphics();
     const texts: Phaser.GameObjects.Text[] = [];
     ([['rush.blocks', 0], ['rush.finds', 96]] as const).forEach(([key, dy]) => {
-      plaque.fillStyle(PALETTE.shadow, 0.4).fillRoundedRect(-56, dy - 36, 112, 84, 16);
-      plaque.fillStyle(PALETTE.paper, 1).fillRoundedRect(-56, dy - 42, 112, 84, 16);
-      plaque.lineStyle(4, PALETTE.power, 1).strokeRoundedRect(-56, dy - 42, 112, 84, 16);
+      slab(plaque, -56, dy - 42, 112, 84);
       const cap = label(this, 0, dy - 22, this.t(key), { size: 22, color: PALETTE.inkSoft });
       fitText(cap, 100);
       const num = label(this, 0, dy + 12, '0', { size: 38, color: PALETTE.ink });
@@ -1260,7 +1261,7 @@ export class DigScene extends OyunScene {
     if (banner) {
       this.oyun.audio.playPreset(SFX.fanfare, { pitch: 5 });
       tierPattern(this, ['medium', 'heavy']);
-      const title = outlined(this, L.cx, top + 86, this.t('rush.title'), 64, 0xffd23f, 12).setDepth(332);
+      const title = outlined(this, L.cx, top + 86, this.t('rush.title'), 64, 0xf2bd45, 12).setDepth(332);
       fitText(title, L.width - 60);
       const sub = outlined(this, L.cx, top + 142, this.t('rush.sub', { s: RUSH.seconds }), 28, 0xffffff, 6).setDepth(332);
       fitText(sub, BLOCK_W - 10);
@@ -1289,7 +1290,7 @@ export class DigScene extends OyunScene {
       b.nudge.setVisible(s.rushOpen && s.rushReady && !active);
       b.img.setVisible(!active).setAlpha(s.rushReady ? 1 : 0.45);
       b.num.setVisible(active).setText(String(clock.seconds)).setColor(cssColor(clock.last ? 0xff6a4a : 0xffffff));
-      b.text.setText(active ? '' : wait || this.t('dig.rush')).setColor(cssColor(wait ? PALETTE.mist : 0xffd23f));
+      b.text.setText(active ? '' : wait || this.t('dig.rush')).setColor(cssColor(wait ? PALETTE.mist : 0xf2bd45));
       fitText(b.text, 106);
       if (!active) b.ring.clear();
     }
@@ -1302,7 +1303,7 @@ export class DigScene extends OyunScene {
       b.share = clock.share;
       b.ring.clear();
       b.ring.lineStyle(9, 0x000000, 0.45).strokeCircle(0, 0, 40);
-      b.ring.lineStyle(9, clock.last ? 0xff6a4a : 0xffd23f, 1).beginPath().arc(0, 0, 40, -Math.PI / 2, -Math.PI / 2 + clock.share * Math.PI * 2, false).strokePath();
+      b.ring.lineStyle(9, clock.last ? 0xff6a4a : 0xf2bd45, 1).beginPath().arc(0, 0, 40, -Math.PI / 2, -Math.PI / 2 + clock.share * Math.PI * 2, false).strokePath();
     }
     const shown = `${s.rushBlocks}|${s.rushFinds}`;
     if (shown !== fx.shown) {
@@ -1375,7 +1376,7 @@ export class DigScene extends OyunScene {
     const cardH = 120 + 70 + 50 + 62 + 48 + rows.length * rowH + (more > 0 ? 40 : 0) + 96 + 150 + (away ? 40 : 0);
     const card = panel(this, L.cx, L.cy, 640, cardH);
     let y = -cardH / 2 + 64;
-    const title = label(this, 0, y, this.t('rush.over'), { size: 52, color: PALETTE.ink });
+    const title = label(this, 0, y, this.t('rush.over'), { size: 46, color: PALETTE.ink, display: true });
     if (away) {
       // why it stopped before its 45 s were up
       y += 48;
@@ -1398,11 +1399,11 @@ export class DigScene extends OyunScene {
       const tier = at(TIERS, f.fossil.tier);
       const ry = y + i * rowH;
       const g = this.add.graphics();
-      g.fillStyle(PALETTE.paperDark, 1).fillRoundedRect(-290, ry - 27, 580, 54, 14);
-      if (f.fossil.tier > 0) g.lineStyle(3, tier.color, 1).strokeRoundedRect(-290, ry - 27, 580, 54, 14);
+      g.fillStyle(i % 2 ? PALETTE.paper : PALETTE.paperDark, 1).fillRect(-290, ry - rowH / 2, 580, rowH);
+      g.fillStyle(tier.color, 0.6).fillRect(-290, ry - rowH / 2, 64, rowH);
       const icon = this.add.image(-258, ry, fossilKey(f.fossil.id)).setScale(0.3);
-      const name = label(this, -226, ry, this.t('rush.row', { name: fossilName(this, f.fossil), n: f.n }) + (f.isNew ? `  ${this.t('reveal.new')}` : ''), { size: 26, color: f.isNew ? PALETTE.coral : PALETTE.ink }).setOrigin(0, 0.5);
-      fitText(name, 330, 0.7);
+      const name = label(this, -212, ry, this.t('rush.row', { name: fossilName(this, f.fossil), n: f.n }) + (f.isNew ? `  ${this.t('reveal.new')}` : ''), { size: 26, color: f.isNew ? PALETTE.coral : PALETTE.ink }).setOrigin(0, 0.5);
+      fitText(name, 316, 0.7);
       const odds = label(this, 276, ry, oddsText(this, f.fossil.odds), { size: 26, color: f.fossil.tier === 0 ? PALETTE.inkSoft : onPaper(tier.color) }).setOrigin(1, 0.5);
       fitText(odds, 170, 0.7);
       const row = [g, icon, name, odds];
@@ -1435,7 +1436,7 @@ export class DigScene extends OyunScene {
       this.time.delayedCall(700, () => {
         if (this.rushCard?.box !== box) return;
         this.juice.pop(bestLine, 1.25, 260);
-        if (FX_ON) this.fx.emit(L.cx, L.cy + bestLine.y, 16, { texture: 'spark', tint: 0xffd23f, speed: [140, 360], life: [0.4, 0.8], scale: [0.5, 1], drag: 1.5 });
+        if (FX_ON) this.fx.emit(L.cx, L.cy + bestLine.y, 16, { texture: 'spark', tint: 0xf2bd45, speed: [140, 360], life: [0.4, 0.8], scale: [0.5, 1], drag: 1.5 });
       });
     } else this.oyun.audio.play('coin');
     this.syncUnseen();
@@ -1484,8 +1485,8 @@ export class DigScene extends OyunScene {
     this.feverFx?.frame.destroy();
     this.feverFx?.title.destroy();
     const frame = this.add.graphics().setDepth(250);
-    for (let i = 0; i < 6; i++) frame.lineStyle(26 - i * 4, i % 2 ? 0xffd23f : 0xff6a20, 0.16 + i * 0.05).strokeRect(L.left + i * 4, this.site.top + i * 4, L.right - L.left - i * 8, this.site.bottom - this.site.top - i * 8);
-    const title = outlined(this, L.cx, this.site.top + 70, this.t('dig.fever'), 64, 0xffd23f, 12).setDepth(330);
+    for (let i = 0; i < 6; i++) frame.lineStyle(26 - i * 4, i % 2 ? 0xf2bd45 : 0xff6a20, 0.16 + i * 0.05).strokeRect(L.left + i * 4, this.site.top + i * 4, L.right - L.left - i * 8, this.site.bottom - this.site.top - i * 8);
+    const title = outlined(this, L.cx, this.site.top + 70, this.t('dig.fever'), 64, 0xf2bd45, 12).setDepth(330);
     this.juice.pop(title, 0.3, 360);
     this.tweens.add({ targets: title, alpha: 0, delay: 900, duration: 400 });
     this.tweens.add({ targets: frame, alpha: 0.5, yoyo: true, repeat: -1, duration: 260 });
@@ -1536,7 +1537,7 @@ export class DigScene extends OyunScene {
     this.tweens.add({ targets: rays, angle: 360, duration: 12000, repeat: -1 });
     const prev = this.add.image(L.cx, cy, badgeKey(this, Math.max(0, rank - 1))).setScale(1.6);
     const badge = this.add.image(L.cx, cy, badgeKey(this, rank)).setScale(0.2).setAlpha(0);
-    const title = outlined(this, L.cx, cy - 230, this.t('rankup.title'), 60, 0xffd23f, 10);
+    const title = outlined(this, L.cx, cy - 230, this.t('rankup.title'), 60, 0xf2bd45, 10);
     const name = outlined(this, L.cx, cy + 190, this.t(`rank.${r.id}`), 52, r.color, 10).setAlpha(0);
     fitText(name, L.width - 60);
     const score = this.sim.score.total;
@@ -1594,7 +1595,7 @@ export class DigScene extends OyunScene {
     this.tweens.add({ targets: shadeRect, alpha: 1, duration: 200 });
     const cardH = 180 + WEEK_GRID.height + 200;
     const card = panel(this, L.cx, L.cy, WEEK_GRID.width + 48, cardH);
-    const title = fitText(label(this, 0, -cardH / 2 + 56, this.t('daily.title'), { size: 50, color: PALETTE.ink }), WEEK_GRID.width);
+    const title = fitText(label(this, 0, -cardH / 2 + 56, this.t('daily.title'), { size: 44, color: PALETTE.ink, display: true }), WEEK_GRID.width);
     const rule = label(this, 0, -cardH / 2 + 118, this.t('daily.rule').replace('. ', '.\n'), { size: 24, color: PALETTE.inkSoft, wrap: WEEK_GRID.width - 20 });
     // the week as it stands with today's gift taken; today's cell keeps its light, its tick is stamped in
     const grid = weekGrid(this, weekCells(this.sim.week, day), got.index, this.sim.blockDust(this.sim.unlocked));
@@ -1693,6 +1694,7 @@ export class DigScene extends OyunScene {
     this.oyun.platform.haptic('light');
     this.travelFx(from, () => {
       this.scenery.setLayer(layer);
+      for (const b of this.slabs) b.setLayer(layer);
       this.block.setLayer(layer).setKind(this.sim.block.kind, this.sim.echoLayer);
       this.rubble.clear();
       this.fx.clear();
@@ -1793,7 +1795,7 @@ export class DigScene extends OyunScene {
     if (find.setCompleted !== null) {
       const name = this.t(`layer.${at(LAYERS, find.setCompleted).id}`);
       this.time.delayedCall(900, () => {
-        for (let k = 0; k < 5; k++) this.fx.emit(this.layout.left + 80 + k * 140, this.site.top + 20, 6, { texture: k % 2 ? 'spark' : 'chip', tint: [0xffd23f, 0xf0445f, 0x3d8bf0, 0x4fbf6a, 0xa257f2][k]!, speed: [100, 320], angle: Math.PI / 2, spread: 1.4, gravity: 600, life: [1.2, 1.8], scale: [0.6, 1.1], spin: 8, fadeTail: 0.4 });
+        for (let k = 0; k < 5; k++) this.fx.emit(this.layout.left + 80 + k * 140, this.site.top + 20, 6, { texture: k % 2 ? 'spark' : 'chip', tint: [0xf2bd45, 0xf0445f, 0x3d8bf0, 0x4fbf6a, 0xa257f2][k]!, speed: [100, 320], angle: Math.PI / 2, spread: 1.4, gravity: 600, life: [1.2, 1.8], scale: [0.6, 1.1], spin: 8, fadeTail: 0.4 });
         this.note(this.t('dig.setDone', { name }), { duration: 2400, color: at(TIERS, 3).color });
         this.oyun.audio.playPreset(SFX.fanfare);
         this.oyun.platform.haptic('success');
@@ -2001,14 +2003,12 @@ export class DigScene extends OyunScene {
     const bottomLimit = L.bottom - 190 - 84;
     const box = this.add.container(L.cx, Math.min(this.strip.y, bottomLimit - h / 2)).setDepth(460);
     const g = this.add.graphics();
-    g.fillStyle(PALETTE.shadow, 0.5).fillRoundedRect(-330, -h / 2 + 6, 660, h, 22);
-    g.fillStyle(PALETTE.paper, 1).fillRoundedRect(-330, -h / 2, 660, h, 22);
-    g.lineStyle(5, PALETTE.mint, 1).strokeRoundedRect(-330, -h / 2, 660, h, 22);
+    slab(g, -330, -h / 2, 660, h);
     const zone = this.add.zone(0, 0, 660, Math.max(88, h)).setInteractive();
     zone.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => this.closeTip());
     box.add([g, t, zone]);
-    box.setScale(0.6).setAlpha(0);
-    this.tweens.add({ targets: box, scale: 1, alpha: 1, duration: 200, ease: 'Back.easeOut' });
+    box.setScale(0.96).setAlpha(0);
+    this.tweens.add({ targets: box, scale: 1, alpha: 1, duration: 160, ease: 'Cubic.easeOut' });
     this.tip = { box, id: next.id, until: this.time.now + 6500 };
   }
 
@@ -2315,7 +2315,7 @@ export class DigScene extends OyunScene {
     this.chips.luck.caption.setColor(cssColor(boost > 0 ? PALETTE.powerInk : PALETTE.inkSoft));
     const fever = Math.ceil(s.feverSeconds);
     this.comboText.setText(fever > 0 ? this.t('hud.fever', { s: fever }) : this.t('hud.combo', { n: mult(this, Math.round(s.comboMult * 10) / 10) }));
-    this.comboText.setColor(cssColor(fever > 0 ? 0xffd23f : 0xffffff));
+    this.comboText.setColor(cssColor(fever > 0 ? 0xf2bd45 : 0xffffff));
     fitText(this.comboText, 200);
     this.layerTitle.setText(this.t(`layer.${at(LAYERS, s.layer).id}`));
     fitText(this.layerTitle, 250);
@@ -2335,7 +2335,7 @@ export class DigScene extends OyunScene {
     const lastHit = left === 1 && s.blockDamage > 0;
     if (lastHit !== this.lastHit) {
       this.lastHit = lastHit;
-      this.hpText.setColor(cssColor(lastHit ? 0xffd23f : 0xffffff));
+      this.hpText.setColor(cssColor(lastHit ? 0xf2bd45 : 0xffffff));
       if (!lastHit) this.hpText.setScale(1);
     }
     const affordable = UPGRADE_ORDER.filter((id) => s.canBuy(id)).length;
@@ -2378,7 +2378,7 @@ export class DigScene extends OyunScene {
         break;
       case 'golden':
         text = this.t('hud.golden', { k: s.goldenRolls });
-        color = 0xffd23f;
+        color = 0xf2bd45;
         break;
       case 'cavein':
         text = this.t('hud.cavein');
@@ -2386,7 +2386,7 @@ export class DigScene extends OyunScene {
         break;
       case 'pressure':
         text = this.t('hud.pressure', { n: mult(this, Math.round(s.pressureMult * 10) / 10) });
-        color = s.pressureMult >= 1.5 ? 0x7fe08a : s.pressureMult >= 1 ? 0xffd23f : 0xf07a7a;
+        color = s.pressureMult >= 1.5 ? 0xa9cf8c : s.pressureMult >= 1 ? 0xf2bd45 : 0xf07a7a;
         break;
       case 'meteor':
         text = this.t('hud.meteor', { n: mult(this, METEOR.core) });
@@ -2398,18 +2398,18 @@ export class DigScene extends OyunScene {
         break;
       case 'boss': {
         const phase = Math.min(BOSS.phases, 1 + Math.floor((s.blockDamage / s.blockHp) * BOSS.phases));
-        text = `${this.t('hud.boss', { a: phase, b: BOSS.phases })} · ${this.t('hud.bossLuck', { n: mult(this, BOSS.luck) })}`;
-        color = 0x3fe3e0;
+        text = `${this.t('hud.boss', { a: phase, b: BOSS.phases })}, ${this.t('hud.bossLuck', { n: mult(this, BOSS.luck) })}`;
+        color = 0x8fd0c4;
         break;
       }
       default:
         if (twist === 'relic') {
-          text = this.t('hud.relic', { a: s.relics >= RELIC.max ? RELIC.fragments : s.fragments - s.relics * RELIC.fragments, b: RELIC.fragments }) + ` · ${s.relics}/${RELIC.max}`;
+          text = this.t('hud.relic', { a: s.relics >= RELIC.max ? RELIC.fragments : s.fragments - s.relics * RELIC.fragments, b: RELIC.fragments }) + ` (${s.relics}/${RELIC.max})`;
           color = 0xd8b8ff;
         } else if (twist === 'boss') {
           const left = BOSS.every - 1 - (s.blocksBroken(s.layer) % BOSS.every);
           text = this.t('hud.bossIn', { n: left });
-          color = 0x3fe3e0;
+          color = 0x8fd0c4;
         }
     }
     if (this.reveal.busy) text = ''; // the luck caption of the card being revealed stands here
@@ -2427,8 +2427,7 @@ export class DigScene extends OyunScene {
     this.stripKey = key;
     this.strip.removeAll(true);
     const g = this.add.graphics();
-    g.fillStyle(PALETTE.shadow, 0.35).fillRoundedRect(-320, -40, 600, 92, 24);
-    g.fillStyle(PALETTE.paper, 1).fillRoundedRect(-320, -46, 600, 92, 24);
+    slab(g, -340, -48, 640, 94);
     this.strip.add(g);
     if (!last) {
       this.strip.add(label(this, -20, -2, this.t('dig.last'), { size: 30, color: PALETTE.inkSoft }));
@@ -2436,16 +2435,19 @@ export class DigScene extends OyunScene {
     }
     const f = FOSSIL_BY_ID.get(last.id)!;
     const tier = at(TIERS, f.tier);
-    g.lineStyle(6, tier.color, 1).strokeRoundedRect(-320, -52, 600, 100, 24);
-    g.fillStyle(at(GRADE_COLORS, last.grade), 1).fillCircle(-252, 30, 11);
-    const icon = this.add.container(-262, -2, [this.add.image(0, 0, fossilKey(f.id)).setScale(0.52)]);
+    // a specimen tray: the rarity's colour under the find, its grade in the corner
+    g.fillStyle(tier.color, 0.55).fillRect(-326, -39, 110, 76);
+    g.fillStyle(PALETTE.ink, 1).fillCircle(-230, 25, 11).fillStyle(at(GRADE_COLORS, last.grade), 1).fillCircle(-230, 25, 8);
+    const icon = this.add.container(-272, -1, [this.add.image(0, 0, fossilKey(f.id)).setScale(0.52)]);
     addCardLife(this, icon, f.tier, 90, 90);
     this.strip.add(icon);
-    const name = label(this, -196, -24, fossilName(this, f), { size: 30, color: PALETTE.ink }).setOrigin(0, 0.5);
-    fitText(name, 460, 0.8);
-    const odds = label(this, -196, 18, `${oddsText(this, f.odds)}  ·  ${luckLine(this, last.source, last.luck)}`, { size: 26, color: f.tier === 0 ? PALETTE.inkSoft : onPaper(tier.color) }).setOrigin(0, 0.5);
-    fitText(odds, 460, 0.8);
-    this.strip.add([name, odds]);
+    const name = label(this, -196, -24, fossilName(this, f), { size: 32, color: PALETTE.ink }).setOrigin(0, 0.5);
+    fitText(name, 300);
+    const odds = label(this, 284, -20, oddsText(this, f.odds), { size: 28, color: f.tier === 0 ? PALETTE.inkSoft : onPaper(tier.color), display: true }).setOrigin(1, 0.5);
+    fitText(odds, 170);
+    const luck = label(this, -196, 20, capital(luckLine(this, last.source, last.luck), this.oyun.lang), { size: 25, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
+    fitText(luck, 470, 0.8);
+    this.strip.add([name, odds, luck]);
   }
 
   // ------------------------------------------------------------------ test hook

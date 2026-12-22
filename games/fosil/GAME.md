@@ -69,8 +69,8 @@ The reveal is the game. Scale the ceremony with rarity:
 - 1 in 100+: card flip, sparkle, rising chime.
 - 1 in 10,000+: brief slow-motion, screen shake, colour flash, the odds number
   slams in, long chime, strong haptic.
-Palette: warm sediment browns and ochres for the dig, a clean museum cream for the
-collection, saturated tier colours reserved for rarity frames.
+Look: a geological map (see "Built: map look, skill tree and week round"). Saturated tier colours
+are reserved for rarity.
 
 ## Sim (pure, in `src/sim/`)
 
@@ -298,7 +298,7 @@ screen says so.
 - *Bigger reveals*: mythic adds shockwave rings and a tier banner; singular adds an eclipse ring, a
   second flash, more confetti; distinct haptic patterns per tier (none / none / medium / 2× medium /
   heavy-medium-success / 2× heavy… / 4× heavy + success).
-- *Daily dig*: once per calendar day, streak up to 7: streak × 15 blocks of dust and 3 min of ×2 luck.
+- *Weekly gifts* (replaced the daily dig): see "Built: map look, skill tree and week round".
 - *Goals* pay dust and toast; rank-ups, relics, bosses, cave-ins get their own sound and haptics.
 
 **Honesty.** Every new probability is printed and tested: boss rolls use the luck shown in the status
@@ -549,3 +549,37 @@ closed and reopened, a short trip to the background in mid-rush) and reloads.
 a trip to the background of under a minute is bridged. The relic tip itself still reads "1 in 6
 blocks" without the exception; the exception is on the start card and in the rush tip. The map
 shows no layer the game does not have and no other players. Bundle 468/550 KB gz.
+
+## Built: map look, skill tree and week round
+
+**Look: a geological map.** Every layer has its own map colour (`FRAME` in `src/textures.ts`) and its
+own printed rock pattern (`src/art/lithology.ts`: rootlets, till, bricks, dashes, seams, dots, salt
+crosses, leaning bricks, ticks, waves, hairlines, shards, granite). The dig screen's header and footer
+are cut from the layer you dig in; every other page stands on the same umber rock (`ROCK`), so the
+game keeps one earth-toned theme: pigments (moss, slate, clay, ochre), bone and amber, never neon. Lists are beds
+(`bed()` in `src/scenes/ui.ts`): full width, lying on each other, with a colour column on the left that
+fills from below with progress. No floating cards, no soft shadows, no gradients behind text. Buttons
+are hewn slabs with four unequal corners (core theme `corner: 'cut'`). Fixed meanings: amber = the one
+main button, "you are here", ready to claim; bone = what is read; umber = the other buttons; red = new.
+Type: Alfa Slab One for titles, buttons and numbers, Sofia Sans Condensed for the rest (both OFL, in
+`src/fonts/`).
+
+**One meaning per hold.** In fever a held finger is always the Fever Drill (it also goes through a hard
+vein at full power); outside fever it charges a hard vein. The oldest finger down owns the hold, other
+fingers do not end it, a finger already down goes on when fever starts, and a card opening in mid-charge
+cancels the charge silently. Drill fuel 3.5 s (was 2.5), start delay 0.22 s.
+
+**Skill tree** (`src/sim/skills.ts`, pure; `SkillsScene`). Fossil cores: new species 1, full set 5, rank
+2, expedition 10, given retroactively to old saves, never sold. Three branches of five nodes, learned in
+order (costs per level 2-3-4, 3-4-6, 4-6-8, 5-8-12, last node 25):
+| branch | nodes | last node |
+|---|---|---|
+| Drill | fuel, rate, fever time, power | the drill turns to the weak spot |
+| Luck | base luck, glint time, guarantee sooner, glints more often | a golden block gives one more fossil |
+| Helper | rate, power on special blocks, away rate, away cap | the helper digs in a rush too |
+Kept through expeditions, reset is free. Luck from the tree goes into `baseLuck`, so the luck shown is
+the luck used.
+
+**Weekly gifts** (`weekly.ts` in core, `WEEK_GIFTS`): once per calendar day, 20 / 30 / 40 / 60 / 75 / 90 /
+120 blocks of dust, with 1, 1 and 5 cores on days 3, 5 and 7, and ×2 luck. A missed day does not reset
+the week; setting the clock back gives nothing.

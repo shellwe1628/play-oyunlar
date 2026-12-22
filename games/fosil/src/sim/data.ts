@@ -27,13 +27,13 @@ export interface Tier {
 }
 
 export const TIERS: readonly Tier[] = [
-  { id: 'common', minOdds: 2, color: 0x9a8f80, power: 1 },
-  { id: 'uncommon', minOdds: 10, color: 0x4fbf6a, power: 2 },
-  { id: 'rare', minOdds: 100, color: 0x3d8bf0, power: 5 },
-  { id: 'prized', minOdds: 1_000, color: 0xa257f2, power: 12 },
-  { id: 'legendary', minOdds: 10_000, color: 0xf2a81d, power: 40 },
-  { id: 'mythic', minOdds: 100_000, color: 0xf0445f, power: 150 },
-  { id: 'singular', minOdds: 1_000_000, color: 0x3fe3e0, power: 800 },
+  { id: 'common', minOdds: 2, color: 0x9a8b76, power: 1 },
+  { id: 'uncommon', minOdds: 10, color: 0x5c9455, power: 2 },
+  { id: 'rare', minOdds: 100, color: 0x4a7ba6, power: 5 },
+  { id: 'prized', minOdds: 1_000, color: 0x8a5fa8, power: 12 },
+  { id: 'legendary', minOdds: 10_000, color: 0xdc9a2a, power: 40 },
+  { id: 'mythic', minOdds: 100_000, color: 0xc4433a, power: 150 },
+  { id: 'singular', minOdds: 1_000_000, color: 0x3fa79c, power: 800 },
 ];
 
 export function tierOf(odds: number): number {
@@ -719,22 +719,22 @@ export interface Rank {
 
 /** Fifteen ranks from first dig to keeper of every age (names live in strings.ts: rank.<id>). */
 export const RANKS: readonly Rank[] = [
-  { id: 'pebble', score: 0, color: 0x9a8f80 },
-  { id: 'sifter', score: 100, color: 0xb07a4a },
-  { id: 'digger', score: 400, color: 0x6aa84f },
-  { id: 'finder', score: 1000, color: 0x4fbf6a },
-  { id: 'reader', score: 2200, color: 0x3d8bf0 },
-  { id: 'scout', score: 4000, color: 0x2fc0d0 },
-  { id: 'hunter', score: 6500, color: 0xa257f2 },
-  { id: 'curator', score: 10000, color: 0xd05ad0 },
-  { id: 'delver', score: 15000, color: 0xf2a81d },
-  { id: 'master', score: 22000, color: 0xf06a2a },
-  { id: 'grand', score: 32000, color: 0xf0445f },
-  { id: 'legend', score: 46000, color: 0x3fe3e0 },
+  { id: 'pebble', score: 0, color: 0x998a76 },
+  { id: 'sifter', score: 100, color: 0xa87c52 },
+  { id: 'digger', score: 400, color: 0x789b55 },
+  { id: 'finder', score: 1000, color: 0x66ab67 },
+  { id: 'reader', score: 2200, color: 0x5987c3 },
+  { id: 'scout', score: 4000, color: 0x50acad },
+  { id: 'hunter', score: 6500, color: 0x9e64c4 },
+  { id: 'curator', score: 10000, color: 0xbd66ad },
+  { id: 'delver', score: 15000, color: 0xd59b33 },
+  { id: 'master', score: 22000, color: 0xd3713c },
+  { id: 'grand', score: 32000, color: 0xd35760 },
+  { id: 'legend', score: 46000, color: 0x5bc3b8 },
   // depth round: three ranks above the old top, for the long expedition tail
-  { id: 'abyssal', score: 60000, color: 0x5a8aff },
-  { id: 'starborn', score: 78000, color: 0xffb040 },
-  { id: 'timeless', score: 100000, color: 0xd070ff },
+  { id: 'abyssal', score: 60000, color: 0x6d87cd },
+  { id: 'starborn', score: 78000, color: 0xdda14b },
+  { id: 'timeless', score: 100000, color: 0xbd75cd },
 ];
 
 export function rankOf(score: number): number {

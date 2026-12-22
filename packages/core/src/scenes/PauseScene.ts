@@ -22,7 +22,7 @@ export class PauseScene extends OyunScene {
     this.add.rectangle(0, 0, width, height, th.shadow, 0.72).setOrigin(0).setInteractive();
     // 640 px tall stack fits the 720 px landscape height too: resume, the two switches, then quit.
     const card = panel(this, cx, cy, 580, 640);
-    card.add(label(this, 0, -248, this.t('core.paused'), { size: 58, color: th.onSurface }));
+    card.add(label(this, 0, -248, this.t('core.paused'), { size: 58, color: th.onSurface, display: true }));
     this.juice.pop(card, 1.06);
     this.resumeButton = button(this, cx, cy - 122, this.t('core.resume'), () => this.resumeGame(), { hotkey: 'ESC', width: 460, height: 124, fontSize: 50 });
     // each switch with its name under it

@@ -188,7 +188,7 @@ export class StratumBlock extends Phaser.GameObjects.Container {
     // red (weak) → green (strong) arc
     for (let i = 0; i < 10; i++) {
       const a0 = Math.PI * (0.8 + i * 0.14);
-      g.lineStyle(7, i < 3 ? 0xf0445f : i < 6 ? 0xffd23f : 0x4fe08a, 0.9).beginPath().arc(cx, cy, 34, a0, a0 + 0.12).strokePath();
+      g.lineStyle(7, i < 3 ? 0xf0445f : i < 6 ? 0xf2bd45 : 0x4fe08a, 0.9).beginPath().arc(cx, cy, 34, a0, a0 + 0.12).strokePath();
     }
     const a = Math.PI * (0.8 + v * 1.4);
     g.lineStyle(5, 0xffffff, 1).lineBetween(cx, cy, cx + Math.cos(a) * 30, cy + Math.sin(a) * 30);
@@ -476,7 +476,7 @@ export class StratumBlock extends Phaser.GameObjects.Container {
         }
         break;
       case 'golden':
-        g.fillStyle(0xffd23f, 0.42).fillRoundedRect(x0, y0, w, h, 26);
+        g.fillStyle(0xf2bd45, 0.42).fillRoundedRect(x0, y0, w, h, 26);
         for (let i = 0; i < 6; i++) g.fillStyle(0xfff2a0, 0.35).fillRect(x0 + r(0, w - 60), y0 + 4, r(14, 30), h - 8);
         for (let i = 0; i < 18; i++) {
           const x = x0 + r(20, w - 20);
@@ -484,7 +484,7 @@ export class StratumBlock extends Phaser.GameObjects.Container {
           const s = r(4, 9);
           g.fillStyle(0xffffff, 0.95).fillTriangle(x - s, y, x + s, y, x, y - s * 2).fillTriangle(x - s, y, x + s, y, x, y + s * 2);
         }
-        g.lineStyle(8, 0xffd23f, 1).strokeRoundedRect(x0 + 3, y0 + 3, w - 6, h - 6, 24);
+        g.lineStyle(8, 0xf2bd45, 1).strokeRoundedRect(x0 + 3, y0 + 3, w - 6, h - 6, 24);
         break;
       case 'cavein':
         // a heap of grey boulders instead of a clean face
@@ -533,15 +533,15 @@ export class StratumBlock extends Phaser.GameObjects.Container {
       case 'boss':
         // an ancient guardian slab: dark, ringed, with a glowing core and three phase marks
         g.fillStyle(0x140820, 0.6).fillRoundedRect(x0, y0, w, h, 26);
-        g.fillStyle(0x3fe3e0, 0.25).fillCircle(0, 0, 110);
-        g.lineStyle(6, 0x3fe3e0, 0.9).strokeCircle(0, 0, 80);
-        g.lineStyle(3, 0x3fe3e0, 0.6).strokeCircle(0, 0, 120);
+        g.fillStyle(0x8fd0c4, 0.25).fillCircle(0, 0, 110);
+        g.lineStyle(6, 0x8fd0c4, 0.9).strokeCircle(0, 0, 80);
+        g.lineStyle(3, 0x8fd0c4, 0.6).strokeCircle(0, 0, 120);
         g.fillStyle(0xbffcff, 1).fillCircle(0, 0, 26);
         for (let i = 0; i < 8; i++) {
           const a = (i / 8) * Math.PI * 2;
-          g.lineStyle(4, 0x3fe3e0, 0.7).lineBetween(Math.cos(a) * 130, Math.sin(a) * 130, Math.cos(a) * 160, Math.sin(a) * 160);
+          g.lineStyle(4, 0x8fd0c4, 0.7).lineBetween(Math.cos(a) * 130, Math.sin(a) * 130, Math.cos(a) * 160, Math.sin(a) * 160);
         }
-        g.lineStyle(10, 0x3fe3e0, 1).strokeRoundedRect(x0 + 4, y0 + 4, w - 8, h - 8, 24);
+        g.lineStyle(10, 0x8fd0c4, 1).strokeRoundedRect(x0 + 4, y0 + 4, w - 8, h - 8, 24);
         break;
       default:
         break;

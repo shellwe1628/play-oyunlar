@@ -9,10 +9,14 @@ import { backgroundAware, session } from '../session';
 import { SFX } from '../sfx';
 import { ACHIEVEMENTS, at, EXPEDITION, FOSSIL_BY_ID, LAYERS, RANKS, TIERS } from '../sim/data';
 import type { DigSim } from '../sim/dig';
-import { fossilKey, PALETTE } from '../textures';
+import { shade } from '../art/fossils';
+import { fossilKey, FRAME, PALETTE, ROCK } from '../textures';
 import { SCENES } from './keys';
 import { duration, questText } from './progress';
-import { big, cardRow, fitText, fossilName, frameBand, lang, mult, oddsText, onPaper, page } from './ui';
+import { bed, big, COLUMN, fitText, fossilName, FrameBand, lang, mult, oddsText, onPaper, page, tick } from './ui';
+
+/** The map unit this page is drawn on (a layer index: trench clay). */
+const GROUND = 10;
 
 type Tab = 'ladder' | 'records' | 'goals';
 
@@ -24,8 +28,8 @@ const TABS: readonly Tab[] = ['ladder', 'records', 'goals'];
 /** Where the page starts under the header and its tabs, and the footer's height. */
 const TOP = 222;
 const FOOT = 140;
-const ROW_H = 84;
-const GOAL_H = 104;
+const ROW_H = 82;
+const GOAL_H = 98;
 
 /**
  * Your own progress, never anyone else's: the rank ladder with the score breakdown, the records
@@ -70,11 +74,11 @@ export class RanksScene extends OyunScene {
     this.barShown = 0;
     calmShake(this);
     const L = this.layout;
-    page(this, this.t('ranks.title'));
+    page(this, this.t('ranks.title'), GROUND).head.setVisible(false);
     this.motes = new Motes(this, { x: L.left + 10, y: L.top + 120, w: L.right - L.left - 20, h: L.bottom - L.top - 250, count: 12, colors: [0xffffff, PALETTE.gold], alpha: 0.35, scale: [0.2, 0.45], rise: -10 });
     // header with the tabs, and footer: opaque bands over the page, which scrolls under them
-    frameBand(this, 0, L.top + TOP - 10, 'bottom').setDepth(100);
-    frameBand(this, L.bottom - FOOT, L.height - L.bottom + FOOT, 'top').setDepth(100);
+    new FrameBand(this, 0, L.top + TOP - 10, 'bottom', GROUND).setDepth(100);
+    new FrameBand(this, L.bottom - FOOT, L.height - L.bottom + FOOT, 'top', GROUND).setDepth(100);
     // Online ranking (Google Play Games): the shared panel from @oyun/core/online.
     this.onlineButton = iconButton(this, L.right - 64, L.top + 58, 'globe', () => openOnline(this.oyun), 88).setDepth(102);
     void gameOnline(this.oyun).sync();
@@ -83,7 +87,7 @@ export class RanksScene extends OyunScene {
     this.body = this.add.container(0, 0);
     this.backButton = button(this, L.cx - 170, L.bottom - 70, this.t('museum.back'), () => this.goTo(SCENES.dig), { width: 300, height: 104, fontSize: 42, variant: 'secondary' }).setDepth(102);
     this.expButton = button(this, L.cx + 170, L.bottom - 70, this.t('exp.title'), () => this.openConfirm(), { width: 320, height: 104, fontSize: 38 }).setDepth(102);
-    if (!this.sim.canExpedition) this.expButton.setLook(PALETTE.teal, PALETTE.mist);
+    if (!this.sim.canExpedition) this.expButton.setLook(PALETTE.paperLine, PALETTE.inkSoft);
     if (this.sim.canExpedition) this.tweens.add({ targets: this.expButton, scale: 1.05, yoyo: true, repeat: -1, duration: 650 });
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (p: Phaser.Input.Pointer) => {
       if (!p.isDown || this.confirm) return;
@@ -140,7 +144,7 @@ export class RanksScene extends OyunScene {
       this.scoreShown = 0;
       this.barShown = 0;
     }
-    const end = this.tab === 'ladder' ? this.drawLadder(force) : this.tab === 'records' ? this.drawRecords() : this.drawGoals(force);
+    const end = this.tab === 'ladder' ? this.drawLadder(force) : this.tab === 'records' ? this.drawRecords() : this.drawGoals();
     this.scroll.max = Math.max(0, end + 24 - (this.layout.bottom - FOOT));
     this.scrollBy(0);
     if (force) {
@@ -148,9 +152,9 @@ export class RanksScene extends OyunScene {
       this.body.list.forEach((o, i) => {
         const t = o as Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform & Phaser.GameObjects.Components.Alpha;
         if (typeof t.setAlpha !== 'function') return;
-        const y = t.y;
-        t.setAlpha(0).setY(y + 24);
-        this.tweens.add({ targets: t, alpha: 1, y, delay: Math.min(400, i * 12), duration: 220, ease: 'Cubic.easeOut' });
+        // (beds lie on each other: they appear from the top down, none of them moves)
+        t.setAlpha(0);
+        this.tweens.add({ targets: t, alpha: 1, delay: Math.min(260, i * 6), duration: 160, ease: 'Cubic.easeOut' });
       });
     }
   }
@@ -164,44 +168,35 @@ export class RanksScene extends OyunScene {
     const rank = s.rank;
     const r = at(RANKS, rank);
     const next = RANKS[rank + 1];
-    const top = L.top + TOP + 16;
-    // your card: badge, name, score, progress to the next rank, and what the score is made of
-    const card = panel(this, L.cx, top + 150, L.width - 40, 300);
-    this.body.add(card);
-    // your badge sits in its own light and lands with a pop; the score counts up and the bar fills
+    const top = L.top + TOP;
     const motion = !this.oyun.reducedMotion;
-    const halo = this.add.image(-L.width / 2 + 120, -60, 'glow').setTint(r.color).setScale(1.9).setAlpha(0.5);
-    const badge = this.add.image(-L.width / 2 + 120, -60, badgeKey(this, rank)).setScale(0.95);
-    card.add([halo, badge]);
-    if (motion) {
-      this.bodyTweens.push(this.tweens.add({ targets: halo, alpha: 0.8, scale: 2.2, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
-      if (fresh) {
-        badge.setScale(0.3).setAngle(-25);
-        this.bodyTweens.push(this.tweens.add({ targets: badge, scale: 0.95, angle: 0, delay: 120, duration: 420, ease: 'Back.easeOut' }));
-      }
+    // where you stand: badge, name, score, the way to the next rank, and what the score is made of
+    const x0 = L.left + 210;
+    const w0 = L.right - 28 - x0;
+    const card = this.add.graphics();
+    card.fillStyle(PALETTE.paper, 1).fillRect(0, top, L.width, 326);
+    card.fillStyle(PALETTE.paperDark, 1).fillRect(0, top + 200, L.width, 126);
+    const badge = this.add.image(L.left + 108, top + 100, badgeKey(this, rank)).setScale(0.95);
+    if (motion && fresh) {
+      badge.setScale(0.3).setAngle(-25);
+      this.bodyTweens.push(this.tweens.add({ targets: badge, scale: 0.95, angle: 0, delay: 120, duration: 420, ease: 'Back.easeOut' }));
     }
-    const name = label(this, -L.width / 2 + 220, -100, this.t(`rank.${r.id}`), { size: 40, color: onPaper(r.color) }).setOrigin(0, 0.5);
-    fitText(name, L.width - 280);
-    const sc = label(this, -L.width / 2 + 220, -52, this.t('ranks.score', { n: big(this, score.total) }), { size: 30, color: PALETTE.ink }).setOrigin(0, 0.5);
-    fitText(sc, L.width - 280);
-    card.add([name, sc]);
-    const barW = L.width - 300;
-    const bar = progressBar(this, -L.width / 2 + 220 + barW / 2, -10, barW, 26, { color: r.color, background: PALETTE.paperLine });
+    const name = fitText(label(this, x0, top + 42, this.t(`rank.${r.id}`), { size: 42, color: PALETTE.ink, display: true }).setOrigin(0, 0.5), w0);
+    const sc = fitText(label(this, x0, top + 88, this.t('ranks.score', { n: big(this, score.total) }), { size: 30, color: PALETTE.ink }).setOrigin(0, 0.5), w0);
+    const bar = progressBar(this, x0 + w0 / 2, top + 126, w0, 22, { color: onPaper(r.color), background: PALETTE.paperLine });
     const lo = r.score;
     const fill = next ? (score.total - lo) / (next.score - lo) : 1;
     bar.setValue(Math.min(this.barShown, fill));
-    card.add(bar);
     this.bodyTweens.push(
       fillBar(this, bar, fill, 520, fresh ? 160 : 0),
       countTo(this, Math.min(this.scoreShown, score.total), score.total, 520, (v) => {
-        if (sc.active) fitText(sc.setText(this.t('ranks.score', { n: big(this, Math.round(v)) })), L.width - 280);
+        if (sc.active) fitText(sc.setText(this.t('ranks.score', { n: big(this, Math.round(v)) })), w0);
       }, 16, fresh ? 160 : 0),
     );
     this.scoreShown = score.total;
     this.barShown = fill;
-    const nextText = label(this, -L.width / 2 + 220, 24, next ? this.t('ranks.next', { n: big(this, next.score - score.total), name: this.t(`rank.${next.id}`) }) : this.t('ranks.top'), { size: 24, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
-    fitText(nextText, barW);
-    card.add(nextText);
+    const nextText = fitText(label(this, x0, top + 164, next ? this.t('ranks.next', { n: big(this, next.score - score.total), name: this.t(`rank.${next.id}`) }) : this.t('ranks.top'), { size: 25, color: PALETTE.inkSoft }).setOrigin(0, 0.5), w0);
+    this.body.add([card, badge, name, sc, bar, nextText]);
     const parts: [string, number][] = [
       ['score.species', score.species],
       ['score.grades', score.grades],
@@ -210,44 +205,40 @@ export class RanksScene extends OyunScene {
       ['score.relics', score.relics],
       ['score.expeditions', score.expeditions],
     ];
+    // a small table: names left, numbers right
+    const colW = (L.right - L.left - 56 - 40) / 2;
     parts.forEach(([k, v], i) => {
-      const x = -L.width / 2 + 40 + (i % 2) * ((L.width - 80) / 2);
-      const y = 66 + Math.floor(i / 2) * 30; // the third row stays inside the card
-      const t = label(this, x, y, `${this.t(k)}  ${big(this, v)}`, { size: 24, color: PALETTE.ink }).setOrigin(0, 0.5);
-      fitText(t, (L.width - 100) / 2);
-      card.add(t);
+      const x = L.left + 28 + (i % 2) * (colW + 40);
+      const y = top + 226 + Math.floor(i / 2) * 37;
+      const n = label(this, x + colW, y, big(this, v), { size: 26, color: PALETTE.ink }).setOrigin(1, 0.5);
+      const t = label(this, x, y, this.t(k), { size: 25, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
+      this.body.add([fitText(t, colW - n.width - 12), n]);
     });
 
-    // the whole ladder, highest first
-    const listTop = top + 330;
-    const x = L.left + 20;
-    const w = L.right - L.left - 40;
+    // the whole ladder, highest first: beds lying on each other, the ones above you still dark
+    const listTop = top + 326;
     RANKS.forEach((rk, i) => {
       const y = listTop + (RANKS.length - 1 - i) * ROW_H;
-      const mid = y + (ROW_H - 12) / 2;
+      const mid = y + ROW_H / 2;
       const mine = i === rank;
       const reached = i <= rank;
       const g = this.add.graphics();
-      if (reached) cardRow(g, x, y, w, ROW_H - 12, PALETTE.paper, mine ? rk.color : null, 20);
-      else g.fillStyle(PALETTE.shadow, 0.28).fillRoundedRect(x, y, w, ROW_H - 12, 20);
-      const icon = this.add.image(x + 48, mid, badgeKey(this, i)).setScale(0.44);
-      if (!reached) icon.setAlpha(0.5);
-      const n = label(this, x + 96, mid, this.t(`rank.${rk.id}`), { size: 30, color: mine ? onPaper(rk.color) : reached ? PALETTE.ink : 0xffffff }).setOrigin(0, 0.5);
-      fitText(n, w - 330);
-      const pts = label(this, x + w - 24, mid, big(this, rk.score), { size: 28, color: reached ? PALETTE.inkSoft : PALETTE.mist }).setOrigin(1, 0.5);
+      const dark = shade(ROCK, i % 2 ? -0.62 : -0.55);
+      bed(this, g, y, ROW_H, i, reached ? shade(rk.color, -0.35) : shade(dark, -0.25), mine ? { face: PALETTE.yellow } : reached ? {} : { face: dark });
+      const icon = this.add.image(L.left + COLUMN / 2, mid, badgeKey(this, i)).setScale(0.42);
+      if (!reached) icon.setAlpha(0.55);
+      const right = L.right - 28;
+      const pts = label(this, right, mid, big(this, rk.score), { size: 28, color: reached ? PALETTE.ink : PALETTE.mist }).setOrigin(1, 0.5);
+      const x = L.left + COLUMN + 22;
+      const n = label(this, x, mid, this.t(`rank.${rk.id}`), { size: mine ? 32 : 31, color: reached ? PALETTE.ink : 0xffffff, display: mine }).setOrigin(0, 0.5);
+      fitText(n, right - x - (mine ? 230 : 130));
       this.body.add([g, icon, n, pts]);
-      if (mine) {
-        const you = label(this, x + w - 130, mid, this.t('ranks.you'), { size: 24, color: 0xffffff }).setOrigin(1, 0.5);
-        you.setBackgroundColor(cssColor(PALETTE.coral)).setPadding(12, 4, 12, 4);
-        this.body.add(you);
-        // (your rung breathes, so the eye finds it in the ladder)
-        if (motion) this.bodyTweens.push(this.tweens.add({ targets: you, scale: 1.08, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }));
-      }
+      if (mine) this.body.add(label(this, right - pts.width - 18, mid, this.t('ranks.you'), { size: 24, color: PALETTE.ink }).setOrigin(1, 0.5));
     });
     const end = listTop + RANKS.length * ROW_H;
-    const rule = label(this, L.cx, end + 8, this.t('ranks.rule'), { size: 24, color: PALETTE.mist, wrap: w - 20 }).setOrigin(0.5, 0);
+    const rule = label(this, L.cx, end + 20, this.t('ranks.rule'), { size: 25, color: PALETTE.mist, wrap: L.width - 70 }).setOrigin(0.5, 0);
     this.body.add(rule);
-    return end + 8 + rule.height;
+    return end + 20 + rule.height;
   }
 
   // ------------------------------------------------------------------ records
@@ -257,60 +248,63 @@ export class RanksScene extends OyunScene {
     const s = this.sim;
     let y = L.top + TOP + 40;
     const head = (key: 'rec.rare' | 'rec.sets' | 'rec.expedition'): void => {
-      this.body.add(label(this, L.left + 30, y, this.t(key), { size: 34, color: 0xffffff }).setOrigin(0, 0.5));
-      y += 64;
+      this.body.add(label(this, L.left + 30, y, this.t(key), { size: 34, color: 0xffffff, display: true }).setOrigin(0, 0.5));
+      y += 40;
     };
     const none = (): void => {
-      this.body.add(label(this, L.left + 40, y, this.t('rec.none'), { size: 26, color: PALETTE.mist }).setOrigin(0, 0.5));
+      this.body.add(label(this, L.left + 30, y + 10, this.t('rec.none'), { size: 27, color: PALETTE.mist }).setOrigin(0, 0.5));
       y += 44;
     };
     head('rec.rare');
     const rare = s.records.rare;
     if (rare.length === 0) none();
     const dateFmt = new Intl.DateTimeFormat(lang(this) === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-    for (const rec of rare) {
+    rare.forEach((rec, i) => {
       const f = FOSSIL_BY_ID.get(rec.id);
-      if (!f) continue;
+      if (!f) return;
       const tier = at(TIERS, f.tier);
       const g = this.add.graphics();
-      cardRow(g, L.left + 20, y - 36, L.right - L.left - 40, 72, PALETTE.paper, tier.color, 18);
-      const icon = this.add.image(L.left + 64, y, fossilKey(f.id)).setScale(0.34);
-      const n = label(this, L.left + 110, y - 14, fossilName(this, f), { size: 28, color: PALETTE.ink }).setOrigin(0, 0.5);
-      fitText(n, L.width - 360);
-      const o = label(this, L.left + 110, y + 16, oddsText(this, f.odds), { size: 25, color: f.tier === 0 ? PALETTE.inkSoft : onPaper(tier.color) }).setOrigin(0, 0.5);
-      const d = label(this, L.right - 36, y, rec.at > 0 ? dateFmt.format(new Date(rec.at)) : this.t('rec.noDate'), { size: 24, color: PALETTE.inkSoft }).setOrigin(1, 0.5);
+      const mid = y + 41;
+      bed(this, g, y, 82, i, shade(tier.color, -0.15));
+      const icon = this.add.image(L.left + COLUMN / 2, mid, fossilKey(f.id)).setScale(0.36);
+      const x = L.left + COLUMN + 22;
+      const right = L.right - 28;
+      const n = label(this, x, mid - 16, fossilName(this, f), { size: 30, color: PALETTE.ink }).setOrigin(0, 0.5);
+      fitText(n, right - x - 190);
+      const o = label(this, x, mid + 18, oddsText(this, f.odds), { size: 26, color: f.tier === 0 ? PALETTE.inkSoft : onPaper(tier.color) }).setOrigin(0, 0.5);
+      const d = label(this, right, mid, rec.at > 0 ? dateFmt.format(new Date(rec.at)) : this.t('rec.noDate'), { size: 25, color: PALETTE.inkSoft }).setOrigin(1, 0.5);
       this.body.add([g, icon, n, o, d]);
-      y += 88;
-    }
-    y += 10;
+      y += 82;
+    });
+    y += 46;
     head('rec.sets');
     const sets = Object.entries(s.records.sets).sort((a, b) => a[1] - b[1]);
     if (sets.length === 0) none();
-    const line = (left: string, right: string): void => {
+    const line = (left: string, right: string, i: number, column: number): void => {
       const g = this.add.graphics();
-      cardRow(g, L.left + 20, y - 28, L.right - L.left - 40, 56, PALETTE.paper, null, 16);
-      const a = label(this, L.left + 44, y, left, { size: 27, color: PALETTE.ink }).setOrigin(0, 0.5);
-      const b = label(this, L.right - 44, y, right, { size: 27, color: PALETTE.luckInk }).setOrigin(1, 0.5);
-      fitText(a, L.width - 130 - b.width);
-      this.body.add([g, a, b]);
-      y += 70;
+      bed(this, g, y, 62, i, column);
+      const v = label(this, L.right - 28, y + 31, right, { size: 28, color: PALETTE.ink }).setOrigin(1, 0.5);
+      const a = label(this, L.left + COLUMN + 22, y + 31, left, { size: 29, color: PALETTE.ink }).setOrigin(0, 0.5);
+      fitText(a, L.width - COLUMN - 70 - v.width);
+      this.body.add([g, a, v]);
+      y += 62;
     };
-    for (const [layer, secs] of sets.slice(0, 5)) line(this.t(`layer.${at(LAYERS, Number(layer)).id}`), duration(this, secs));
-    y += 10;
+    sets.slice(0, 5).forEach(([layer, secs], i) => line(this.t(`layer.${at(LAYERS, Number(layer)).id}`), duration(this, secs), i, at(FRAME, Number(layer))));
+    y += 46;
     head('rec.expedition');
-    if (s.bestExpedition > 0) line(this.t('exp.badge', { n: s.expeditions + 1 }), duration(this, s.bestExpedition));
+    if (s.bestExpedition > 0) line(this.t('exp.badge', { n: s.expeditions + 1 }), duration(this, s.bestExpedition), 0, PALETTE.deep);
     else none();
     return y;
   }
 
   // ------------------------------------------------------------------ goals
 
-  private drawGoals(fresh: boolean): number {
+  private drawGoals(): number {
     const L = this.layout;
     const s = this.sim;
-    const top = L.top + TOP + 14;
-    const x = L.left + 20;
-    const w = L.right - L.left - 40;
+    const top = L.top + TOP;
+    const x = L.left + COLUMN + 22;
+    const right = L.right - 28;
     // unfinished first (closest to done on top), then the earned ones
     const rows = [...ACHIEVEMENTS].sort((a, b) => {
       const da = s.quests.includes(a.id) ? 1 : 0;
@@ -322,21 +316,20 @@ export class RanksScene extends OyunScene {
       const y = top + i * GOAL_H;
       const done = s.quests.includes(a.id);
       const g = this.add.graphics();
-      cardRow(g, x, y, w, GOAL_H - 14, done ? 0xd9efe2 : PALETTE.paper, null, 20);
-      const reward = label(this, x + w - 22, y + 28, done ? `✓ ${this.t('quest.done')}` : this.t('quest.reward', { n: big(this, a.reward * s.blockDust(s.unlocked)) }), { size: 26, color: done ? PALETTE.luckInk : PALETTE.dustInk }).setOrigin(1, 0.5);
-      fitText(reward, 200);
-      const t = label(this, x + 22, y + 28, questText(this, a), { size: 29, color: PALETTE.ink }).setOrigin(0, 0.5);
-      fitText(t, w - 64 - reward.displayWidth);
       const p = Math.min(a.target, s.questProgress(a));
-      const barW = w - 200;
-      const bar = progressBar(this, x + 22 + barW / 2, y + 64, barW, 20, { color: PALETTE.mint, background: PALETTE.paperLine });
-      // the rows on screen fill their bars one after another; the rest are simply set
-      if (fresh && i < 11) {
-        bar.setValue(0);
-        this.bodyTweens.push(fillBar(this, bar, p / a.target, 420, 140 + i * 40));
-      } else bar.setValue(p / a.target);
-      const pt = fitText(label(this, x + w - 22, y + 64, `${count(this, p)}/${count(this, a.target)}`, { size: 23, color: PALETTE.inkSoft }).setOrigin(1, 0.5), 150);
-      this.body.add([g, t, reward, bar, pt]);
+      bed(this, g, y, GOAL_H, i, PALETTE.mint, { fill: p / a.target });
+      const mid = y + GOAL_H / 2;
+      this.body.add(g);
+      if (done) tick(g, L.left + COLUMN / 2, mid, 1.4);
+      else this.body.add(fitText(label(this, L.left + COLUMN / 2, mid, `${Math.floor((100 * p) / a.target)}%`, { size: 26, color: 0xffffff, display: true }), COLUMN - 14));
+      const reward = fitText(label(this, right, mid, done ? this.t('quest.done') : `+${big(this, a.reward * s.blockDust(s.unlocked))}`, { size: done ? 25 : 30, color: done ? PALETTE.luckInk : PALETTE.ink, display: !done }).setOrigin(1, 0.5), 150);
+      this.body.add(reward);
+      if (!done) this.body.add(this.add.image(right - reward.displayWidth - 22, mid, 'ico-dust').setScale(0.82));
+      const room = right - x - reward.displayWidth - (done ? 16 : 56);
+      this.body.add([
+        fitText(label(this, x, mid - 17, questText(this, a), { size: 31, color: PALETTE.ink }).setOrigin(0, 0.5), room),
+        fitText(label(this, x, mid + 20, this.t('ch.count', { a: count(this, p), b: count(this, a.target) }), { size: 24, color: PALETTE.inkSoft }).setOrigin(0, 0.5), room),
+      ]);
     });
     return top + rows.length * GOAL_H;
   }
@@ -426,10 +419,10 @@ export class RanksScene extends OyunScene {
       ease: 'Cubic.easeIn',
       onComplete: () => {
         this.add.rectangle(L.cx, L.height / 2, L.width + 40, L.height + 40, PALETTE.night, 1).setDepth(999);
-        const title = label(this, L.cx, L.cy, this.t('exp.started', { n: s.expeditions, s: s.expeditions + 1 }), { size: 52, color: 0xffd23f, wrap: L.width - 80 }).setDepth(1001);
+        const title = label(this, L.cx, L.cy, this.t('exp.started', { n: s.expeditions, s: s.expeditions + 1 }), { size: 52, color: 0xf2bd45, wrap: L.width - 80 }).setDepth(1001);
         title.setStroke(cssColor(PALETTE.shadow), 10);
         this.juice.pop(title, 0.3, 400);
-        for (let k = 0; k < 6; k++) this.fx.emit(L.left + 60 + k * 120, L.top + 60, 8, { texture: k % 2 ? 'spark' : 'chip', tint: [0xffd23f, 0xf0445f, 0x3d8bf0, 0x4fbf6a][k % 4], speed: [120, 380], angle: Math.PI / 2, spread: 1.6, gravity: 500, life: [1.6, 2.4], scale: [0.6, 1.1], spin: 8, fadeTail: 0.4 });
+        for (let k = 0; k < 6; k++) this.fx.emit(L.left + 60 + k * 120, L.top + 60, 8, { texture: k % 2 ? 'spark' : 'chip', tint: [0xf2bd45, 0xf0445f, 0x3d8bf0, 0x4fbf6a][k % 4], speed: [120, 380], angle: Math.PI / 2, spread: 1.6, gravity: 500, life: [1.6, 2.4], scale: [0.6, 1.1], spin: 8, fadeTail: 0.4 });
         this.oyun.platform.haptic('success');
         this.time.delayedCall(1600, () => this.goTo(SCENES.dig));
       },

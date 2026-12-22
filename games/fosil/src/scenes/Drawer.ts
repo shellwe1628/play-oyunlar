@@ -1,12 +1,16 @@
 import { badge, button, iconButton, label, type Button, type IconButton, type OyunScene } from '@oyun/core';
 import Phaser from 'phaser';
-import { UPGRADES, UPGRADE_ORDER, type UpgradeId } from '../sim/data';
+import { at, UPGRADES, UPGRADE_ORDER, type UpgradeId } from '../sim/data';
 import type { DigSim } from '../sim/dig';
 import { helperTier, pickTier } from '../fx/model';
-import { PALETTE } from '../textures';
-import { big, fitText, mult } from './ui';
+import { FRAME, PALETTE } from '../textures';
+import { bed, big, COLUMN, fitText, mult } from './ui';
 
 const ROW_H = 92;
+/** Room for a row's texts, between the colour column and the price. */
+const ROW_TEXT = 360;
+/** Map colours of the rows (layer indices). */
+const ROW_UNITS = [2, 9, 10, 6] as const;
 /** Seconds a bought row stays lit. */
 const LIT = 0.38;
 
@@ -22,6 +26,8 @@ interface Row {
   /** The title's fitted scale (the swell is applied on top of it). */
   titleScale: number;
   title: Phaser.GameObjects.Text;
+  /** The level, under the icon in the colour column. */
+  lvl: Phaser.GameObjects.Text;
   fx: Phaser.GameObjects.Text;
   buy: Button;
   key: string;
@@ -53,14 +59,14 @@ export class Drawer extends Phaser.GameObjects.Container {
     const L = scene0.layout;
     this.panelH = L.height - topY;
     const g = scene0.add.graphics();
-    g.fillStyle(PALETTE.shadow, 0.5).fillRoundedRect(L.left + 8, -14, L.right - L.left - 16, this.panelH + 40, 34);
-    g.fillStyle(PALETTE.teal, 1).fillRoundedRect(L.left + 8, -5, L.right - L.left - 16, this.panelH + 40, 34);
-    g.fillStyle(PALETTE.paper, 1).fillRoundedRect(L.left + 8, 0, L.right - L.left - 16, this.panelH + 40, 34);
+    // the next page of the log, pulled up over the dig: straight chalk, edge to edge
+    g.fillStyle(PALETTE.ink, 1).fillRect(0, -6, L.width, 6);
+    g.fillStyle(PALETTE.paper, 1).fillRect(0, 0, L.width, this.panelH + 40);
     // swallow taps on the panel so they never count as digs
     const blocker = scene0.add.zone(L.cx, this.panelH / 2, L.width, this.panelH).setInteractive();
     this.add([blocker, g]);
-    this.add(label(scene0, L.left + 40, 48, scene0.t('dig.upgrades'), { size: 40, color: PALETTE.ink }).setOrigin(0, 0.5));
-    this.skills = button(scene0, L.right - 244, 48, scene0.t('sk.menu'), onSkills, { width: 230, height: 80, fontSize: 30, icon: 'ico-core', iconSize: 38, color: PALETTE.mint });
+    this.add(label(scene0, L.left + 28, 46, scene0.t('dig.upgrades'), { size: 36, color: PALETTE.ink, display: true }).setOrigin(0, 0.5));
+    this.skills = button(scene0, L.right - 244, 48, scene0.t('sk.menu'), onSkills, { width: 230, height: 80, fontSize: 30, icon: 'ico-core', iconSize: 38, variant: 'secondary' });
     this.skillsDot = badge(scene0, 104, -36, '!');
     this.skills.add(this.skillsDot);
     this.add(this.skills);
@@ -69,16 +75,18 @@ export class Drawer extends Phaser.GameObjects.Container {
     UPGRADE_ORDER.forEach((id, i) => {
       const y = 138 + i * ROW_H;
       const rowBg = scene0.add.graphics();
-      rowBg.fillStyle(PALETTE.paperDark, 1).fillRoundedRect(L.left + 24, y - ROW_H / 2 + 6, L.right - L.left - 48, ROW_H - 12, 20);
+      bed(scene0, rowBg, y - ROW_H / 2, ROW_H, i + 1, at(FRAME, ROW_UNITS[i] ?? 0));
       const flash = scene0.add.graphics().setAlpha(0);
-      flash.fillStyle(PALETTE.gold, 1).fillRoundedRect(L.left + 24, y - ROW_H / 2 + 6, L.right - L.left - 48, ROW_H - 12, 20);
-      const iconGlow = scene0.add.image(L.left + 72, y, 'glow').setTint(PALETTE.gold).setScale(0.7).setAlpha(0);
-      const icon = scene0.add.image(L.left + 72, y, 'ico-luck');
-      const title = label(scene0, L.left + 116, y - 18, '', { size: 34, color: PALETTE.ink }).setOrigin(0, 0.5);
-      const fx = label(scene0, L.left + 116, y + 20, '', { size: 27, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
-      const buy = button(scene0, L.right - 146, y - 2, '', () => this.onBuy(id), { width: 200, height: 72, fontSize: 34, sfx: null, icon: 'ico-dust', iconSize: 36 });
-      this.add([rowBg, flash, iconGlow, icon, title, fx, buy]);
-      this.rows.push({ id, icon, iconGlow, afford: false, spin: 0, lit: 0, flash, titleScale: 1, title, fx, buy, key: '', parts: [rowBg, icon, title, fx, buy] });
+      flash.fillStyle(PALETTE.gold, 1).fillRect(L.left + COLUMN, y - ROW_H / 2, L.width - COLUMN, ROW_H - 2);
+      const ix = L.left + COLUMN / 2;
+      const iconGlow = scene0.add.image(ix, y - 12, 'glow').setTint(PALETTE.gold).setScale(0.7).setAlpha(0);
+      const icon = scene0.add.image(ix, y - 12, 'ico-luck');
+      const lvl = label(scene0, ix, y + 29, '', { size: 23, color: 0xffffff });
+      const title = label(scene0, L.left + COLUMN + 22, y - 18, '', { size: 34, color: PALETTE.ink }).setOrigin(0, 0.5);
+      const fx = label(scene0, L.left + COLUMN + 22, y + 20, '', { size: 26, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
+      const buy = button(scene0, L.right - 122, y - 4, '', () => this.onBuy(id), { width: 196, height: 74, fontSize: 34, sfx: null, icon: 'ico-dust', iconSize: 36 });
+      this.add([rowBg, flash, iconGlow, icon, lvl, title, fx, buy]);
+      this.rows.push({ id, icon, iconGlow, afford: false, spin: 0, lit: 0, flash, titleScale: 1, title, lvl, fx, buy, key: '', parts: [title, fx, buy] });
     });
     this.setDepth(500).setY(L.height + 20);
     this.setVisible(false);
@@ -97,7 +105,7 @@ export class Drawer extends Phaser.GameObjects.Container {
     if (open) {
       this.setVisible(true);
       this.refresh();
-      s.tweens.add({ targets: this, y: this.topY, duration: 260, ease: 'Back.easeOut' });
+      s.tweens.add({ targets: this, y: this.topY, duration: 260, ease: 'Cubic.easeOut' });
       // rows follow the panel up, one after another
       this.rows.forEach((r, i) => {
         for (const o of r.parts) {
@@ -105,8 +113,8 @@ export class Drawer extends Phaser.GameObjects.Container {
           const baseX = (go.getData('baseX') as number | undefined) ?? o.x;
           go.setData('baseX', baseX);
           s.tweens.killTweensOf(go);
-          o.x = baseX + 80;
-          s.tweens.add({ targets: go, x: baseX, delay: 60 + i * 45, duration: 240, ease: 'Back.easeOut' });
+          o.x = baseX + 40;
+          s.tweens.add({ targets: go, x: baseX, delay: 40 + i * 35, duration: 220, ease: 'Cubic.easeOut' });
         }
       });
     } else {
@@ -133,15 +141,16 @@ export class Drawer extends Phaser.GameObjects.Container {
       const u = UPGRADES[r.id];
       r.afford = afford;
       this.setIcon(r, lvl);
-      r.title.setText(`${s.t(`up.${r.id}`)}  ·  ${s.t('up.level', { n: lvl })}`);
-      fitText(r.title, 330);
+      r.title.setText(s.t(`up.${r.id}`));
+      fitText(r.title, ROW_TEXT);
+      fitText(r.lvl.setText(s.t('up.level', { n: lvl })), COLUMN - 8);
       r.titleScale = r.title.scaleX;
       const now = u.effect(lvl);
       const nxt = u.effect(Math.min(u.maxLevel, lvl + 1));
       const fmt = (v: number): string =>
         r.id === 'offline' ? String(Math.round(this.sim.offlineCapWith(v) / 60)) : r.id === 'assistant' ? mult(s, v * this.sim.assistantBonus) : mult(s, v);
       r.fx.setText(s.t(`up.${r.id}.fx`, { a: fmt(now), b: cost === null ? fmt(now) : fmt(nxt) }));
-      fitText(r.fx, 330);
+      fitText(r.fx, ROW_TEXT);
       r.buy.setLabel(cost === null ? s.t('up.max') : big(s, cost));
       r.buy.setIconVisible(cost !== null);
       // unaffordable: a plain grey price that still reads (not a faded button)
@@ -153,9 +162,9 @@ export class Drawer extends Phaser.GameObjects.Container {
 
   /** The row's icon shows what it upgrades, at its current look. */
   private setIcon(r: Row, lvl: number): void {
-    if (r.id === 'pick') r.icon.setTexture(`pick-${pickTier(lvl)}`).setScale(0.5).setData('base', 0.5);
-    else if (r.id === 'assistant') r.icon.setTexture(`helper-head-${Math.max(1, helperTier(lvl))}`).setScale(1.25).setData('base', 1.25);
-    else r.icon.setTexture(r.id === 'luck' ? 'ico-luck' : 'ico-moon').setScale(1.3).setData('base', 1.3);
+    if (r.id === 'pick') r.icon.setTexture(`pick-${pickTier(lvl)}`).setScale(0.42).setData('base', 0.42);
+    else if (r.id === 'assistant') r.icon.setTexture(`helper-head-${Math.max(1, helperTier(lvl))}`).setScale(1.05).setData('base', 1.05);
+    else r.icon.setTexture(r.id === 'luck' ? 'ico-luck' : 'ico-moon').setScale(1.1).setData('base', 1.1);
   }
 
   /** Bought: the icon spins and pops, the row lights up and the new level swells. */

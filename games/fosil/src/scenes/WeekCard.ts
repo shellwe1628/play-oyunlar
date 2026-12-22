@@ -1,62 +1,59 @@
-import { label, shade, type OyunScene } from '@oyun/core';
+import { label, type OyunScene } from '@oyun/core';
 import { WEEK, type WeekCell } from '@oyun/core/pure';
 import type Phaser from 'phaser';
 import { at, WEEK_GIFTS } from '../sim/data';
-import { PALETTE } from '../textures';
-import { big, fitText } from './ui';
+import { FRAME, PALETTE } from '../textures';
+import { big, fitText, tick } from './ui';
 
-const W = 146;
-const H = 168;
-const GAP = 10;
+const W = 592;
+const H = 66;
+/** The seventh day, the deepest, is thicker. */
+const GRAND = 88;
+const COL = 84;
 
-/** Size of the seven cells together: four above, two and a double-wide seventh day below. */
-export const WEEK_GRID = { width: W * 4 + GAP * 3, height: H * 2 + GAP } as const;
+/** Size of the seven beds together. */
+export const WEEK_GRID = { width: W, height: H * (WEEK - 1) + GRAND } as const;
 
 export interface WeekGrid {
   box: Phaser.GameObjects.Container;
-  /** The tick on each cell (invisible while the day is not taken). */
+  /** The tick on each day (invisible while the day is not taken). */
   ticks: Phaser.GameObjects.Container[];
 }
 
-/** The seven days of the calendar, centred on (0, 0): what each gives, what is taken, what is today's. */
+/**
+ * The week as a stratigraphic log, centred on (0, 0): one bed a day, dug from the top down, each in
+ * the map colour of its layer, with what it gives. Today's bed is lit.
+ */
 export function weekGrid(scene: OyunScene, cells: readonly WeekCell[], today: number, blockDust: number): WeekGrid {
   const box = scene.add.container(0, 0);
   const ticks: Phaser.GameObjects.Container[] = [];
+  const left = -W / 2;
   for (let i = 0; i < WEEK; i++) {
     const gift = at(WEEK_GIFTS, i);
-    const grand = i === WEEK - 1;
-    const w = grand ? W * 2 + GAP : W;
-    const x = -WEEK_GRID.width / 2 + (i < 4 ? i : i - 4) * (W + GAP) + w / 2;
-    const y = i < 4 ? -(H + GAP) / 2 : (H + GAP) / 2;
-    const cell = at(cells, i);
+    const h = i === WEEK - 1 ? GRAND : H;
+    const y = -WEEK_GRID.height / 2 + i * H;
+    const mid = y + h / 2;
+    const taken = at(cells, i) === 'taken';
     const now = i === today;
     const g = scene.add.graphics();
-    const face = now ? 0xffffff : grand ? 0xffe9b8 : cell === 'taken' ? 0xd9efe2 : PALETTE.paperDark;
-    g.fillStyle(shade(face, -0.25), 1).fillRoundedRect(x - w / 2, y - H / 2 + 6, w, H - 2, 20);
-    g.fillStyle(face, 1).fillRoundedRect(x - w / 2, y - H / 2, w, H - 4, 20);
-    if (now) g.lineStyle(5, PALETTE.coral, 1).strokeRoundedRect(x - w / 2 + 2, y - H / 2 + 2, w - 4, H - 8, 18);
+    g.fillStyle(now ? PALETTE.yellow : i % 2 ? PALETTE.paper : PALETTE.paperDark, 1).fillRect(left, y, W, h);
+    g.fillStyle(at(FRAME, i), 1).fillRect(left, y, COL, h);
+    g.fillStyle(PALETTE.ink, 0.8).fillRect(left, y + h - 2, W, 2);
     box.add(g);
-    box.add(fitText(label(scene, x, y - H / 2 + 24, now ? scene.t('daily.today') : scene.t('daily.day', { n: i + 1 }), { size: 24, color: PALETTE.ink }), w - 16));
+    if (!taken) box.add(label(scene, left + COL / 2, mid, String(i + 1), { size: h > H ? 44 : 32, color: 0xffffff, display: true }));
     // dust is in every gift; cores make a day worth waiting for
-    const row = (cx: number, icon: string, scale: number, text: string): void => {
-      box.add([scene.add.image(cx, y - 14, icon).setScale(scale), fitText(label(scene, cx, y + 26, text, { size: 26, color: PALETTE.ink }), W - 16)]);
+    const ink = taken && !now ? PALETTE.inkSoft : PALETTE.ink;
+    const put = (x: number, icon: string, text: string): void => {
+      box.add([scene.add.image(x, mid, icon).setScale(0.95), fitText(label(scene, x + 28, mid, text, { size: 30, color: ink, display: true }).setOrigin(0, 0.5), 130)]);
     };
-    const dust = `+${big(scene, gift.dustBlocks * blockDust)}`;
-    if (grand) {
-      row(x - 70, 'ico-dust', 1.2, dust);
-      row(x + 70, 'ico-core', 1.2, `+${gift.cores}`);
-    } else if (gift.cores > 0) {
-      box.add([scene.add.image(x - 26, y - 14, 'ico-dust').setScale(0.95), scene.add.image(x + 28, y - 14, 'ico-core').setScale(0.95), fitText(label(scene, x, y + 26, `${dust} · +${gift.cores}`, { size: 24, color: PALETTE.ink }), W - 14)]);
-    } else row(x, 'ico-dust', 1.15, dust);
-    const luck = label(scene, x, y + 56, scene.t('daily.luck', { m: Math.round(gift.boostSeconds / 60) }), { size: 20, color: PALETTE.luckInk });
-    box.add(fitText(luck, w - 14));
-    const tick = scene.add.container(x + w / 2 - 20, y - H / 2 + 20);
+    put(left + COL + 38, 'ico-dust', `+${big(scene, gift.dustBlocks * blockDust)}`);
+    if (gift.cores > 0) put(left + COL + 226, 'ico-core', `+${gift.cores}`);
+    box.add(fitText(label(scene, left + W - 20, mid, scene.t('daily.luck', { m: Math.round(gift.boostSeconds / 60) }), { size: 25, color: now ? PALETTE.ink : PALETTE.luckInk }).setOrigin(1, 0.5), 170));
+    const mark = scene.add.container(left + COL / 2, mid);
     const tg = scene.add.graphics();
-    tg.fillStyle(0xffffff, 1).fillCircle(0, 0, 21);
-    tg.fillStyle(PALETTE.mint, 1).fillCircle(0, 0, 17);
-    tg.lineStyle(5, 0xffffff, 1).beginPath().moveTo(-8, 0).lineTo(-2, 7).lineTo(9, -6).strokePath();
-    tick.add(tg).setVisible(cell === 'taken');
-    ticks.push(tick);
+    tick(tg, 0, 0, 1.25);
+    mark.add(tg).setVisible(taken);
+    ticks.push(mark);
   }
   box.add(ticks);
   return { box, ticks };

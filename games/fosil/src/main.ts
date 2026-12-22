@@ -1,3 +1,4 @@
+import './fonts/fonts.css';
 import { createGame } from '@oyun/core';
 import meta from '../oyun.config.json';
 import { DigScene } from './scenes/DigScene';
@@ -21,16 +22,23 @@ void createGame({
   start: SCENES.menu,
   menu: SCENES.menu,
   theme: {
+    fontFamily: '"Sofia Sans Condensed", system-ui, sans-serif',
+    displayFamily: '"Alfa Slab One", serif',
+    fontScale: 1.12,
+    corner: 'cut',
+    radius: 26,
+    depth: 9,
     colors: {
       background: PALETTE.night,
       surface: PALETTE.paper,
-      primary: PALETTE.coral,
-      primaryText: 0xffffff,
-      secondary: PALETTE.teal,
+      primary: PALETTE.yellow,
+      primaryText: PALETTE.ink,
+      secondary: PALETTE.deep,
       secondaryText: 0xffffff,
       accent: PALETTE.gold,
       text: 0xffffff,
       textDim: PALETTE.mist,
+      danger: PALETTE.coral,
       shadow: PALETTE.shadow,
       onSurface: PALETTE.ink,
       onSurfaceDim: PALETTE.inkSoft,

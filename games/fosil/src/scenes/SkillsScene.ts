@@ -10,12 +10,15 @@ import { branchSkills, coresSpent, SKILL_BRANCHES, skillCost, skillLevel, skillO
 import { PALETTE } from '../textures';
 import { SCENES } from './keys';
 import { isPercent, SKILL_TEXT_KEYS, skillAmount } from './skillText';
-import { cardRow, fitText, frameBand, page } from './ui';
+import { bed, COLUMN, fitText, FrameBand, page } from './ui';
+
+/** The map unit this page is drawn on (a layer index: sea green). */
+const GROUND = 9;
 
 const TOP = 316;
 const FOOT = 140;
 /** Each branch's own colour, on its spine and its nodes. */
-const COLORS: Record<SkillBranch, number> = { drill: 0xff8a3d, luck: 0x2fb98a, helper: 0x4a9fe0 };
+const COLORS: Record<SkillBranch, number> = { drill: 0xa8622c, luck: 0x5f8040, helper: 0x56707e };
 
 /**
  * The skill tree (sim/skills.ts): one branch at a time, five nodes from the top down on a spine,
@@ -51,15 +54,13 @@ export class SkillsScene extends OyunScene {
     // open where something can be learned
     this.branch = data?.branch ?? SKILL_BRANCHES.find((b) => branchSkills(b).some((k) => this.sim.canLearn(k.id))) ?? 'drill';
     const L = this.layout;
-    page(this, this.t('sk.title'));
-    frameBand(this, L.bottom - FOOT, L.height - L.bottom + FOOT, 'top').setDepth(100);
+    page(this, this.t('sk.title'), GROUND);
+    new FrameBand(this, L.bottom - FOOT, L.height - L.bottom + FOOT, 'top', GROUND).setDepth(100);
     // the purse: cores in hand, and where they come from
-    const plate = this.add.graphics();
-    cardRow(plate, L.left + 20, L.top + 128, L.right - L.left - 40, 74, PALETTE.paper, PALETTE.mint, 24);
-    this.add.image(L.left + 62, L.top + 165, 'ico-core').setScale(1.15);
-    this.purse = label(this, L.left + 96, L.top + 165, '', { size: 38, color: PALETTE.luckInk }).setOrigin(0, 0.5);
-    fitText(label(this, L.right - 40, L.top + 165, this.t('sk.rule'), { size: 22, color: PALETTE.inkSoft }).setOrigin(1, 0.5), 350);
-    this.tabBar = tabs(this, L.cx, L.top + 258, SKILL_BRANCHES.map((b) => this.t(`sk.b.${b}`)), SKILL_BRANCHES.indexOf(this.branch), (i) => {
+    this.add.image(L.left + 58, L.top + 172, 'ico-core').setScale(1.35);
+    this.purse = label(this, L.left + 98, L.top + 172, '', { size: 40, color: 0xffffff, display: true }).setOrigin(0, 0.5);
+    label(this, L.right - 30, L.top + 172, this.t('sk.rule'), { size: 24, color: PALETTE.mist, wrap: 330, align: 'right' }).setOrigin(1, 0.5);
+    this.tabBar = tabs(this, L.cx, L.top + 256, SKILL_BRANCHES.map((b) => this.t(`sk.b.${b}`)), SKILL_BRANCHES.indexOf(this.branch), (i) => {
       this.branch = at(SKILL_BRANCHES, i);
       this.draw(true);
     }, { width: L.right - L.left - 40, fontSize: 32 });
@@ -104,28 +105,16 @@ export class SkillsScene extends OyunScene {
     this.learnButtons.clear();
     const nodes = branchSkills(this.branch);
     const top = L.top + TOP;
-    const step = Math.min(190, (L.bottom - FOOT - 8 - top) / nodes.length);
-    const h = step - 16;
-    const sx = L.left + 66;
-    const spine = this.add.graphics();
-    this.body.add(spine);
-    const color = COLORS[this.branch];
-    nodes.forEach((k, i) => {
-      const mid = top + i * step + h / 2;
-      if (i > 0) {
-        const lit = skillOpen(this.sim.skills, k.id);
-        spine.lineStyle(14, PALETTE.shadow, 0.35).lineBetween(sx, mid - step, sx, mid);
-        spine.lineStyle(8, lit ? color : PALETTE.tealLight, lit ? 1 : 0.35).lineBetween(sx, mid - step, sx, mid);
-      }
-    });
-    nodes.forEach((k, i) => this.node(k, sx, top + i * step, h, color));
+    const step = Math.min(196, (L.bottom - FOOT - 18 - top) / nodes.length);
+    nodes.forEach((k, i) => this.node(k, top + i * step, step, i, COLORS[this.branch]));
     if (slide && !this.oyun.reducedMotion) {
       this.body.setAlpha(0).setY(18);
       this.tweens.add({ targets: this.body, alpha: 1, y: 0, duration: 200, ease: 'Cubic.easeOut' });
     } else this.body.setAlpha(1).setY(0);
   }
 
-  private node(k: Skill, sx: number, y: number, h: number, color: number): void {
+  /** One node is a bed of the core log: its column fills from below with its level. */
+  private node(k: Skill, y: number, h: number, i: number, color: number): void {
     const L = this.layout;
     const s = this.sim;
     const lvl = skillLevel(s.skills, k.id);
@@ -134,26 +123,23 @@ export class SkillsScene extends OyunScene {
     const cost = skillCost(s.skills, k.id);
     const main = max === 1;
     const mid = y + h / 2;
-    const x = L.left + 124;
-    const w = L.right - 20 - x;
+    const x = L.left + COLUMN;
+    const w = L.right - x;
+    const sx = L.left + COLUMN / 2;
     const g = this.add.graphics();
-    // the node on the spine: its level inside, a ring that fills with it
-    const r = main ? 44 : 38;
-    g.fillStyle(PALETTE.shadow, 0.35).fillCircle(sx, mid + 6, r);
-    g.fillStyle(lvl > 0 ? color : open ? PALETTE.paper : 0x3d747c, 1).fillCircle(sx, mid, r);
-    g.lineStyle(7, open ? PALETTE.paperLine : 0x2c5a61, 1).strokeCircle(sx, mid, r - 4);
-    if (lvl > 0) g.lineStyle(7, 0xffffff, 1).beginPath().arc(sx, mid, r - 4, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * lvl) / max).strokePath();
-    cardRow(g, x, y, w, h, open ? PALETTE.paper : 0xb9cfcd, main ? PALETTE.gold : null, 22);
+    bed(this, g, y, h, i, color, { fill: open ? lvl / max : 0, ...(open ? {} : { face: 0xcbbda3 }) });
+    // a line per level across the column
+    for (let l = 1; l < max; l++) g.fillStyle(PALETTE.ink, 0.45).fillRect(0, y + (h * l) / max - 1, x, 3);
     this.body.add(g);
-    if (open) this.body.add(label(this, sx, mid, `${lvl}/${max}`, { size: 26, color: lvl > 0 ? 0xffffff : PALETTE.inkSoft }));
-    else this.body.add(this.add.image(sx, mid - 2, 'lock').setScale(0.75));
+    if (open) this.body.add(label(this, sx, mid, `${lvl}/${max}`, { size: 30, color: 0xffffff, display: true }));
+    else this.body.add(this.add.image(sx, mid - 2, 'lock').setScale(0.85));
 
     const [nameKey, effectKey] = SKILL_TEXT_KEYS(k.id);
     const btnW = 168;
     const textW = w - btnW - 56;
     const tr = this.oyun.lang === 'tr';
     const num = (level: number): string => String(skillAmount(k, level)).replace('.', tr ? ',' : '.');
-    const name = label(this, x + 22, y + 32, this.t(nameKey), { size: 32, color: PALETTE.ink }).setOrigin(0, 0.5);
+    const name = label(this, x + 22, y + 32, this.t(nameKey), { size: main ? 31 : 34, color: PALETTE.ink, display: main }).setOrigin(0, 0.5);
     fitText(name, textW);
     // what it does (a node not learned yet shows its first level), then what one more level brings
     const lines = [this.t(effectKey, { n: num(Math.max(1, lvl)) })];
@@ -161,7 +147,7 @@ export class SkillsScene extends OyunScene {
     this.body.add(name);
     // the lines share the room under the name; long ones wrap, then shrink
     const room = h - 60;
-    const texts = lines.map((t, i) => label(this, x + 22, 0, t, { size: 25, color: i === 1 ? PALETTE.luckInk : PALETTE.inkSoft, wrap: textW, align: 'left' }).setOrigin(0, 0));
+    const texts = lines.map((t, i) => label(this, x + 22, 0, t, { size: 26, color: i === 1 ? PALETTE.luckInk : PALETTE.inkSoft, wrap: textW, align: 'left' }).setOrigin(0, 0));
     const tall = texts.reduce((sum, t) => sum + t.height, 0) + 4 * (texts.length - 1);
     const f = Math.min(1, room / tall);
     let ty = y + 54 + Math.max(0, (room - tall) / 3);
@@ -173,11 +159,11 @@ export class SkillsScene extends OyunScene {
 
     const bx = x + w - btnW / 2 - 18;
     if (cost === null) {
-      this.body.add(fitText(label(this, bx, mid, `✓ ${this.t('sk.maxed')}`, { size: 26, color: PALETTE.luckInk }), btnW));
+      this.body.add(fitText(label(this, bx, mid, this.t('sk.maxed'), { size: 26, color: PALETTE.luckInk }), btnW));
       return;
     }
     const can = s.canLearn(k.id);
-    const btn = button(this, bx, mid, String(cost), () => this.learn(k), { width: btnW, height: 88, fontSize: 38, icon: 'ico-core', iconSize: 40, color: PALETTE.mint, sfx: null });
+    const btn = button(this, bx, mid, String(cost), () => this.learn(k), { width: btnW, height: 88, fontSize: 38, icon: 'ico-core', iconSize: 40, sfx: null });
     if (!can) btn.setLook(PALETTE.paperLine, PALETTE.inkSoft);
     this.learnButtons.set(k.id, btn);
     this.body.add(btn);
@@ -197,7 +183,7 @@ export class SkillsScene extends OyunScene {
     this.oyun.audio.playPreset(k.cost.length === 1 ? SFX.fanfare : SFX.buy, { pitch: lvl * 3 });
     this.oyun.platform.haptic(k.cost.length === 1 ? 'success' : 'medium');
     this.oyun.platform.track('skill_learned', { id: k.id, level: lvl });
-    if (btn && !this.oyun.reducedMotion) this.fx.emit(this.layout.left + 66, btn.y, 20, { texture: 'spark', tint: COLORS[k.branch], speed: [120, 340], life: [0.35, 0.7], scale: [0.5, 1], drag: 2 });
+    if (btn && !this.oyun.reducedMotion) this.fx.emit(this.layout.left + COLUMN / 2, btn.y, 20, { texture: 'spark', tint: COLORS[k.branch], speed: [120, 340], life: [0.35, 0.7], scale: [0.5, 1], drag: 2 });
     session(this.oyun).flush();
     this.draw(false);
   }

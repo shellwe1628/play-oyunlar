@@ -421,7 +421,12 @@ export class UiDemo extends OyunScene {
 - Icons: `pause`, `play`, `sound-on`, `sound-off`, `home`, `replay`, `close`.
 - Theme: `DEFAULT_THEME` / `createGame({ theme })`; `cssColor(0xRRGGBB)` for text styles. `text` is
   for words on the background, `onSurface` for words on panels (it follows `text` unless set);
-  `depth` is the darker lip under buttons and panels.
+  `depth` is the darker lip under buttons and panels. `displayFamily` is the face of titles and
+  buttons (`label(…, { display: true })`), `fontScale` sizes a condensed text face up, and
+  `corner: 'cut'` draws every widget as a flat hewn slab (`platePoints()` gives a game's own cards
+  the same outline).
+- `button()` options also take `color`, `textColor`, `icon` + `iconSize`; `setLook(fill?, text?)`
+  repaints it (no argument = back), `put([…])` adds art to the face, which sinks with a press.
 - Text renders into a 720 px-wide canvas scaled to the screen, so it is slightly soft on 3×
   phones. Keep body text ≥ 34 px and titles ≥ 56 px.
 

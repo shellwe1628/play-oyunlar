@@ -17,6 +17,7 @@ export {
   ProgressBar,
   Tabs,
   badge,
+  platePoints,
   button,
   iconButton,
   muteButton,

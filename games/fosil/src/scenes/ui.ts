@@ -1,9 +1,10 @@
-import { cssColor, label, shade, touchHitSize, type OyunScene } from '@oyun/core';
+import { cssColor, label, platePoints, shade, touchHitSize, type OyunScene } from '@oyun/core';
 import Phaser from 'phaser';
 import { TIERS, type Fossil, at } from '../sim/data';
 import type { FindSource } from '../sim/dig';
 import { countKey, formatBig, formatOddsNumber, type Lang } from '../sim/format';
-import { fossilKey, PALETTE } from '../textures';
+import { lithKey } from '../art/lithology';
+import { fossilKey, FRAME, PALETTE, ROCK } from '../textures';
 
 export function lang(scene: OyunScene): Lang {
   return scene.oyun.lang === 'tr' ? 'tr' : 'en';
@@ -64,49 +65,97 @@ export function contrast(a: number, b: number): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-/** The petrol band a page stands on: header or footer, with a light seam towards the page. */
-export function frameBand(scene: Phaser.Scene, y: number, h: number, seam: 'top' | 'bottom' | 'none'): Phaser.GameObjects.Graphics {
-  const w = scene.scale.gameSize.width;
-  const g = scene.add.graphics();
-  g.fillStyle(PALETTE.deep, 1).fillRect(0, y, w, h);
-  if (seam === 'none') return g;
-  const sy = seam === 'top' ? y : y + h - 5;
-  g.fillStyle(PALETTE.tealLight, 1).fillRect(0, sy, w, 5);
-  // the seam's shadow falls on the site, not on the band
-  for (let i = 0; i < 4; i++) g.fillStyle(PALETTE.shadow, 0.16 - i * 0.035).fillRect(0, seam === 'top' ? sy - 4 - i * 4 : sy + 5 + i * 4, w, 4);
-  return g;
+/** A broken rock edge: how far it reaches at each step along the width (fixed, so nothing flickers). */
+const RAGGED = [7, 12, 9, 15, 10, 6, 13, 8, 14, 11, 5, 12, 16, 9] as const;
+
+/**
+ * A slab of rock across the whole width: header or footer, broken off towards the page, with a
+ * layer's rock pattern; `own` gives it the layer's own colour too (the dig screen).
+ * `setLayer` repaints it when the dig moves on.
+ */
+export class FrameBand extends Phaser.GameObjects.Container {
+  private readonly g: Phaser.GameObjects.Graphics;
+  private readonly rock: Phaser.GameObjects.TileSprite;
+  private shown = -1;
+
+  constructor(scene: Phaser.Scene, y: number, private readonly h: number, private readonly seam: 'top' | 'bottom', layer: number, private readonly own = false) {
+    super(scene, 0, y);
+    const w = scene.scale.gameSize.width;
+    this.g = scene.add.graphics();
+    this.rock = scene.add.tileSprite(0, 0, w, h, lithKey(layer)).setOrigin(0).setAlpha(0.16);
+    this.add([this.g, this.rock]);
+    this.setLayer(layer);
+    scene.add.existing(this);
+  }
+
+  setLayer(layer: number): this {
+    if (layer === this.shown) return this;
+    this.shown = layer;
+    const color = this.own ? at(FRAME, layer) : ROCK;
+    const w = this.scene.scale.gameSize.width;
+    const out = this.seam === 'bottom' ? 1 : -1;
+    const edge = this.seam === 'bottom' ? this.h : 0;
+    const n = 26;
+    const broken = (extra: number): Phaser.Math.Vector2[] => {
+      const pts = [new Phaser.Math.Vector2(0, edge - out * 2)];
+      for (let i = 0; i <= n; i++) pts.push(new Phaser.Math.Vector2((w * i) / n, edge + out * (at(RAGGED, (i * 5 + 3) % RAGGED.length) * 0.75 + extra)));
+      pts.push(new Phaser.Math.Vector2(w, edge - out * 2));
+      return pts;
+    };
+    this.g.clear();
+    this.g.fillStyle(shade(color, -0.55), 1).fillPoints(broken(6), true);
+    this.g.fillStyle(color, 1).fillPoints(broken(0), true).fillRect(0, 0, w, this.h);
+    this.rock.setTexture(lithKey(layer));
+    return this;
+  }
 }
 
 /** Top of a page: height of its header band below the safe top edge. */
 export const PAGE_HEADER = 112;
 
 /**
- * The ground every page stands on (quests, ranks, skills): petrol strata getting darker downwards,
- * and a header band with the page's name. The header sits at depth 100, so a scrolled list slides
- * under it.
+ * The ground a page stands on: the same umber rock everywhere, in one layer's pattern, with the page's name on
+ * the header slab. The header sits at depth 100, so a scrolled list slides under it.
  */
-export function page(scene: OyunScene, title: string): Phaser.GameObjects.Text {
+export function page(scene: OyunScene, title: string, layer: number): { title: Phaser.GameObjects.Text; ground: Phaser.GameObjects.Rectangle; rock: Phaser.GameObjects.TileSprite; head: FrameBand } {
   const L = scene.layout;
-  scene.cameras.main.setBackgroundColor(PALETTE.night);
-  const g = scene.add.graphics().setDepth(-10);
-  const n = 9;
-  for (let i = 0; i < n; i++) {
-    const y = (L.height * i) / n;
-    const pts: Phaser.Math.Vector2[] = [];
-    for (let k = 0; k <= 18; k++) pts.push(new Phaser.Math.Vector2((L.width * k) / 18, y + Math.sin(k * 0.55 + i * 1.9) * 12 + Math.sin(k * 1.4 + i) * 5));
-    pts.push(new Phaser.Math.Vector2(L.width, L.height + 20), new Phaser.Math.Vector2(0, L.height + 20));
-    g.fillStyle(shade(PALETTE.teal, -0.06 * i), 1).fillPoints(pts, true);
-  }
-  frameBand(scene, 0, L.top + PAGE_HEADER, 'bottom').setDepth(100);
-  return fitText(label(scene, L.cx, L.top + 56, title, { size: 52, color: 0xffffff }).setDepth(101), L.width - 260);
+  const color = shade(ROCK, -0.42);
+  scene.cameras.main.setBackgroundColor(color);
+  const ground = scene.add.rectangle(L.width / 2, L.height / 2, L.width, L.height, color).setDepth(-10);
+  const rock = scene.add.tileSprite(0, 0, L.width, L.height, lithKey(layer)).setOrigin(0).setAlpha(0.13).setTileScale(1.5).setDepth(-9);
+  const head = new FrameBand(scene, 0, L.top + PAGE_HEADER, 'bottom', layer).setDepth(100);
+  const t = fitText(label(scene, L.left + 32, L.top + 58, title, { size: 50, color: 0xffffff, display: true }).setOrigin(0, 0.5).setDepth(101), L.width - 170);
+  return { title: t, ground, rock, head };
 }
 
-/** A white card row on a page: shadow, face and an optional coloured frame. */
-export function cardRow(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, face: number = PALETTE.paper, line: number | null = null, r = 22): void {
-  g.fillStyle(PALETTE.shadow, 0.28).fillRoundedRect(x, y + 8, w, h, r);
-  g.fillStyle(shade(face, -0.18), 1).fillRoundedRect(x, y + 4, w, h, r);
-  g.fillStyle(face, 1).fillRoundedRect(x, y, w, h, r);
-  if (line !== null) g.lineStyle(4, line, 1).strokeRoundedRect(x + 2, y + 2, w - 4, h - 4, Math.max(1, r - 2));
+/** Width of the colour column at the left of every bed, from the safe left edge. */
+export const COLUMN = 92;
+
+/**
+ * One bed of a list, drawn as a stratigraphic log draws it: the whole width, lying straight on the
+ * next one, with a colour column at its left. `fill` (0..1) fills the column from below: progress.
+ */
+export function bed(scene: OyunScene, g: Phaser.GameObjects.Graphics, y: number, h: number, i: number, column: number, opts: { face?: number; fill?: number } = {}): void {
+  const L = scene.layout;
+  const face = opts.face ?? (i % 2 ? PALETTE.paperDark : PALETTE.paper);
+  const cw = L.left + COLUMN;
+  g.fillStyle(face, 1).fillRect(0, y, L.width, h);
+  const f = opts.fill ?? 1;
+  g.fillStyle(f < 1 ? shade(column, -0.5) : column, 1).fillRect(0, y, cw, h);
+  if (f > 0 && f < 1) g.fillStyle(column, 1).fillRect(0, y + h * (1 - f), cw, h * f);
+  // the contact with the bed below
+  g.fillStyle(PALETTE.ink, 0.8).fillRect(0, y + h - 2, L.width, 2);
+}
+
+/** A tick, drawn as two strokes. */
+export function tick(g: Phaser.GameObjects.Graphics, x: number, y: number, k = 1, color = 0xffffff): void {
+  g.lineStyle(7 * k, color, 1).beginPath().moveTo(x - 12 * k, y).lineTo(x - 3 * k, y + 10 * k).lineTo(x + 13 * k, y - 10 * k).strokePath();
+}
+
+/** A loose slab of chalk: the same cut outline as the buttons, on its own dark side. */
+export function slab(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, face: number = PALETTE.paper, side = 6, r = 20): void {
+  if (side > 0) g.fillStyle(shade(face, -0.45), 1).fillPoints(platePoints(x, y + side, w, h, r), true);
+  g.fillStyle(face, 1).fillPoints(platePoints(x, y, w, h, r), true);
 }
 
 /** Shrink a text object until it fits maxWidth (never below minScale). */
@@ -124,13 +173,11 @@ export function rarityCard(scene: OyunScene, f: Fossil, w: number, h: number): P
   const tier = at(TIERS, f.tier);
   const c = scene.add.container(0, 0);
   const g = scene.add.graphics();
-  if (f.tier >= 4) for (let i = 3; i > 0; i--) g.fillStyle(tier.color, 0.12 * i).fillRoundedRect(-w / 2 - i * 8, -h / 2 - i * 8, w + i * 16, h + i * 16, 34 + i * 6);
-  g.fillStyle(PALETTE.shadow, 0.45).fillRoundedRect(-w / 2, -h / 2 + 10, w, h, 30);
-  g.fillStyle(tier.color, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 30);
-  g.fillStyle(PALETTE.paper, 1).fillRoundedRect(-w / 2 + 12, -h / 2 + 64, w - 24, h - 76, 22);
-  g.fillStyle(0xffffff, 0.22).fillRoundedRect(-w / 2 + 14, -h / 2 + 8, w - 28, 22, 11);
+  if (f.tier >= 4) for (let i = 3; i > 0; i--) g.fillStyle(tier.color, 0.12 * i).fillPoints(platePoints(-w / 2 - i * 8, -h / 2 - i * 8, w + i * 16, h + i * 16, 40), true);
+  slab(g, -w / 2, -h / 2, w, h, tier.color, 10, 34);
+  g.fillStyle(PALETTE.paper, 1).fillRect(-w / 2 + 12, -h / 2 + 64, w - 24, h - 92);
   c.add(g);
-  const tierT = label(scene, 0, -h / 2 + 34, tierName(scene, f), { size: 32, color: 0xffffff });
+  const tierT = label(scene, 0, -h / 2 + 34, tierName(scene, f), { size: 30, color: 0xffffff, display: true });
   tierT.setStroke(cssColor(PALETTE.shadow), 6);
   c.add(fitText(tierT, w - 40));
   const art = scene.add.image(0, -h / 2 + 64 + (h - 76) * 0.36, fossilKey(f.id));
@@ -138,7 +185,7 @@ export function rarityCard(scene: OyunScene, f: Fossil, w: number, h: number): P
   c.add(art);
   const name = label(scene, 0, h / 2 - 132, fossilName(scene, f), { size: 40, color: PALETTE.ink });
   c.add(fitText(name, w - 50));
-  const odds = label(scene, 0, h / 2 - 66, oddsText(scene, f.odds), { size: 56, color: f.tier === 0 ? PALETTE.ink : onPaper(tier.color) });
+  const odds = label(scene, 0, h / 2 - 66, oddsText(scene, f.odds), { size: 50, color: f.tier === 0 ? PALETTE.ink : onPaper(tier.color), display: true });
   c.add(fitText(odds, w - 40));
   c.setData('odds', odds);
   c.setData('art', art);
@@ -149,9 +196,7 @@ export function rarityCard(scene: OyunScene, f: Fossil, w: number, h: number): P
 export function cardBack(scene: OyunScene, w: number, h: number, color: number): Phaser.GameObjects.Container {
   const c = scene.add.container(0, 0);
   const g = scene.add.graphics();
-  g.fillStyle(PALETTE.shadow, 0.45).fillRoundedRect(-w / 2, -h / 2 + 10, w, h, 30);
-  g.fillStyle(color, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 30);
-  g.lineStyle(6, 0xffffff, 0.35).strokeRoundedRect(-w / 2 + 16, -h / 2 + 16, w - 32, h - 32, 22);
+  slab(g, -w / 2, -h / 2, w, h, color, 10, 34);
   c.add(g);
   c.add(outlined(scene, 0, 0, '?', 140, 0xffffff, 10));
   return c;

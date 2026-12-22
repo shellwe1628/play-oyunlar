@@ -1,5 +1,23 @@
+import type Phaser from 'phaser';
 /** Visual theme shared by core widgets. Colours are 0xRRGGBB numbers. */
+/** Which piece of a widget a skin is asked for. */
+export type SkinPart = 'face' | 'side' | 'panel' | 'track';
+
+/**
+ * A game's own material. Widgets ask it to paint their plates (once per size and colour; the result
+ * is kept as a texture), so buttons can be amber or cardboard instead of flat colour.
+ */
+export interface Skin {
+  /** Paint a w × h piece with its top left at (0, 0). It may paint up to `pad` px outside (shadows). */
+  paint(ctx: CanvasRenderingContext2D, w: number, h: number, fill: number, part: SkinPart): void;
+  pad: number;
+  /** A button went down: throw chips, ring, whatever the material does. (x, y) in screen px. */
+  press?(scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill: number): void;
+}
+
 export interface Theme {
+  /** Own material for plates; null = plain shapes. */
+  skin: Skin | null;
   fontFamily: string;
   /** Face for titles, buttons and big numbers (`label(…, { display: true })`); default: fontFamily. */
   displayFamily: string;
@@ -45,6 +63,7 @@ export const DEFAULT_THEME: Theme = {
   displayFamily: '"Nunito", system-ui, sans-serif',
   fontScale: 1,
   corner: 'round',
+  skin: null,
   colors: {
     background: 0x1b1f3b,
     surface: 0x2b3160,
@@ -66,7 +85,7 @@ export const DEFAULT_THEME: Theme = {
   depth: 10,
 };
 
-export type ThemeOverrides = { fontFamily?: string; displayFamily?: string; fontScale?: number; corner?: Theme['corner']; radius?: number; depth?: number; colors?: Partial<Theme['colors']> };
+export type ThemeOverrides = { fontFamily?: string; displayFamily?: string; fontScale?: number; corner?: Theme['corner']; skin?: Skin; radius?: number; depth?: number; colors?: Partial<Theme['colors']> };
 
 export function resolveTheme(o: ThemeOverrides = {}): Theme {
   const c = o.colors ?? {};
@@ -75,6 +94,7 @@ export function resolveTheme(o: ThemeOverrides = {}): Theme {
     displayFamily: o.displayFamily ?? o.fontFamily ?? DEFAULT_THEME.displayFamily,
     fontScale: o.fontScale ?? DEFAULT_THEME.fontScale,
     corner: o.corner ?? DEFAULT_THEME.corner,
+    skin: o.skin ?? null,
     radius: o.radius ?? DEFAULT_THEME.radius,
     depth: o.depth ?? DEFAULT_THEME.depth,
     colors: {

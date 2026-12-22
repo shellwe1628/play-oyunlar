@@ -18,6 +18,7 @@ export {
   Tabs,
   badge,
   platePoints,
+  skinImage,
   button,
   iconButton,
   muteButton,
@@ -45,3 +46,4 @@ export {
   type TextureRecipe,
   type StrokeOptions,
 } from './textures';
+export type { Skin, SkinPart } from './ui/theme';

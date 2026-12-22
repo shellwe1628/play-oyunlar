@@ -4,7 +4,7 @@ import { getContext } from '../context';
 import { openExternal } from '../link';
 import type { HapticKind } from '../platform';
 import { MIN_TOUCH, toastY, touchHitSize, type ToastPosition } from './layout';
-import { cssColor, shade, type Theme } from './theme';
+import { cssColor, shade, type SkinPart, type Theme } from './theme';
 
 const theme = (scene: Phaser.Scene): Theme => getContext(scene.game).theme;
 
@@ -17,6 +17,9 @@ export interface TextOptions {
   /** Set in the theme's display face (titles, buttons, big numbers). */
   display?: boolean;
 }
+
+/** Rough brightness of a colour, 0..1. */
+const luminance = (c: number): number => (((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11) / 255;
 
 /** Corner cuts of a hewn slab, as parts of the radius: top left, top right, bottom right, bottom left. */
 const CUTS = [0.55, 1, 0.45, 0.8] as const;
@@ -35,6 +38,31 @@ export function platePoints(x: number, y: number, w: number, h: number, r: numbe
 function fillPlate(g: Phaser.GameObjects.Graphics, corner: Theme['corner'], x: number, y: number, w: number, h: number, r: number): void {
   if (corner === 'cut') g.fillPoints(platePoints(x, y, w, h, r), true);
   else g.fillRoundedRect(x, y, w, h, r);
+}
+
+/** Texture px per layout px of a painted plate (screens are denser than the 720 px layout). */
+const SKIN_SCALE = 1.5;
+
+/** The texture of one painted plate; painted once per size, colour and part. */
+function skinTexture(scene: Phaser.Scene, w: number, h: number, fill: number, part: SkinPart): string {
+  const skin = theme(scene).skin!;
+  const W = Math.round(w);
+  const H = Math.round(h);
+  const key = `skin:${part}:${W}x${H}:${fill.toString(16)}`;
+  if (scene.textures.exists(key)) return key;
+  const tex = scene.textures.createCanvas(key, Math.ceil((W + skin.pad * 2) * SKIN_SCALE), Math.ceil((H + skin.pad * 2) * SKIN_SCALE));
+  if (!tex) return '__WHITE';
+  const ctx = tex.context;
+  ctx.scale(SKIN_SCALE, SKIN_SCALE);
+  ctx.translate(skin.pad, skin.pad);
+  skin.paint(ctx, W, H, fill, part);
+  tex.refresh();
+  return key;
+}
+
+/** A plate in the game's own material (theme `skin`), centred on (x, y). */
+export function skinImage(scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill: number, part: SkinPart = 'panel'): Phaser.GameObjects.Image {
+  return scene.add.image(x, y, skinTexture(scene, w, h, fill, part)).setScale(1 / SKIN_SCALE);
 }
 
 /** Themed text, centred origin. Use for every label so the font stays consistent. */
@@ -115,6 +143,9 @@ export class Button extends Phaser.GameObjects.Container {
   private enabled = true;
   private pressed = false;
 
+  private readonly skinned: { base: Phaser.GameObjects.Image; face: Phaser.GameObjects.Image } | null;
+  private painted = 0;
+
   constructor(
     scene: Phaser.Scene,
     x: number,
@@ -136,13 +167,14 @@ export class Button extends Phaser.GameObjects.Container {
 
     // the lip stays put; the face (and the words on it) sinks onto it while pressed
     this.plate = { base: scene.add.graphics(), face: scene.add.graphics() };
+    this.skinned = th.skin ? { base: skinImage(scene, 0, lip / 2, w, h - lip, fill, 'side'), face: skinImage(scene, 0, -lip / 2, w, h - lip, fill, 'face') } : null;
     this.text = label(scene, 0, -lip / 2, labelText, { size: opts.fontSize ?? 44, color: textColor, display: (opts.fontSize ?? 44) >= 34 });
     this.icon = opts.icon ? scene.add.image(0, -lip / 2, opts.icon) : null;
     if (this.icon) this.icon.setScale((opts.iconSize ?? 40) / Math.max(1, this.icon.width));
-    this.face = scene.add.container(0, 0, [this.plate.face, this.text, ...(this.icon ? [this.icon] : [])]);
+    this.face = scene.add.container(0, 0, [this.plate.face, ...(this.skinned ? [this.skinned.face] : []), this.text, ...(this.icon ? [this.icon] : [])]);
     this.paint(fill);
     this.fitLabel();
-    this.add([this.plate.base, this.face]);
+    this.add([this.plate.base, ...(this.skinned ? [this.skinned.base] : []), this.face]);
     if (opts.ad) this.add(adTag(scene, w / 2 - 12, -h / 2 + 2));
 
     const hit = touchHitSize(w, h);
@@ -155,6 +187,10 @@ export class Button extends Phaser.GameObjects.Container {
       scene.tweens.killTweensOf(this);
       scene.tweens.add({ targets: this, scale: 0.97, duration: 70, ease: 'Quad.easeOut' });
       this.setSunk(true);
+      if (th.skin?.press) {
+        const m = this.getWorldTransformMatrix();
+        th.skin.press(scene, m.tx, m.ty, w, h, this.painted);
+      }
     });
     this.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
       if (!this.pressed) return;
@@ -204,12 +240,21 @@ export class Button extends Phaser.GameObjects.Container {
 
   private paint(fill: number): void {
     const th = theme(this.scene);
+    this.painted = fill;
     const w = this.opts.width ?? 380;
     const h = this.opts.height ?? 112;
     const lip = this.sink;
     const fh = h - lip;
     const r = Math.min(th.radius, fh / 2);
     const { base, face } = this.plate;
+    if (this.skinned) {
+      this.skinned.base.setTexture(skinTexture(this.scene, w, fh, fill, 'side'));
+      this.skinned.face.setTexture(skinTexture(this.scene, w, fh, fill, 'face'));
+      // the words are cut into the material: a lit edge under dark letters, a dark one over light ones
+      const dark = luminance(fill) > 0.32;
+      this.text.setShadow(0, dark ? 2 : -2, cssColor(dark ? shade(fill, 0.6) : shade(fill, -0.6)), 0, false, true);
+      return;
+    }
     base.clear();
     if (th.corner === 'cut') {
       // a slab: its side in the same stone, and one lit edge along the top
@@ -378,6 +423,7 @@ export class IconButton extends Phaser.GameObjects.Container {
     const lip = Math.min(th.depth, size * 0.1);
     const r = size * 0.32;
     const cut = th.corner === 'cut';
+    const art = th.skin ? [skinImage(scene, 0, lip / 2, size, size - lip, fill, 'side'), skinImage(scene, 0, -lip / 2, size, size - lip, fill, 'face')] : [];
     if (!cut) bg.fillStyle(th.colors.shadow, 0.28).fillRoundedRect(-size / 2, -size / 2 + lip + 4, size, size - lip, r);
     bg.fillStyle(shade(fill, -0.32), 1);
     fillPlate(bg, th.corner, -size / 2, -size / 2 + lip, size, size - lip, cut ? th.radius : r);
@@ -386,7 +432,7 @@ export class IconButton extends Phaser.GameObjects.Container {
     if (!cut) bg.lineStyle(3, shade(fill, 0.35), 0.9).strokeRoundedRect(-size / 2 + 1.5, -size / 2 + 1.5, size - 3, size - lip - 3, r - 1.5);
     this.glyph = scene.add.graphics({ y: -lip / 2 });
     drawIcon(this.glyph, icon, th.colors.secondaryText, size * 0.6);
-    this.add([bg, this.glyph]);
+    this.add([bg, ...art, this.glyph]);
     const hit = touchHitSize(size, size);
     this.setSize(hit.width, hit.height);
     this.setInteractive({ useHandCursor: true });
@@ -394,6 +440,10 @@ export class IconButton extends Phaser.GameObjects.Container {
       this.pressed = true;
       getContext(scene.game).audio.unlock();
       scene.tweens.add({ targets: this, scale: 0.9, duration: 70 });
+      if (th.skin?.press) {
+        const m = this.getWorldTransformMatrix();
+        th.skin.press(scene, m.tx, m.ty, size, size, fill);
+      }
     });
     this.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
       if (this.pressed) scene.tweens.add({ targets: this, scale: 1, duration: 90 });
@@ -478,6 +528,7 @@ export function panel(scene: Phaser.Scene, x: number, y: number, width: number, 
   const color = opts.color ?? th.colors.surface;
   const alpha = opts.alpha ?? 1;
   const line = opts.line === undefined ? th.colors.line : opts.line;
+  if (th.skin && alpha === 1) return scene.add.container(x, y, [skinImage(scene, 0, 0, width, height, color, 'panel')]);
   if (th.corner === 'cut') {
     if (alpha === 1 && th.depth > 0) g.fillStyle(shade(color, -0.3), 1).fillPoints(platePoints(-width / 2, -height / 2 + th.depth * 0.8, width, height, r), true);
     g.fillStyle(color, alpha).fillPoints(platePoints(-width / 2, -height / 2, width, height, r), true);
@@ -515,7 +566,12 @@ export class ProgressBar extends Phaser.GameObjects.Container {
     const th = theme(scene);
     const bg = scene.add.graphics();
     bg.fillStyle(opts.background ?? th.colors.shadow, th.corner === 'cut' ? 1 : 0.7);
-    if (th.corner === 'cut') bg.fillRect(-barWidth / 2, -barHeight / 2, barWidth, barHeight);
+    if (th.corner === 'cut') {
+      bg.fillRect(-barWidth / 2, -barHeight / 2, barWidth, barHeight);
+      // a groove: its upper wall in shadow, its lower lip catching the light
+      bg.fillStyle(0x000000, 0.35).fillRect(-barWidth / 2, -barHeight / 2, barWidth, Math.max(2, barHeight * 0.18));
+      bg.fillStyle(0xffffff, 0.16).fillRect(-barWidth / 2, barHeight / 2, barWidth, 2);
+    }
     else bg.fillRoundedRect(-barWidth / 2, -barHeight / 2, barWidth, barHeight, barHeight / 2);
     this.fill = scene.add.graphics();
     this.add([bg, this.fill]);
@@ -558,7 +614,12 @@ export class ProgressBar extends Phaser.GameObjects.Container {
     this.fill.clear();
     if (inner <= 0) return;
     if (th.corner === 'cut') {
-      this.fill.fillStyle(this.opts.color ?? th.colors.accent, 1).fillRect(-w / 2, -h / 2, w * this.shown, h);
+      const c = this.opts.color ?? th.colors.accent;
+      const l = w * this.shown;
+      this.fill.fillStyle(c, 1).fillRect(-w / 2, -h / 2, l, h);
+      this.fill.fillStyle(shade(c, 0.4), 0.8).fillRect(-w / 2, -h / 2 + h * 0.12, l, h * 0.22);
+      this.fill.fillStyle(shade(c, -0.35), 0.8).fillRect(-w / 2, h / 2 - h * 0.2, l, h * 0.2);
+      if (this.shown < 1 && l > 6) this.fill.fillStyle(shade(c, 0.7), 1).fillRect(-w / 2 + l - 3, -h / 2, 3, h);
       return;
     }
     this.fill.fillStyle(this.opts.color ?? th.colors.accent, 1).fillRoundedRect(-w / 2 + 4, -h / 2 + 4, Math.max(inner, h - 8), h - 8, (h - 8) / 2);
@@ -630,7 +691,7 @@ export interface TabsOptions {
 /** A row of equal tabs in one track, centred on (x, y); the chosen one is filled. */
 export class Tabs extends Phaser.GameObjects.Container {
   private readonly labels: Phaser.GameObjects.Text[];
-  private readonly thumb: Phaser.GameObjects.Graphics;
+  private readonly thumb: Phaser.GameObjects.Graphics | Phaser.GameObjects.Image;
   private readonly cell: number;
   private readonly n: number;
   private chosen: number;
@@ -649,10 +710,16 @@ export class Tabs extends Phaser.GameObjects.Container {
     track.fillStyle(cut ? th.colors.shadow : th.colors.surface, cut ? 0.38 : 1);
     fillPlate(track, th.corner, -w / 2, -h / 2, w, h, r);
     if (!cut) track.lineStyle(4, th.colors.line, 1).strokeRoundedRect(-w / 2 + 2, -h / 2 + 2, w - 4, h - 4, Math.max(1, r - 2));
-    this.thumb = scene.add.graphics();
-    this.thumb.fillStyle(th.colors.primary, 1);
-    if (cut) fillPlate(this.thumb, 'cut', -this.cell / 2, -h / 2, this.cell, h, r);
-    else this.thumb.fillRoundedRect(-this.cell / 2 + 8, -h / 2 + 8, this.cell - 16, h - 16, Math.max(1, r - 8));
+    if (th.skin) {
+      track.clear();
+      this.add(skinImage(scene, 0, 0, w, h, th.colors.shadow, 'track'));
+      this.thumb = skinImage(scene, 0, 0, this.cell, h, th.colors.primary, 'face');
+    } else {
+      const g = scene.add.graphics().fillStyle(th.colors.primary, 1);
+      if (cut) fillPlate(g, 'cut', -this.cell / 2, -h / 2, this.cell, h, r);
+      else g.fillRoundedRect(-this.cell / 2 + 8, -h / 2 + 8, this.cell - 16, h - 16, Math.max(1, r - 8));
+      this.thumb = g;
+    }
     this.add([track, this.thumb]);
     this.labels = names.map((n, i) => {
       const t = label(scene, this.at(i), 0, n, { size: opts.fontSize ?? 32 });
@@ -689,7 +756,7 @@ export class Tabs extends Phaser.GameObjects.Container {
     const th = theme(this.scene);
     this.labels.forEach((t, i) => t.setColor(cssColor(i === this.chosen ? th.colors.primaryText : th.corner === 'cut' ? th.colors.textDim : th.colors.onSurfaceDim)));
     const x = this.at(this.chosen);
-    if (animate) this.scene.tweens.add({ targets: this.thumb, x, duration: 160, ease: 'Cubic.easeOut' });
+    if (animate) this.scene.tweens.add({ targets: this.thumb, x, duration: 200, ease: 'Back.easeOut' });
     else this.thumb.setX(x);
   }
 }

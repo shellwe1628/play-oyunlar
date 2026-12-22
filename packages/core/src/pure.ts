@@ -11,6 +11,7 @@ export * from './testhook';
 export * from './juice/math';
 export * from './ui/layout';
 export * from './time';
+export * from './weekly';
 export * from './link';
 export { checkForUpdate, compareVersions, showUpdateCard } from './update';
 export { reviewMoment, shouldAskReview, startReviewClock, storeReviewUrl, REVIEW_GAP_DAYS, REVIEW_PLAY_S, REVIEW_SESSIONS, type ReviewState } from './review';

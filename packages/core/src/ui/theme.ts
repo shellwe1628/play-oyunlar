@@ -20,9 +20,18 @@ export interface Theme {
     textDim: number;
     /** button/panel drop shadow */
     shadow: number;
+    /** text on panels, cards and toasts (a light surface on a dark game needs its own) */
+    onSurface: number;
+    onSurfaceDim: number;
+    /** outline of panels, cards and tabs */
+    line: number;
+    /** done, claimable */
+    success: number;
   };
   /** Corner radius for buttons and panels, logical px. */
   radius: number;
+  /** Height of the darker lip under buttons and panels, logical px (0 = flat). */
+  depth: number;
 }
 
 export const DEFAULT_THEME: Theme = {
@@ -39,18 +48,43 @@ export const DEFAULT_THEME: Theme = {
     text: 0xffffff,
     textDim: 0xaab0e0,
     shadow: 0x0d1026,
+    onSurface: 0xffffff,
+    onSurfaceDim: 0xaab0e0,
+    line: 0x434b86,
+    success: 0x4fd07a,
   },
   radius: 28,
+  depth: 10,
 };
 
-export type ThemeOverrides = { fontFamily?: string; radius?: number; colors?: Partial<Theme['colors']> };
+export type ThemeOverrides = { fontFamily?: string; radius?: number; depth?: number; colors?: Partial<Theme['colors']> };
 
 export function resolveTheme(o: ThemeOverrides = {}): Theme {
+  const c = o.colors ?? {};
   return {
     fontFamily: o.fontFamily ?? DEFAULT_THEME.fontFamily,
     radius: o.radius ?? DEFAULT_THEME.radius,
-    colors: { ...DEFAULT_THEME.colors, ...o.colors },
+    depth: o.depth ?? DEFAULT_THEME.depth,
+    colors: {
+      ...DEFAULT_THEME.colors,
+      // a theme that names no text for its panels uses the text it has
+      ...(c.text !== undefined ? { onSurface: c.text } : {}),
+      ...(c.textDim !== undefined ? { onSurfaceDim: c.textDim } : {}),
+      ...(c.surface !== undefined ? { line: shade(c.surface, 0.18) } : {}),
+      ...c,
+    },
   };
+}
+
+/** Mix a colour toward white (amount > 0) or black (amount < 0), -1 … 1. */
+export function shade(color: number, amount: number): number {
+  const to = amount < 0 ? 0 : 255;
+  const k = Math.min(1, Math.abs(amount));
+  const ch = (sh: number): number => {
+    const v = (color >> sh) & 0xff;
+    return Math.round(v + (to - v) * k);
+  };
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
 /** 0xRRGGBB → '#rrggbb' for Phaser text styles. */

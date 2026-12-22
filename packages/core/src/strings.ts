@@ -12,6 +12,8 @@ export const CORE_STRINGS = defineStrings({
     'core.score': 'Score',
     'core.best': 'Best: {n}',
     'core.newBest': 'New best!',
+    'core.sound': 'Sound',
+    'core.vibration': 'Vibration',
     'core.soundOn': 'Sound on',
     'core.soundOff': 'Sound off',
     /** tag on rewarded-ad buttons */
@@ -32,6 +34,8 @@ export const CORE_STRINGS = defineStrings({
     'core.score': 'Puan',
     'core.best': 'En iyi: {n}',
     'core.newBest': 'Yeni rekor!',
+    'core.sound': 'Ses',
+    'core.vibration': 'Titreşim',
     'core.soundOn': 'Ses açık',
     'core.soundOff': 'Ses kapalı',
     'core.ad': 'REKLAM',

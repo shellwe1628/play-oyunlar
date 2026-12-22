@@ -144,6 +144,13 @@ export async function createGame(config: OyunGameConfig): Promise<OyunGame> {
     height: size.height,
     backgroundColor: cssColor(theme.colors.background),
     banner: false,
+    callbacks: {
+      // One texture per batch everywhere, as Phaser already does on phones. Its multi-texture shader
+      // compares an interpolated float exactly, and on some desktop GPUs parts of sprites go missing.
+      postBoot: (g) => {
+        if (g.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer) g.renderer.renderNodes.setMaxParallelTextureUnits(1);
+      },
+    },
     audio: { noAudio: true },
     input: { activePointers: 3 },
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },

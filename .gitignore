@@ -30,3 +30,4 @@ games/*/.readme-check-*/
 
 # promo videos are release assets (GitHub release "tanitim-videolari"), not tracked: store/tools/video/README.md
 store/*/video/*.mp4
+__pycache__/

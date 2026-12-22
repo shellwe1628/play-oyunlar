@@ -7,7 +7,7 @@ Tarih: 2026-12-22, dal: `claude/intelligent-lamport-pqmifl` (hedefi `retention-g
 | Oyun | Yeni görünüm | Yeni oynanış |
 |---|---|---|
 | Fosil Şansı | Taş, kemik ve kehribar; bulgu kazı ekranını kapatmaz | Beceri ağacı, 3,5 sn matkap (sert damarı da deler), haftalık hediyeler |
-| Sallanan Okçular | Turnuva çadırı: meşe, kumaş, halat; yeni Rütbeler sekmesi | Macera haritası (seçkin, sandık, dinlenme), haftalık hediyeler |
+| Sallanan Okçular | Turnuva çadırı: meşe, kumaş, halat; Blender'da baştan modellenen karakterler, kostümler ve yüz ifadeleri; yeni Rütbeler sekmesi | Macera haritası (seçkin, sandık, dinlenme), haftalık hediyeler |
 | Kıvılcım | Havai fişek atölyesi: sıcak tüp düğmeler, yanan fitil çubuklar, yanan kâğıt kartlar | Kalkan, mıknatıs, yavaş zaman (Sonsuz ve Dalış), haftalık hediyeler |
 
 Eski kayıtlar korunur; uygulama, reklam ve sıralama kimlikleri aynıdır. Sürümler `store/apps.json` içinde 1.1.0.

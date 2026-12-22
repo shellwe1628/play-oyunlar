@@ -14,7 +14,8 @@ import { PARTS, PT } from './ragdoll';
 import { TUNING } from './tuning';
 import type { Difficulty } from './waves';
 import { WEAPONS, weaponPerks, type Projectile, type WeaponId } from './weapons';
-import { advance, aliveEnemies, arcClear, arrowSpeed, BOOM, canShoot, createWorld, pickCard, playerOrigin, playerX, reachedWave, ROCKET, shoot, solveWithWind, SPEAR_LIFE, takeEvents, targetPoint, unleash, type Archer, type GameEvent, type World } from './world';
+import type { StopId } from './routes';
+import { advance, aliveEnemies, arcClear, arrowSpeed, BOOM, canShoot, createWorld, pickCard, pickRoute, playerOrigin, playerX, reachedWave, ROCKET, shoot, solveWithWind, SPEAR_LIFE, takeEvents, targetPoint, unleash, type Archer, type GameEvent, type World } from './world';
 
 export interface Profile {
   /** std dev of the launch angle error, radians */
@@ -370,6 +371,34 @@ function tacticalPoint(w: World): { x: number; y: number } | null {
   return null;
 }
 
+/**
+ * Chest stop: a treasure chest with a clear shot, while no archer is drawing (the gold can wait, an
+ * arrow about to fly cannot). Ordinary stages' chests are left to chance, as ever.
+ */
+function treasurePoint(w: World, p: Profile): { x: number; y: number } | null {
+  if (w.route?.now !== 'chest' || aliveEnemies(w).some((e) => e.brain === 'draw')) return null;
+  for (const c of w.props) if (c.active && c.kind === 'chest' && solve(w, c.x, c.y, p.loft, p.wind).clear) return { x: c.x, y: c.y };
+  return null;
+}
+
+/** Health share below which the scripted players rest, and from which they dare an elite. */
+export const BOT_REST = 0.5;
+export const BOT_ELITE = 0.8;
+
+/**
+ * The scripted players' choice at a fork, by health alone: hurt (below BOT_REST) they rest, in good
+ * health (from BOT_ELITE) they take the elite, else the chest; what is not offered falls through to
+ * the next in that order (never an elite when not in good health), and the fight is always there.
+ * Returns the index for `pickRoute`.
+ */
+export function botStop(w: World): number {
+  const offer = w.route?.offer ?? [];
+  const health = w.player.hp / w.player.maxHp;
+  const want: StopId[] = health < BOT_REST ? ['rest'] : health < BOT_ELITE ? ['chest', 'rest'] : ['elite', 'chest'];
+  for (const id of want) if (offer.includes(id)) return offer.indexOf(id);
+  return Math.max(0, offer.indexOf('fight'));
+}
+
 /** Where to meet a lava rock that will land on the player: its fall, led by the arrow's flight time. */
 function fallingRock(w: World): { x: number; y: number } | null {
   for (const a of w.arrows) {
@@ -405,7 +434,7 @@ export function planShot(w: World, rng: Rng, p: Profile): { angle: number; power
   let solved: Solved | null = null;
   if (w.phase === 'bonus') pt = bonusPoint(w);
   else {
-    if (p.tactics) pt = tacticalPoint(w);
+    if (p.tactics) pt = tacticalPoint(w) ?? treasurePoint(w, p);
     // hard: a barrel the weapon cannot reach cleanly (a bolt cannot lob onto it) is left alone
     if (pt && w.difficulty === 'hard' && !solve(w, pt.x, pt.y, p.loft, p.wind).clear) pt = null;
     if (!pt) {
@@ -484,13 +513,15 @@ export interface RunOptions {
   /** the selected weapon and its level (hard); override `meta`'s */
   weapon?: WeaponId;
   wlevel?: number;
+  /** play on the adventure map (routes.ts): true = `botStop` chooses, a function = its own choice */
+  routes?: boolean | ((w: World) => number);
 }
 
 /** Play one whole run headless with a scripted player. */
 export function playRun(seed: number, rng: Rng, p: Profile, opts: RunOptions | MetaLevels = {}, maxTime = 2400): RunReport {
   const o: RunOptions = 'hp' in opts ? { meta: opts } : opts;
   const meta: MetaLevels = { ...(o.meta ?? NO_META), ...(o.weapon ? { weapon: o.weapon } : {}), ...(o.wlevel !== undefined ? { wlevel: o.wlevel } : {}) };
-  const w = createWorld({ seed, meta, startChapter: o.startChapter ?? 0, difficulty: o.difficulty ?? 'classic', mode: o.mode ?? null });
+  const w = createWorld({ seed, meta, startChapter: o.startChapter ?? 0, difficulty: o.difficulty ?? 'classic', mode: o.mode ?? null, routes: !!o.routes });
   let wait = 0;
   let need = p.think + rng.next() * (p.thinkJitter ?? 0);
   const step = 1 / 30;
@@ -511,6 +542,7 @@ export function playRun(seed: number, rng: Rng, p: Profile, opts: RunOptions | M
       }
       pickCard(w, idx);
     }
+    if (w.phase === 'route') pickRoute(w, typeof o.routes === 'function' ? o.routes(w) : botStop(w));
     if (w.focus >= 1) unleash(w);
     if (canShoot(w) && (w.phase === 'title' || w.phase === 'play' || (w.phase === 'bonus' && w.bonus && w.bonus.t >= 0))) {
       wait += step;

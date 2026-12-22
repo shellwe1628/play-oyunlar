@@ -37,6 +37,8 @@ function play(stopSrc, { max = 9000, pick = true, step = 1 / 30, error = null } 
     const w = H.w;
     if (w.phase === 'over' || w.phase === 'dying') return { fail: `run ended on wave ${w.wave}` };
     if (stop(w, stageOf)) return { done: true, wave: w.wave };
+    // the adventure map's fork: go straight on, so a capture's stages stay the ones it was planned for
+    if (w.phase === 'route') H.game.pickRoute(w.route.offer.indexOf('fight'));
     if (w.phase === 'cards') {
       if (!pick) return { cards: w.offer.slice() };
       H.game.pickCard(prefer(w.offer));

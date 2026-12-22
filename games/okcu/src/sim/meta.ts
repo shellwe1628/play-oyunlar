@@ -1,4 +1,5 @@
 /** Between-run progress: permanent upgrades, the bow, coins, cosmetics (pure). Stored by src/save.ts. */
+import { freshWeek, type WeekState } from '@oyun/core/pure';
 import { freshArsenal, type Arsenal, type ChestKind } from './arsenal';
 import { freshBow, type BowState } from './bow';
 import { CHAPTERS } from './chapters';
@@ -142,6 +143,8 @@ export interface SaveData {
   /** the 3D build's daily quests (src/sim/quests.ts) and the totals they follow */
   quests: QuestSave;
   tally: Tally;
+  /** the 3D build's weekly gift calendar (src/sim/weekly.ts) */
+  week: WeekState;
 }
 
 export function freshSave(): SaveData {
@@ -164,6 +167,7 @@ export function freshSave(): SaveData {
     arsenal: freshArsenal(),
     quests: freshQuests(),
     tally: freshTally(),
+    week: freshWeek(),
   };
 }
 

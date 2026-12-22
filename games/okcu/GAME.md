@@ -296,6 +296,32 @@ Multiplayer, more arenas, a story, weapon types other than the bow.
   `fill-focus`, `bow-level`, `show-result`, `toast` (capture aids, not used by the gate); state
   has chapter, stage, level, wind, bow, score, rank, feats, focus, bonus and objective.
 
+### Adventure map and weekly gifts (the 3D build only)
+
+- **Forks** (`src/sim/routes.ts`; world.ts `route` phase, `pickRoute`): after stages 2 and 5 of
+  every chapter, once the card is picked, the road forks. Two of three stops are offered beside
+  the plain **fight**: **elite** (the nearest archer comes as an elite, everyone 0.5 … 5 difficulty levels
+  stronger by chapter, gold ×1.2 and the elite's own loot, two card picks at the end), **chest**
+  (one more archer, two floating treasure chests; on a full field the extra archer drops in as
+  the first one falls) and **rest** (40 % of the health bar at once, but the next card offer has
+  two cards). In good health (above 90 %) the rest is offered less often.
+- A stop changes how the next stage is played, never which one: best wave, chapter progress, run
+  chest and the world board count as before. Endless has no forks.
+- Opt-in (`createWorld({ routes: true })`), offers from their own rng stream. The daily challenge,
+  Blitz, Boss Rush and the 2D game never have the map; a run that always fights is the same run,
+  tick for tick, as one without it (`tests/unit/routes.test.ts`).
+- **Scripted players** choose by health alone (`botStop`): below 50 % rest, from 80 % the elite,
+  else the chest; the fight when their wish is not on offer. Measured against always fighting
+  (mean wave reached, hard, bow): careful level 1 18.4 vs 21.2, level 6 28.8 vs 30.4; starter
+  level 6 7.5 vs 8.3; coins per minute 1.07 to 1.23 times as many. A new player still clears
+  chapter 1 with every weapon.
+- **Weekly gifts** (`src/sim/weekly.ts`, on core's calendar rules): 500 coins, 1 shard, 1000
+  coins, 2 shards, 1500 coins, 3 shards, a golden chest. A missed day waits. Shards go to the
+  selected weapon (past the top level: to the lowest owned one, else 100 coins each). Saved as
+  `week`, an added field of save v4.
+- The economy test plays with both: level 10 after 3.24 h without ads and
+  2.42 h with them (3.74 h and 2.63 h without the map and the gifts; the target stays 3 to 4 h).
+
 ### Deviations from the concept (and why)
 
 - **The player is never knocked out by one headshot** (head = 45 × wave multiplier).

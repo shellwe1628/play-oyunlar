@@ -9,6 +9,7 @@
  * - play time is the summed run time; nothing else passes on the clock;
  * - a "day" is DAY_PLAY_MIN minutes of play time: each day brings new shop offers and (with ads)
  *   three ad-coin grants, all taken at the start of the day;
+ * - the weekly gift of the day is taken (sim/weekly.ts; its chest is opened at once);
  * - the free chest is claimed whenever ready (play time drives its 4 h timer; the first is ready
  *   at once): wooden, or silver when the ad is watched;
  * - after every run: its coins, its `runChest(reached, cleared)` (wooden unless the run cleared
@@ -31,6 +32,7 @@ import { CHEST_ODDS, claimFreeChest, openQueuedChest, runChest } from './chests'
 import { dailyKey, freshSave, type SaveData } from './meta';
 import { boughtToday, buyChest, buyOffer, CHEST_PRICE, dailyOffers, grantAdCoins } from './shop';
 import { grantBossReward } from './rewards';
+import { claimGift } from './weekly';
 
 /** Play minutes that make one in-game day (offers refresh, three more ad coins). */
 export const DAY_PLAY_MIN = 20;
@@ -64,7 +66,7 @@ export interface EconomyResult {
   /** hours to `targetLevel`, null if not reached within `maxHours` */
   hours: number | null;
   runs: number;
-  /** coins earned, by source (runs, opened chests, rewarded ads) */
+  /** coins earned, by source (runs, opened chests, rewarded ads, weekly gifts) */
   income: Income;
   save: SaveData;
 }
@@ -73,6 +75,8 @@ export interface Income {
   runs: number;
   chests: number;
   ads: number;
+  /** the weekly calendar's coins (its chest counts under chests) */
+  gifts: number;
 }
 
 /** In-game day d (0, 1, …) as a day key (28-day months from 2026-01-01; d < 336). */
@@ -120,7 +124,7 @@ export function simulateEconomy(o: EconomyOptions): EconomyResult {
   const maxMs = o.maxHours * 3600_000;
   let t = 0;
   let runs = 0;
-  const income: Income = { runs: 0, chests: 0, ads: 0 };
+  const income: Income = { runs: 0, chests: 0, ads: 0, gifts: 0 };
   const hours = () => t / 3600_000;
   for (;;) {
     const dayKey = dayKeyOf(Math.floor(t / dayMs));
@@ -128,6 +132,11 @@ export function simulateEconomy(o: EconomyOptions): EconomyResult {
       const c0 = save.coins;
       while (grantAdCoins(save, dayKey));
       income.ads += save.coins - c0;
+    }
+    const gift = claimGift(save, 1 + Math.floor(t / dayMs));
+    if (gift) {
+      income.gifts += gift.coins;
+      openAll(save, income);
     }
     const free = claimFreeChest(save, t, o.ads);
     if (free) {

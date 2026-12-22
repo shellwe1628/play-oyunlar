@@ -9,6 +9,7 @@ import { NEWS_TIP, type DigSim, type Find, type OfflineHaul, type RushResult, ty
 import { badgeKey } from '../art/badges';
 import { challengeText, questText, today } from './progress';
 import { CHALLENGE_BY_ID, slotDone } from '../sim/challenges';
+import { Holds, type HoldWorld } from '../input/Holds';
 import { fossilKey, PALETTE } from '../textures';
 import { shade } from '../art/fossils';
 import { addCardLife } from '../fx/CardLife';
@@ -118,8 +119,12 @@ export class DigScene extends OyunScene {
   private statusKey = '';
   private feverBar!: ProgressBar;
   private feverFx: { frame: Phaser.GameObjects.Graphics; title: Phaser.GameObjects.Text } | null = null;
-  /** Fever Drill: where the finger is held (null = not held) and the gauge shown in fever. */
-  private drillHold: { x: number; y: number; t0: number } | null = null;
+  /** Held fingers: the Fever Drill and the charged strike on a hard vein (input/Holds.ts). */
+  private readonly holds = new Holds();
+  private holdMode: 'drill' | 'charge' | null = null;
+  /** The ring around the holding finger, and the words over it. */
+  private holdFx!: { ring: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; full: boolean };
+  /** The drill gauge under the HP bar, shown in fever. */
   private drillUi: { bar: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.Text; hint: Phaser.GameObjects.Text | null } | null = null;
   private drillBuzz = 0;
   private rankBadge!: Phaser.GameObjects.Image;
@@ -127,7 +132,6 @@ export class DigScene extends OyunScene {
   private rankShown = -1;
   private streak!: { g: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; x: number; y: number; shown: number };
   private dailyButton!: Button;
-  private holdState: { x: number; y: number; t0: number; ring: Phaser.GameObjects.Arc; text: Phaser.GameObjects.Text } | null = null;
   private ceremony: Phaser.GameObjects.Container | null = null;
   /** The new-layer banner on screen, if any. */
   private layerBanner: Phaser.GameObjects.Container | null = null;
@@ -212,8 +216,8 @@ export class DigScene extends OyunScene {
     this.statusKey = '';
     this.feverFx = null;
     this.rankShown = -1;
-    this.holdState = null;
-    this.drillHold = null;
+    this.holds.clear();
+    this.holdMode = null;
     this.drillUi = null;
     this.drillBuzz = 0;
     this.ceremony = null;
@@ -291,23 +295,17 @@ export class DigScene extends OyunScene {
       this.lastInput = this.fxClock;
       if (over.length > 0) return; // buttons, glint, drawer, tips and overlays handle their own taps
       if (p.worldY < this.site.top || p.worldY > this.site.bottom) return;
-      // a hard vein is struck on release: holding charges the blow
-      if (this.sim.block.kind === 'vein' && !this.reveal.blocking && !this.popup && !this.ceremony) this.startHold(p.worldX, p.worldY);
-      else {
-        this.onDigTap(p.worldX, p.worldY);
-        // in fever, a finger left on the block starts the Fever Drill
-        if (this.sim.drillFuel > 0) this.drillHold = { x: p.worldX, y: p.worldY, t0: this.fxClock };
-      }
+      // (a hard vein is struck on release: Holds says whether this press is a tap)
+      if (this.holds.press(p.id, p.worldX, p.worldY, this.fxClock, this.holdWorld())) this.onDigTap(p.worldX, p.worldY);
     });
-    this.input.on(Phaser.Input.Events.POINTER_MOVE, (p: Phaser.Input.Pointer) => {
-      if (!this.drillHold || !p.isDown) return;
-      this.drillHold.x = p.worldX;
-      this.drillHold.y = p.worldY;
-    });
-    this.input.on(Phaser.Input.Events.POINTER_UP, () => {
-      this.drillHold = null;
-      this.releaseHold();
-    });
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (p: Phaser.Input.Pointer) => this.holds.move(p.id, p.worldX, p.worldY));
+    const lift = (p: Phaser.Input.Pointer): void => {
+      const hit = this.holds.release(p.id, this.fxClock, this.holdWorld());
+      if (hit) this.onDigTap(hit.x, hit.y, hit.held);
+    };
+    this.input.on(Phaser.Input.Events.POINTER_UP, lift);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, lift);
+    this.holdFx = { ring: this.add.graphics().setDepth(320), text: outlined(this, 0, 0, '', 32, 0xffffff, 7).setDepth(321).setVisible(false), full: false };
 
     this.refreshHud(true);
     this.refreshStrip();
@@ -510,17 +508,27 @@ export class DigScene extends OyunScene {
 
   // ------------------------------------------------------------------ Fever Drill
 
-  /** The finger held on the block in fever: the drill strikes on its own until its fuel runs out. */
-  private updateDrill(dt: number): void {
+  /** What the holds need to know about the dig right now. */
+  private holdWorld(): HoldWorld {
+    return {
+      drill: this.sim.drillFuel > 0,
+      vein: this.sim.block.kind === 'vein',
+      blocked: this.reveal.blocking || !!(this.popup || this.ceremony || this.rushCard || this.rushAsk || this.dailyBox),
+    };
+  }
+
+  /** Held fingers, once a frame: the drill strikes on its own, a vein's charge grows. */
+  private updateHolds(dt: number): void {
+    const manager = this.input.manager;
+    this.holds.prune((id) => manager.pointers.some((p) => p.id === id && p.isDown));
+    const v = this.holds.update(this.fxClock, this.holdWorld());
+    this.holdMode = v.mode;
     this.drawDrill();
-    const h = this.drillHold;
-    if (!h) return;
-    if (this.sim.drillFuel <= 0 || this.sim.block.kind === 'vein') {
-      this.drillHold = null;
-      return;
-    }
-    if (this.fxClock - h.t0 < DRILL.delay) return;
-    if (this.reveal.blocking || this.popup || this.ceremony || this.rushCard || this.rushAsk || this.dailyBox) return;
+    this.drawHold(v.mode, v.finger, v.charged);
+    if (v.mode === 'drill' && v.finger) this.runDrill(v.finger, dt);
+  }
+
+  private runDrill(h: { x: number; y: number }, dt: number): void {
     if (this.drillUi?.hint) {
       const hint = this.drillUi.hint;
       this.drillUi.hint = null;
@@ -570,13 +578,13 @@ export class DigScene extends OyunScene {
       }
       return;
     }
-    const y = this.block.y - this.blockH / 2 - 34;
+    const y = this.hpY + 44;
     if (!ui) {
       const bar = this.add.graphics().setDepth(255);
-      const label = outlined(this, this.layout.cx - 190, y, this.t('dig.drill'), 24, 0xffd23f, 5).setOrigin(1, 0.5).setDepth(256);
+      const label = outlined(this, this.layout.cx - 186, y, this.t('dig.drill'), 24, 0xffd23f, 5).setOrigin(1, 0.5).setDepth(256);
       let hint: Phaser.GameObjects.Text | null = null;
       if (this.sim.drillFuel > 0 && this.sim.stats.drills < 10) {
-        hint = outlined(this, this.layout.cx, this.site.top + 140, this.t('dig.drillHint'), 40, 0xffd23f, 8).setDepth(331);
+        hint = outlined(this, this.layout.cx, this.blockY + this.blockH / 2 - 44, this.t('dig.drillHint'), 40, 0xffd23f, 8).setDepth(331);
         fitText(hint, BLOCK_W + 120);
         if (!this.oyun.reducedMotion) this.tweens.add({ targets: hint, scale: hint.scale * 1.08, yoyo: true, repeat: -1, duration: 380 });
       }
@@ -585,11 +593,11 @@ export class DigScene extends OyunScene {
     const u = this.drillUi;
     if (!u) return;
     const f = this.sim.drillFuel / DRILL.fuel;
-    const w = 340;
-    const x = this.layout.cx - w / 2 + 10;
+    const w = 370;
+    const x = this.layout.cx - 170;
     u.bar.clear();
     u.bar.fillStyle(PALETTE.shadow, 0.6).fillRoundedRect(x - 4, y - 13, w + 8, 26, 13);
-    if (f > 0) u.bar.fillStyle(this.drillHold ? 0xffd23f : 0xff6a20, 1).fillRoundedRect(x, y - 9, Math.max(18, w * f), 18, 9);
+    if (f > 0) u.bar.fillStyle(this.holdMode === 'drill' ? 0xffd23f : 0xff6a20, 1).fillRoundedRect(x, y - 9, Math.max(18, w * f), 18, 9);
     u.label.setAlpha(f > 0 ? 1 : 0.45);
     if (f <= 0 && u.hint) {
       this.tweens.killTweensOf(u.hint);
@@ -899,39 +907,47 @@ export class DigScene extends OyunScene {
     if (k === 'twin') this.showTip('twin', this.t('tip.twin'));
   }
 
-  // ------------------------------------------------------------------ hard vein: hold to charge
+  // ------------------------------------------------------------------ the ring around a holding finger
 
-  private startHold(x: number, y: number): void {
-    this.holdState?.ring.destroy();
-    this.holdState?.text.destroy();
-    const ring = this.add.circle(x, y, 30).setStrokeStyle(8, 0x8a9cb0, 1).setDepth(320);
-    const text = outlined(this, x, y - 70, this.t('hud.charge', { n: mult(this, this.sim.chargeMult(0)) }), 30, 0xe8f4ff, 6).setDepth(321);
-    this.holdState = { x, y, t0: this.fxClock, ring, text };
-  }
-
-  private releaseHold(): void {
-    const h = this.holdState;
-    if (!h) return;
-    this.holdState = null;
-    const held = this.fxClock - h.t0;
-    h.ring.destroy();
-    h.text.destroy();
-    this.onDigTap(h.x, h.y, held);
-  }
-
-  private updateHold(): void {
-    const h = this.holdState;
-    if (!h) return;
-    const held = this.fxClock - h.t0;
-    const t = Math.min(1, held / VEIN.fullHold);
-    h.ring.setRadius(30 + t * 60).setStrokeStyle(8 + t * 6, t >= 1 ? 0xffd23f : 0x8a9cb0, 1);
-    h.text.setText(this.t('hud.charge', { n: mult(this, this.sim.chargeMult(held)) }));
-    if (t >= 1 && h.ring.getData('full') !== true) {
-      h.ring.setData('full', true);
+  /**
+   * The two holds look nothing alike: the drill is an orange ring that empties with its fuel, with
+   * a turning bit; a vein's charge is a steel-blue ring that fills, then turns gold: let go.
+   */
+  private drawHold(mode: 'drill' | 'charge' | null, f: { x: number; y: number } | null, charged: number): void {
+    const { ring, text } = this.holdFx;
+    ring.clear();
+    text.setVisible(mode !== null);
+    if (!mode || !f) {
+      this.holdFx.full = false;
+      return;
+    }
+    const R = 92; // outside a thumb
+    const top = -Math.PI / 2;
+    const track = (color: number, share: number): void => {
+      ring.lineStyle(22, PALETTE.shadow, 0.55).beginPath().arc(f.x, f.y, R, 0, Math.PI * 2).strokePath();
+      if (share > 0.005) ring.lineStyle(14, color, 1).beginPath().arc(f.x, f.y, R, top, top + Math.PI * 2 * Math.min(1, share)).strokePath();
+    };
+    if (mode === 'drill') {
+      track(0xff7a1f, this.sim.drillFuel / DRILL.fuel);
+      // the bit: teeth running round inside the ring
+      const spin = this.oyun.reducedMotion ? 0 : this.fxClock * 14;
+      ring.lineStyle(9, 0xffe08a, 0.95);
+      for (let i = 0; i < 3; i++) {
+        const a = spin + (i * Math.PI * 2) / 3;
+        ring.beginPath().arc(f.x, f.y, R - 24, a, a + 1.1).strokePath();
+      }
+      text.setPosition(f.x, f.y - R - 34).setText(this.t('dig.drill')).setColor('#ffd23f');
+      return;
+    }
+    const t = Math.min(1, charged / VEIN.fullHold);
+    track(t >= 1 ? 0xffd23f : 0x7cc4ff, t);
+    text.setPosition(f.x, f.y - R - 34).setText(t >= 1 ? this.t('hud.release') : this.t('hud.charge', { n: mult(this, this.sim.chargeMult(charged)) })).setColor(t >= 1 ? '#ffd23f' : '#e8f4ff');
+    if (t >= 1 && !this.holdFx.full) {
+      this.holdFx.full = true;
       this.oyun.audio.playPreset(SFX.charge, { pitch: 7 });
       this.oyun.platform.haptic('medium');
-      this.juice.pop(h.text, 1.3, 200);
-    }
+      this.juice.pop(text, 1.3, 200);
+    } else if (t < 1) this.holdFx.full = false;
   }
 
   // ------------------------------------------------------------------ side buttons, depth map
@@ -1469,6 +1485,7 @@ export class DigScene extends OyunScene {
     const f = this.feverFx;
     if (!f) return;
     this.feverFx = null;
+    if (!this.tip) this.time.delayedCall(400, () => (this.tip ? undefined : this.nextTip()));
     this.tweens.killTweensOf(f.frame);
     this.tweens.add({ targets: [f.frame, f.title], alpha: 0, duration: 300, onComplete: () => {
       f.frame.destroy();
@@ -1968,6 +1985,8 @@ export class DigScene extends OyunScene {
   }
 
   private nextTip(): void {
+    // nobody reads while the fire burns: tips wait for the end of fever (endFever calls back)
+    if (this.sim.feverSeconds > 0) return;
     const next = this.tipQueue.shift();
     if (!next) return;
     const L = this.layout;
@@ -2139,8 +2158,7 @@ export class DigScene extends OyunScene {
     this.updateHpBar(real);
     this.updateCounters(real);
     this.checkCombo();
-    this.updateHold();
-    this.updateDrill(real);
+    this.updateHolds(real);
     this.maybeRankUp();
     this.sim.setClock(Date.now());
     this.refreshStatus();
@@ -2345,7 +2363,7 @@ export class DigScene extends OyunScene {
       color = 0xffd27a;
     } else switch (b.kind) {
       case 'vein':
-        text = this.t('hud.hold');
+        text = this.t(s.drillFuel > 0 ? 'hud.holdDrill' : 'hud.hold');
         color = 0xc8d8e8;
         break;
       case 'unstable':
@@ -2465,6 +2483,8 @@ export class DigScene extends OyunScene {
       tapMult: Math.round(s.tapMult * 100) / 100,
       blockTimer: Math.round(s.block.timer * 10) / 10,
       fever: Math.round(s.feverSeconds * 10) / 10,
+      drillFuel: Math.round(s.drillFuel * 100) / 100,
+      hold: this.holdMode,
       feverFill: Math.round(s.feverFill * 1000) / 1000,
       dry: s.dry,
       chain: s.chainCount,

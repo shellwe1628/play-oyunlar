@@ -566,9 +566,9 @@ export const FEVER = { charge: 240, seconds: 8, damage: 2, dust: 2 } as const;
 /**
  * Fever Drill: during fever, holding a finger on the block strikes on its own, `rate` hits a
  * second, from `fuel` seconds of drill per fever (holding starts it after `delay` s, so quick taps
- * stay taps). Fever Chain: each block the drill breaks adds `ext` s of fever, at most `extMax` s.
+ * stay taps). It goes through a hard vein at full strength, so a hold in fever always drills. Fever Chain: each block the drill breaks adds `ext` s of fever, at most `extMax` s.
  */
-export const DRILL = { fuel: 2.5, rate: 10, delay: 0.18, ext: 0.4, extMax: 2.4, maxHits: 6 } as const;
+export const DRILL = { fuel: 3.5, rate: 10, delay: 0.22, ext: 0.4, extMax: 2.4, maxHits: 6 } as const;
 
 /** Blocks broken within `window` seconds of each other chain: +10 % dust per link, up to ×2. */
 export const CHAIN = { window: 1.5, step: 0.1, max: 2 } as const;
@@ -576,8 +576,8 @@ export const CHAIN = { window: 1.5, step: 0.1, max: 2 } as const;
 /** Golden blocks (any layer, shown before you break them): ×5 dust and two rolls. */
 export const GOLDEN = { chance: 1 / 20, hp: 1.5, dust: 5, rolls: 2, after: 150 } as const;
 
-/** Layer twists. */
-export const VEIN = { chance: 0.35, weak: 0.25, maxCharge: 5, fullHold: 0.8 } as const;
+/** Layer twists. (`VEIN.join`: a finger already down when a vein arrives charges after this many s.) */
+export const VEIN = { chance: 0.35, weak: 0.25, maxCharge: 5, fullHold: 0.8, join: 0.25 } as const;
 export const UNSTABLE = { chance: 0.35, window: 6 } as const;
 export const TWIN = { chance: 0.4, hp: 1.7, rolls: 2 } as const;
 export const RELIC = { chance: 1 / 6, fragments: 5, max: 3, power: 1.15 } as const;

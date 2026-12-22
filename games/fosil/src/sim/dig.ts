@@ -1099,7 +1099,8 @@ export class DigSim {
     this.drillAcc += spent * DRILL.rate;
     while (this.drillAcc >= 1 && out.length < DRILL.maxHits) {
       this.drillAcc -= 1;
-      const r = this.strike(1, false, at);
+      // (a hard vein gives way to the drill: no ×0.25 there)
+      const r = this.strike(1, this.s.block.kind === 'vein', at);
       if (r.broke) {
         this.s.stats.drills += 1;
         // Fever Chain: a block the drill breaks keeps the fire going a little longer

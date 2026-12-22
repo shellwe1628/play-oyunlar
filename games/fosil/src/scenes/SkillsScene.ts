@@ -10,7 +10,7 @@ import { branchSkills, coresSpent, SKILL_BRANCHES, skillCost, skillLevel, skillO
 import { PALETTE } from '../textures';
 import { SCENES } from './keys';
 import { isPercent, SKILL_TEXT_KEYS, skillAmount } from './skillText';
-import { bed, COLUMN, fitText, FrameBand, page } from './ui';
+import { bed, deposit, COLUMN, fitText, FrameBand, page } from './ui';
 
 /** The map unit this page is drawn on (a layer index: sea green). */
 const GROUND = 9;
@@ -107,10 +107,7 @@ export class SkillsScene extends OyunScene {
     const top = L.top + TOP;
     const step = Math.min(196, (L.bottom - FOOT - 18 - top) / nodes.length);
     nodes.forEach((k, i) => this.node(k, top + i * step, step, i, COLORS[this.branch]));
-    if (slide && !this.oyun.reducedMotion) {
-      this.body.setAlpha(0).setY(18);
-      this.tweens.add({ targets: this.body, alpha: 1, y: 0, duration: 200, ease: 'Cubic.easeOut' });
-    } else this.body.setAlpha(1).setY(0);
+    if (slide) deposit(this, this.body, top);
   }
 
   /** One node is a bed of the core log: its column fills from below with its level. */
@@ -126,8 +123,8 @@ export class SkillsScene extends OyunScene {
     const x = L.left + COLUMN;
     const w = L.right - x;
     const sx = L.left + COLUMN / 2;
-    const g = this.add.graphics();
-    bed(this, g, y, h, i, color, { fill: open ? lvl / max : 0, ...(open ? {} : { face: 0xcbbda3 }) });
+    const g = this.add.graphics().setData('row', y);
+    bed(this, this.body, y, h, i, color, { fill: open ? lvl / max : 0, ...(open ? {} : { face: 0xcbbda3 }) });
     // a line per level across the column
     for (let l = 1; l < max; l++) g.fillStyle(PALETTE.ink, 0.45).fillRect(0, y + (h * l) / max - 1, x, 3);
     this.body.add(g);

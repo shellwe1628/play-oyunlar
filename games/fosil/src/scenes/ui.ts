@@ -4,6 +4,7 @@ import { TIERS, type Fossil, at } from '../sim/data';
 import type { FindSource } from '../sim/dig';
 import { countKey, formatBig, formatOddsNumber, type Lang } from '../sim/format';
 import { lithKey } from '../art/lithology';
+import { BAKED, BAND_PAD, bandTexture, bedTexture, columnTexture, ensureRelief } from '../art/skin';
 import { fossilKey, FRAME, PALETTE, ROCK } from '../textures';
 
 export function lang(scene: OyunScene): Lang {
@@ -65,25 +66,29 @@ export function contrast(a: number, b: number): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-/** A broken rock edge: how far it reaches at each step along the width (fixed, so nothing flickers). */
-const RAGGED = [7, 12, 9, 15, 10, 6, 13, 8, 14, 11, 5, 12, 16, 9] as const;
+/** A rock pattern engraved in a surface: its dark cut, and the lit lower lip of the cut. */
+export function engraved(scene: Phaser.Scene, x: number, y: number, w: number, h: number, layer: number, alpha: number, scale = 1): Phaser.GameObjects.TileSprite[] {
+  const at0 = (dy: number): Phaser.GameObjects.TileSprite => scene.add.tileSprite(x, y, w, h, lithKey(layer)).setOrigin(0).setTileScale(scale).setTilePosition(0, dy);
+  return [at0(-2).setTint(0xffe6c4).setTintMode(Phaser.TintModes.FILL).setAlpha(alpha * 0.8), at0(0).setAlpha(alpha)];
+}
 
 /**
- * A slab of rock across the whole width: header or footer, broken off towards the page, with a
- * layer's rock pattern; `own` gives it the layer's own colour too (the dig screen).
- * `setLayer` repaints it when the dig moves on.
+ * A slab of rock across the whole width: header or footer, broken off towards the page, throwing
+ * its shadow on it, with a layer's rock pattern engraved; `own` gives it the layer's own colour too
+ * (the dig screen). `setLayer` repaints it when the dig moves on.
  */
 export class FrameBand extends Phaser.GameObjects.Container {
-  private readonly g: Phaser.GameObjects.Graphics;
-  private readonly rock: Phaser.GameObjects.TileSprite;
+  private readonly slab: Phaser.GameObjects.Image;
+  private readonly rock: Phaser.GameObjects.TileSprite[];
   private shown = -1;
 
-  constructor(scene: Phaser.Scene, y: number, private readonly h: number, private readonly seam: 'top' | 'bottom', layer: number, private readonly own = false) {
-    super(scene, 0, y);
-    const w = scene.scale.gameSize.width;
-    this.g = scene.add.graphics();
-    this.rock = scene.add.tileSprite(0, 0, w, h, lithKey(layer)).setOrigin(0).setAlpha(0.16);
-    this.add([this.g, this.rock]);
+  constructor(private readonly page: OyunScene, y: number, private readonly h: number, private readonly seam: 'top' | 'bottom', layer: number, private readonly own = false) {
+    super(page, 0, y);
+    const scene = page;
+    const w = page.layout.width;
+    this.slab = scene.add.image(-BAND_PAD, -BAND_PAD, '__WHITE').setOrigin(0).setScale(BAKED);
+    this.rock = engraved(scene, 0, 0, w, h, layer, 0.2);
+    this.add([this.slab, ...this.rock]);
     this.setLayer(layer);
     scene.add.existing(this);
   }
@@ -91,21 +96,8 @@ export class FrameBand extends Phaser.GameObjects.Container {
   setLayer(layer: number): this {
     if (layer === this.shown) return this;
     this.shown = layer;
-    const color = this.own ? at(FRAME, layer) : ROCK;
-    const w = this.scene.scale.gameSize.width;
-    const out = this.seam === 'bottom' ? 1 : -1;
-    const edge = this.seam === 'bottom' ? this.h : 0;
-    const n = 26;
-    const broken = (extra: number): Phaser.Math.Vector2[] => {
-      const pts = [new Phaser.Math.Vector2(0, edge - out * 2)];
-      for (let i = 0; i <= n; i++) pts.push(new Phaser.Math.Vector2((w * i) / n, edge + out * (at(RAGGED, (i * 5 + 3) % RAGGED.length) * 0.75 + extra)));
-      pts.push(new Phaser.Math.Vector2(w, edge - out * 2));
-      return pts;
-    };
-    this.g.clear();
-    this.g.fillStyle(shade(color, -0.55), 1).fillPoints(broken(6), true);
-    this.g.fillStyle(color, 1).fillPoints(broken(0), true).fillRect(0, 0, w, this.h);
-    this.rock.setTexture(lithKey(layer));
+    this.slab.setTexture(bandTexture(this.scene, Math.round(this.page.layout.width), Math.round(this.h), this.own ? at(FRAME, layer) : ROCK, this.seam));
+    for (const r of this.rock) r.setTexture(lithKey(layer));
     return this;
   }
 }
@@ -117,34 +109,72 @@ export const PAGE_HEADER = 112;
  * The ground a page stands on: the same umber rock everywhere, in one layer's pattern, with the page's name on
  * the header slab. The header sits at depth 100, so a scrolled list slides under it.
  */
-export function page(scene: OyunScene, title: string, layer: number): { title: Phaser.GameObjects.Text; ground: Phaser.GameObjects.Rectangle; rock: Phaser.GameObjects.TileSprite; head: FrameBand } {
+export function page(scene: OyunScene, title: string, layer: number): { title: Phaser.GameObjects.Text; ground: Phaser.GameObjects.Rectangle; rock: Phaser.GameObjects.TileSprite[]; head: FrameBand } {
   const L = scene.layout;
   const color = shade(ROCK, -0.42);
   scene.cameras.main.setBackgroundColor(color);
   const ground = scene.add.rectangle(L.width / 2, L.height / 2, L.width, L.height, color).setDepth(-10);
-  const rock = scene.add.tileSprite(0, 0, L.width, L.height, lithKey(layer)).setOrigin(0).setAlpha(0.13).setTileScale(1.5).setDepth(-9);
+  scene.add.tileSprite(0, 0, L.width, L.height, ensureRelief(scene)).setOrigin(0).setAlpha(0.7).setTileScale(1.7).setDepth(-9);
+  const rock = engraved(scene, 0, 0, L.width, L.height, layer, 0.16, 1.5).map((r) => r.setDepth(-9));
+  // the lamp hangs above: the page darkens towards its foot
+  scene.add.graphics().setDepth(-8).fillGradientStyle(0x0c0603, 0x0c0603, 0x0c0603, 0x0c0603, 0, 0, 0.62, 0.62).fillRect(0, L.height * 0.3, L.width, L.height * 0.7);
   const head = new FrameBand(scene, 0, L.top + PAGE_HEADER, 'bottom', layer).setDepth(100);
   const t = fitText(label(scene, L.left + 32, L.top + 58, title, { size: 50, color: 0xffffff, display: true }).setOrigin(0, 0.5).setDepth(101), L.width - 170);
+  chiselled(t);
   return { title: t, ground, rock, head };
+}
+
+/** White letters cut into rock: a hard shadow above, light on the lower lip. */
+export function chiselled(t: Phaser.GameObjects.Text): Phaser.GameObjects.Text {
+  return t.setShadow(0, 5, cssColor(PALETTE.shadow), 3, true, true);
 }
 
 /** Width of the colour column at the left of every bed, from the safe left edge. */
 export const COLUMN = 92;
 
 /**
- * One bed of a list, drawn as a stratigraphic log draws it: the whole width, lying straight on the
- * next one, with a colour column at its left. `fill` (0..1) fills the column from below: progress.
+ * One bed of a list, as a stratigraphic log draws it: a ledge across the whole width, its broken
+ * lower edge hanging over the next one, with a column of coloured rock at its left. `fill` (0..1)
+ * fills the column from below: progress. The pieces go into `host` before the bed's own contents.
  */
-export function bed(scene: OyunScene, g: Phaser.GameObjects.Graphics, y: number, h: number, i: number, column: number, opts: { face?: number; fill?: number } = {}): void {
+export function bed(scene: OyunScene, host: Phaser.GameObjects.Container, y: number, h: number, i: number, column: number | null, opts: { face?: number; fill?: number } = {}): void {
   const L = scene.layout;
   const face = opts.face ?? (i % 2 ? PALETTE.paperDark : PALETTE.paper);
   const cw = L.left + COLUMN;
-  g.fillStyle(face, 1).fillRect(0, y, L.width, h);
+  const H = Math.round(h);
+  const row = Math.round(y);
   const f = opts.fill ?? 1;
-  g.fillStyle(f < 1 ? shade(column, -0.5) : column, 1).fillRect(0, y, cw, h);
-  if (f > 0 && f < 1) g.fillStyle(column, 1).fillRect(0, y + h * (1 - f), cw, h * f);
-  // the contact with the bed below
-  g.fillStyle(PALETTE.ink, 0.8).fillRect(0, y + h - 2, L.width, 2);
+  const put = (key: string, x: number, pad: number): Phaser.GameObjects.Image => scene.add.image(x - pad, row - pad, key).setOrigin(0).setScale(BAKED).setData('row', row);
+  // every bed lies on the one below it: earlier beds stay on top, so their shadow falls downwards
+  const under: Phaser.GameObjects.Image[] = [put(bedTexture(scene, Math.round(L.width), H, face, i % 3), 0, 26)];
+  if (column !== null) under.push(put(columnTexture(scene, cw, H, f < 1 ? shade(column, -0.62) : column), 0, 0));
+  if (column !== null && f > 0 && f < 1) {
+    const full = put(columnTexture(scene, cw, H, column), 0, 0);
+    const from = full.height * (1 - f);
+    full.setCrop(0, from, full.width, full.height - from);
+    under.push(full, scene.add.image(0, row + H * (1 - f), '__WHITE').setOrigin(0, 0.5).setDisplaySize(cw, 3).setTint(shade(column, 0.55)).setData('row', row));
+  }
+  // in at the bottom of the host, each bed under the ones before it
+  const base = (host.getData('bedBase') as number | undefined) ?? 0;
+  for (const o of under.reverse()) host.addAt(o, base);
+}
+
+/**
+ * The way a page comes in: its rows settle one after another from the top, like sediment.
+ * Rows are told apart by height; nothing waits for it, buttons work while they fall.
+ */
+export function deposit(scene: OyunScene, host: Phaser.GameObjects.Container, top: number, bottom = scene.layout.bottom): void {
+  if (scene.oyun.reducedMotion) return;
+  for (const o of host.list as (Phaser.GameObjects.Image | Phaser.GameObjects.Text)[]) {
+    const row = (o.getData('row') as number | undefined) ?? o.y;
+    if (row > bottom) continue;
+    const y = o.y;
+    const alpha = o.alpha;
+    const delay = Math.max(0, Math.min(1, (row - top) / Math.max(1, bottom - top))) * 260;
+    o.setY(y - 34).setAlpha(0);
+    scene.tweens.add({ targets: o, y, delay, duration: 220, ease: 'Back.easeOut' });
+    scene.tweens.add({ targets: o, alpha, delay, duration: 110 });
+  }
 }
 
 /** A tick, drawn as two strokes. */
@@ -152,10 +182,17 @@ export function tick(g: Phaser.GameObjects.Graphics, x: number, y: number, k = 1
   g.lineStyle(7 * k, color, 1).beginPath().moveTo(x - 12 * k, y).lineTo(x - 3 * k, y + 10 * k).lineTo(x + 13 * k, y - 10 * k).strokePath();
 }
 
-/** A loose slab of chalk: the same cut outline as the buttons, on its own dark side. */
+/**
+ * A loose slab of bone (or any `face`): it casts a soft shadow, stands on its dark side, and its
+ * upper edge catches the light. For big plates use core's `panel()` / `skinImage()` (painted).
+ */
 export function slab(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, face: number = PALETTE.paper, side = 6, r = 20): void {
-  if (side > 0) g.fillStyle(shade(face, -0.45), 1).fillPoints(platePoints(x, y + side, w, h, r), true);
-  g.fillStyle(face, 1).fillPoints(platePoints(x, y, w, h, r), true);
+  const plate = (dx: number, dy: number, dw: number, dh: number, color: number, a = 1): void => void g.fillStyle(color, a).fillPoints(platePoints(x + dx, y + dy, w + dw, h + dh, r), true);
+  for (let i = 4; i > 0; i--) plate(-i * 2, side + 3 - i, i * 4, i * 3, 0x120803, 0.11);
+  if (side > 0) plate(0, side, 0, 0, shade(face, -0.5));
+  plate(0, 0, 0, 0, shade(face, -0.2));
+  plate(0, 0, 0, -3, shade(face, 0.75));
+  plate(2, 3, -4, -6, face);
 }
 
 /** Shrink a text object until it fits maxWidth (never below minScale). */
@@ -192,15 +229,8 @@ export function rarityCard(scene: OyunScene, f: Fossil, w: number, h: number): P
   return c;
 }
 
-/** Back of a card (before the flip): stratum colours and a question mark. */
-export function cardBack(scene: OyunScene, w: number, h: number, color: number): Phaser.GameObjects.Container {
-  const c = scene.add.container(0, 0);
-  const g = scene.add.graphics();
-  slab(g, -w / 2, -h / 2, w, h, color, 10, 34);
-  c.add(g);
-  c.add(outlined(scene, 0, 0, '?', 140, 0xffffff, 10));
-  return c;
-}
+/** First letter up, by the language's own rule (i → İ in Turkish). */
+export const capital = (t: string, l: string): string => t.charAt(0).toLocaleUpperCase(l) + t.slice(1);
 
 /** An invisible interactive rectangle with a hit area of at least 88×88 (centred origin). */
 export function hitZone(scene: Phaser.Scene, x: number, y: number, w: number, h: number, onDown: () => void): Phaser.GameObjects.Zone {

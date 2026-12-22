@@ -1,8 +1,8 @@
-import { badge, type Button, button, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, STORE_BUILD, vibrateButton } from '@oyun/core';
+import { badge, type Button, button, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, skinImage, STORE_BUILD, vibrateButton } from '@oyun/core';
 import { storeReviewUrl, type PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { badgeKey } from '../art/badges';
-import { addCardLife } from '../fx/CardLife';
+import { addCardLife, amberLife } from '../fx/CardLife';
 import { Helper } from '../fx/Helper';
 import { countTo, fillBar, Motes } from '../fx/Motion';
 import { Particles } from '../fx/Particles';
@@ -11,11 +11,12 @@ import { openOnline, PRIVACY_URL } from '../online';
 import { backgroundAware, session } from '../session';
 import { claimableCount } from '../sim/challenges';
 import { at, FOSSIL_BY_ID, FOSSILS, LAYERS, RANKS, TIERS, type Fossil } from '../sim/data';
-import { LITH, lithKey } from '../art/lithology';
-import { fossilKey, FRAME, PALETTE, SKY } from '../textures';
+import { LITH } from '../art/lithology';
+import { BAKED, CARVED_PAD, carvedText, cloudTexture, skyTexture, strataTexture } from '../art/skin';
+import { fossilKey, FRAME, PALETTE } from '../textures';
 import { SCENES } from './keys';
 import { today } from './progress';
-import { big, fitText, fossilName, hitZone, oddsText, onPaper, outlined, slab } from './ui';
+import { big, fitText, fossilName, hitZone, oddsText, onPaper, outlined, engraved } from './ui';
 
 /** Linear mix of two 0xRRGGBB colours. */
 function mix(a: number, b: number, t: number): number {
@@ -148,10 +149,8 @@ export class MenuScene extends MenuShell {
   /** A round paper button in the sky: art, a caption under it, a count when something waits. */
   private skyButton(x: number, y: number, art: Phaser.GameObjects.GameObject, captionKey: string, waiting: string, onTap: () => void): void {
     const c = this.add.container(x, y).setDepth(50);
-    const g = this.add.graphics();
-    slab(g, -44, -44, 88, 80, PALETTE.paper, 8, 26);
-    const caption = fitText(label(this, 0, 62, this.t(captionKey), { size: 25, color: PALETTE.ink }), 112);
-    c.add([g, art, caption]);
+    const caption = fitText(label(this, 0, 62, this.t(captionKey), { size: 25, color: PALETTE.ink }), 112).setShadow(0, 2, 'rgba(255,248,224,0.9)', 0, false, true);
+    c.add([skinImage(this, 0, -4, 88, 82, PALETTE.paper), art, caption]);
     if (waiting) {
       c.add(badge(this, 32, -30, waiting));
       if (!this.oyun.reducedMotion) this.tweens.add({ targets: c, scale: 1.08, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeInOut' });
@@ -210,62 +209,47 @@ export class MenuScene extends MenuShell {
 
   private drawSky(surfaceY: number): void {
     const { width } = this.layout;
-    const g = this.add.graphics().setDepth(-30);
-    // four flat bands, no gradient: the sky of a printed map
-    for (let i = 0; i < 4; i++) g.fillStyle(mix(SKY.high, SKY.low, i / 3), 1).fillRect(0, (surfaceY * i) / 4, width, surfaceY / 4 + 1);
-    g.fillStyle(SKY.sun, 1).fillCircle(width * 0.57, surfaceY - 78, 46);
-    // drifting clouds
+    this.add.image(0, 0, skyTexture(this, Math.round(width), Math.round(surfaceY + 6))).setOrigin(0).setScale(BAKED).setDepth(-30);
     for (let i = 0; i < 3; i++) {
-      const c = this.add.container(width * (0.15 + i * 0.36), surfaceY * (0.28 + i * 0.17)).setDepth(-27);
-      const cg = this.add.graphics();
-      cg.fillStyle(0xffffff, 0.8 - i * 0.12);
-      cg.fillRect(-60, 0, 120, 9).fillRect(-34, -11, 82, 9).fillRect(-84, 11, 70, 7);
-      c.add(cg);
-      c.setScale(0.8 + i * 0.2);
+      const c = this.add.container(width * (0.12 + i * 0.4), surfaceY * (0.14 + i * 0.2)).setDepth(-27);
+      c.add(this.add.image(0, 0, cloudTexture(this, i)).setScale(BAKED * (0.75 + i * 0.12)).setAlpha(0.92 - i * 0.12));
       this.clouds.push({ c, speed: 6 + i * 4 });
     }
-    // hills on the horizon
-    const hills = this.add.graphics().setDepth(-26);
-    const ridge = (base: number, amp: number, freq: number, phase: number, color: number): void => {
-      const pts: Phaser.Math.Vector2[] = [];
-      for (let k = 0; k <= 24; k++) {
-        const x = (width * k) / 24;
-        pts.push(new Phaser.Math.Vector2(x, base - amp * (0.6 + 0.4 * Math.sin(k * freq + phase)) - amp * 0.3 * Math.sin(k * freq * 2.7 + phase)));
-      }
-      pts.push(new Phaser.Math.Vector2(width, surfaceY + 2), new Phaser.Math.Vector2(0, surfaceY + 2));
-      hills.fillStyle(color, 1).fillPoints(pts, true);
-    };
-    ridge(surfaceY - 12, 70, 0.45, 1.3, SKY.hill);
-    ridge(surfaceY + 2, 44, 0.7, 4.1, SKY.hillNear);
+    if (this.oyun.reducedMotion) return;
+    // two pterosaurs ride the morning air
+    for (let i = 0; i < 2; i++) {
+      const g = this.add.graphics().setDepth(-28);
+      g.fillStyle(PALETTE.inkSoft, 0.8 - i * 0.2).fillPoints([[-30, -7], [-13, -9], [-2, -3], [3, -10], [17, -8], [5, -4], [3, 1], [14, -3], [33, -5], [12, 6], [0, 8], [-10, 5]].map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
+      g.setScale(0.8 - i * 0.28).setPosition(-60, surfaceY * (0.36 + i * 0.16));
+      this.tweens.add({ targets: g, scaleY: 0.3 - i * 0.08, duration: 340 + i * 60, yoyo: true, repeat: -1, repeatDelay: 500, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: g, x: width + 60, duration: 19000 + i * 7000, delay: 900 + i * 4200, repeat: -1, repeatDelay: 3000 });
+      this.tweens.add({ targets: g, y: g.y - 26, duration: 3100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
   }
 
   private drawStrata(surfaceY: number, unlocked: number, current: number, motion: boolean): void {
     const { width, height } = this.layout;
-    const g = this.add.graphics().setDepth(-20);
     const top = surfaceY + 12;
     const bandH = (height - top) / LAYERS.length;
     const r = seeded(11);
-    const edge = (y: number, i: number): Phaser.Math.Vector2[] => {
-      const pts: Phaser.Math.Vector2[] = [];
-      for (let k = 0; k <= 16; k++) pts.push(new Phaser.Math.Vector2((width * k) / 16, y + Math.sin(k * 0.8 + i * 1.7) * 6 + Math.sin(k * 2.3 + i) * 3));
-      return pts;
-    };
+    const colors = LAYERS.map((_, i) => (i <= unlocked ? at(FRAME, i) : mix(at(FRAME, i), PALETTE.night, 0.66)));
+    this.add.image(0, top, strataTexture(this, Math.round(width), Math.round(height - top), colors)).setOrigin(0).setScale(BAKED).setDepth(-21);
     LAYERS.forEach((_, i) => {
       const y = top + i * bandH;
       const open = i <= unlocked;
-      const color = open ? at(FRAME, i) : mix(at(FRAME, i), PALETTE.night, 0.66);
-      const pts = edge(y, i);
-      pts.push(new Phaser.Math.Vector2(width, height), new Phaser.Math.Vector2(0, height));
-      g.fillStyle(color, 1).fillPoints(pts, true);
-      // the contact line, and the rock's pattern under it
-      g.lineStyle(3, PALETTE.ink, 0.7).strokePoints(edge(y, i), false);
-      this.add.tileSprite(0, y + 11, width, bandH - 12, lithKey(i)).setOrigin(0).setTileScale(Math.min(1, (bandH - 12) / LITH)).setAlpha(open ? 0.2 : 0.3).setDepth(-20);
+      const color = at(colors, i);
+      for (const t of engraved(this, 0, y + 16, width, bandH - 14, i, open ? 0.2 : 0.14, Math.min(1, (bandH - 14) / LITH))) t.setDepth(-20);
       // one buried fossil per stratum, at the edges where nothing covers it
       const f = FOSSILS.find((x) => x.layer === i);
       if (f) {
         const fx = i % 2 === 0 ? 76 + r() * 14 : width - 70 - r() * 14;
         const img = this.add.image(fx, y + bandH / 2, fossilKey(f.id)).setScale(0.3).setRotation((r() - 0.5) * 1.2).setDepth(-19);
-        if (open) img.setAlpha(0.42).setTint(mix(color, 0xffffff, 0.55));
+        if (open) {
+          // bedded in the rock: its upper side in shadow; now and then the lamp catches it
+          this.add.image(fx, y + bandH / 2 - 3, fossilKey(f.id)).setScale(0.3).setRotation(img.rotation).setTint(PALETTE.shadow).setTintMode(Phaser.TintModes.FILL).setAlpha(0.75).setDepth(-19.5);
+          img.setAlpha(0.62).setTint(mix(color, 0xffffff, 0.62));
+          if (motion) this.tweens.add({ targets: img, alpha: 1, duration: 700, yoyo: true, hold: 300, repeat: -1, delay: 1200 + i * 900, repeatDelay: 6000 + i * 700, ease: 'Sine.easeInOut' });
+        }
         else img.setTint(PALETTE.shadow).setAlpha(0.5);
       }
     });
@@ -322,14 +306,37 @@ export class MenuScene extends MenuShell {
     const { cx, width } = this.layout;
     const titleY = top + 140;
     const c = this.add.container(cx, titleY).setDepth(30);
-    // set like the title of a map sheet: ink on the sky, one plain line under it
-    const main = fitText(label(this, 0, 0, this.t('menu.title'), { size: 88, color: PALETTE.ink, display: true }), width - 290);
-    const tag = fitText(label(this, 0, 74, this.t('menu.tagline'), { size: 31, color: PALETTE.ink }), width - 150);
-    c.add([main, tag]);
+    // the name in letters hewn from bone; they drop into place one by one, each in its puff of dust
+    const text = this.t('menu.title');
+    const size = 88;
+    const family = '"Alfa Slab One"';
+    const probe = document.createElement('canvas').getContext('2d')!;
+    probe.font = `${size}px ${family}`;
+    const whole = probe.measureText(text).width;
+    const word = this.add.container(0, 0).setScale(Math.min(1, (width - 280) / whole));
+    const letters: Phaser.GameObjects.Image[] = [];
+    [...text].forEach((ch, i) => {
+      if (ch === ' ') return;
+      const x = probe.measureText(text.slice(0, i)).width - whole / 2;
+      const cut = carvedText(this, ch, size, family);
+      letters.push(this.add.image(x - CARVED_PAD, -cut.h * 0.52 - CARVED_PAD, cut.key).setOrigin(0).setScale(BAKED));
+    });
+    word.add(letters);
+    const tag = fitText(label(this, 0, 80, this.t('menu.tagline'), { size: 31, color: PALETTE.ink }), width - 190);
+    tag.setShadow(0, 2, 'rgba(255,248,224,0.9)', 0, false, true);
+    c.add([word, tag]);
     if (!motion) return;
-    c.y = titleY - 40;
-    c.setAlpha(0);
-    this.tweens.add({ targets: c, y: titleY, alpha: 1, duration: 320, ease: 'Cubic.easeOut' });
+    tag.setAlpha(0);
+    this.tweens.add({ targets: tag, alpha: 1, delay: 480, duration: 220 });
+    letters.forEach((l, i) => {
+      const y = l.y;
+      l.setY(y - 210);
+      this.tweens.add({ targets: l, y, delay: 120 + i * 34, duration: 380, ease: 'Bounce.easeOut' });
+      // later, a small hop runs through the word
+      this.tweens.add({ targets: l, y: y - 9, delay: 6000 + i * 55, duration: 130, yoyo: true, repeat: -1, repeatDelay: 7000, ease: 'Sine.easeOut' });
+      const px = cx + (l.x + CARVED_PAD + 26) * word.scaleX;
+      if (i % 2 === 0) this.time.delayedCall(250 + i * 34, () => this.chips?.emit(px, titleY + 34, 3, { tint: PALETTE.sand, speed: [30, 110], angle: -Math.PI / 2, spread: 2.6, life: [0.35, 0.6], scale: [0.4, 0.8], endScale: 0.2, alpha: 0.8, gravity: 200 }));
+    });
   }
 
   // ---------------------------------------------------------------- hero: the excavation pit
@@ -432,9 +439,7 @@ export class MenuScene extends MenuShell {
   private drawPlaque(cx: number, cy: number, h: number, best: Fossil | undefined, motion: boolean): void {
     const w = Math.min(540, this.layout.width - 140);
     const c = this.add.container(cx, cy).setDepth(8);
-    const g = this.add.graphics();
-    slab(g, -w / 2, -h / 2, w, h, PALETTE.paper, 7, 22);
-    c.add(g);
+    c.add(skinImage(this, 0, 0, w, h, PALETTE.paper));
     const textW = w - 56;
     if (best) {
       // a specimen label: what it is on the left, how rare on the right
@@ -463,6 +468,7 @@ export class MenuScene extends MenuShell {
     const pick = this.add.image(-w / 2 + 92, -4, 'pick-0').setScale(0.78).setAngle(-15);
     const text = fitText(label(this, 46, -4, this.t('core.play'), { size: 68, color: PALETTE.ink, display: true }), w - 230);
     this.playButton.put([pick, text]);
+    amberLife(this, this.playButton, w, h);
     if (!motion) return;
     // the pick taps the slab now and then
     this.tweens.add({ targets: pick, angle: -50, duration: 180, yoyo: true, repeat: 1, repeatDelay: 80, delay: 1800, loop: -1, loopDelay: 2200, ease: 'Quad.easeIn' });

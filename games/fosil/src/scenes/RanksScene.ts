@@ -13,7 +13,7 @@ import { shade } from '../art/fossils';
 import { fossilKey, FRAME, PALETTE, ROCK } from '../textures';
 import { SCENES } from './keys';
 import { duration, questText } from './progress';
-import { bed, big, COLUMN, fitText, fossilName, FrameBand, lang, mult, oddsText, onPaper, page, tick } from './ui';
+import { bed, deposit, big, COLUMN, fitText, fossilName, FrameBand, lang, mult, oddsText, onPaper, page, tick } from './ui';
 
 /** The map unit this page is drawn on (a layer index: trench clay). */
 const GROUND = 10;
@@ -147,16 +147,7 @@ export class RanksScene extends OyunScene {
     const end = this.tab === 'ladder' ? this.drawLadder(force) : this.tab === 'records' ? this.drawRecords() : this.drawGoals();
     this.scroll.max = Math.max(0, end + 24 - (this.layout.bottom - FOOT));
     this.scrollBy(0);
-    if (force) {
-      // the page slides in, its parts one after another
-      this.body.list.forEach((o, i) => {
-        const t = o as Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform & Phaser.GameObjects.Components.Alpha;
-        if (typeof t.setAlpha !== 'function') return;
-        // (beds lie on each other: they appear from the top down, none of them moves)
-        t.setAlpha(0);
-        this.tweens.add({ targets: t, alpha: 1, delay: Math.min(260, i * 6), duration: 160, ease: 'Cubic.easeOut' });
-      });
-    }
+    if (force) deposit(this, this.body, this.layout.top + TOP);
   }
 
   // ------------------------------------------------------------------ ladder
@@ -173,9 +164,8 @@ export class RanksScene extends OyunScene {
     // where you stand: badge, name, score, the way to the next rank, and what the score is made of
     const x0 = L.left + 210;
     const w0 = L.right - 28 - x0;
-    const card = this.add.graphics();
-    card.fillStyle(PALETTE.paper, 1).fillRect(0, top, L.width, 326);
-    card.fillStyle(PALETTE.paperDark, 1).fillRect(0, top + 200, L.width, 126);
+    bed(this, this.body, top, 200, 0, null);
+    bed(this, this.body, top + 200, 126, 1, null);
     const badge = this.add.image(L.left + 108, top + 100, badgeKey(this, rank)).setScale(0.95);
     if (motion && fresh) {
       badge.setScale(0.3).setAngle(-25);
@@ -196,7 +186,7 @@ export class RanksScene extends OyunScene {
     this.scoreShown = score.total;
     this.barShown = fill;
     const nextText = fitText(label(this, x0, top + 164, next ? this.t('ranks.next', { n: big(this, next.score - score.total), name: this.t(`rank.${next.id}`) }) : this.t('ranks.top'), { size: 25, color: PALETTE.inkSoft }).setOrigin(0, 0.5), w0);
-    this.body.add([card, badge, name, sc, bar, nextText]);
+    this.body.add([badge, name, sc, bar, nextText]);
     const parts: [string, number][] = [
       ['score.species', score.species],
       ['score.grades', score.grades],
@@ -217,14 +207,13 @@ export class RanksScene extends OyunScene {
 
     // the whole ladder, highest first: beds lying on each other, the ones above you still dark
     const listTop = top + 326;
-    RANKS.forEach((rk, i) => {
+    [...RANKS.entries()].reverse().forEach(([i, rk]) => {
       const y = listTop + (RANKS.length - 1 - i) * ROW_H;
       const mid = y + ROW_H / 2;
       const mine = i === rank;
       const reached = i <= rank;
-      const g = this.add.graphics();
       const dark = shade(ROCK, i % 2 ? -0.62 : -0.55);
-      bed(this, g, y, ROW_H, i, reached ? shade(rk.color, -0.35) : shade(dark, -0.25), mine ? { face: PALETTE.yellow } : reached ? {} : { face: dark });
+      bed(this, this.body, y, ROW_H, i, reached ? shade(rk.color, -0.35) : shade(dark, -0.25), mine ? { face: PALETTE.yellow } : reached ? {} : { face: dark });
       const icon = this.add.image(L.left + COLUMN / 2, mid, badgeKey(this, i)).setScale(0.42);
       if (!reached) icon.setAlpha(0.55);
       const right = L.right - 28;
@@ -232,7 +221,7 @@ export class RanksScene extends OyunScene {
       const x = L.left + COLUMN + 22;
       const n = label(this, x, mid, this.t(`rank.${rk.id}`), { size: mine ? 32 : 31, color: reached ? PALETTE.ink : 0xffffff, display: mine }).setOrigin(0, 0.5);
       fitText(n, right - x - (mine ? 230 : 130));
-      this.body.add([g, icon, n, pts]);
+      this.body.add([icon, n, pts]);
       if (mine) this.body.add(label(this, right - pts.width - 18, mid, this.t('ranks.you'), { size: 24, color: PALETTE.ink }).setOrigin(1, 0.5));
     });
     const end = listTop + RANKS.length * ROW_H;
@@ -263,9 +252,8 @@ export class RanksScene extends OyunScene {
       const f = FOSSIL_BY_ID.get(rec.id);
       if (!f) return;
       const tier = at(TIERS, f.tier);
-      const g = this.add.graphics();
       const mid = y + 41;
-      bed(this, g, y, 82, i, shade(tier.color, -0.15));
+      bed(this, this.body, y, 82, i, shade(tier.color, -0.15));
       const icon = this.add.image(L.left + COLUMN / 2, mid, fossilKey(f.id)).setScale(0.36);
       const x = L.left + COLUMN + 22;
       const right = L.right - 28;
@@ -273,7 +261,7 @@ export class RanksScene extends OyunScene {
       fitText(n, right - x - 190);
       const o = label(this, x, mid + 18, oddsText(this, f.odds), { size: 26, color: f.tier === 0 ? PALETTE.inkSoft : onPaper(tier.color) }).setOrigin(0, 0.5);
       const d = label(this, right, mid, rec.at > 0 ? dateFmt.format(new Date(rec.at)) : this.t('rec.noDate'), { size: 25, color: PALETTE.inkSoft }).setOrigin(1, 0.5);
-      this.body.add([g, icon, n, o, d]);
+      this.body.add([icon, n, o, d]);
       y += 82;
     });
     y += 46;
@@ -281,12 +269,11 @@ export class RanksScene extends OyunScene {
     const sets = Object.entries(s.records.sets).sort((a, b) => a[1] - b[1]);
     if (sets.length === 0) none();
     const line = (left: string, right: string, i: number, column: number): void => {
-      const g = this.add.graphics();
-      bed(this, g, y, 62, i, column);
+      bed(this, this.body, y, 62, i, column);
       const v = label(this, L.right - 28, y + 31, right, { size: 28, color: PALETTE.ink }).setOrigin(1, 0.5);
       const a = label(this, L.left + COLUMN + 22, y + 31, left, { size: 29, color: PALETTE.ink }).setOrigin(0, 0.5);
       fitText(a, L.width - COLUMN - 70 - v.width);
-      this.body.add([g, a, v]);
+      this.body.add([a, v]);
       y += 62;
     };
     sets.slice(0, 5).forEach(([layer, secs], i) => line(this.t(`layer.${at(LAYERS, Number(layer)).id}`), duration(this, secs), i, at(FRAME, Number(layer))));
@@ -315,9 +302,9 @@ export class RanksScene extends OyunScene {
     rows.forEach((a, i) => {
       const y = top + i * GOAL_H;
       const done = s.quests.includes(a.id);
-      const g = this.add.graphics();
+      const g = this.add.graphics().setData('row', y);
       const p = Math.min(a.target, s.questProgress(a));
-      bed(this, g, y, GOAL_H, i, PALETTE.mint, { fill: p / a.target });
+      bed(this, this.body, y, GOAL_H, i, PALETTE.mint, { fill: p / a.target });
       const mid = y + GOAL_H / 2;
       this.body.add(g);
       if (done) tick(g, L.left + COLUMN / 2, mid, 1.4);

@@ -1,6 +1,7 @@
 import { label, type OyunScene } from '@oyun/core';
 import { WEEK, type WeekCell } from '@oyun/core/pure';
 import type Phaser from 'phaser';
+import { BAKED, bedTexture, columnTexture } from '../art/skin';
 import { at, WEEK_GIFTS } from '../sim/data';
 import { FRAME, PALETTE } from '../textures';
 import { big, fitText, tick } from './ui';
@@ -35,11 +36,9 @@ export function weekGrid(scene: OyunScene, cells: readonly WeekCell[], today: nu
     const mid = y + h / 2;
     const taken = at(cells, i) === 'taken';
     const now = i === today;
-    const g = scene.add.graphics();
-    g.fillStyle(now ? PALETTE.yellow : i % 2 ? PALETTE.paper : PALETTE.paperDark, 1).fillRect(left, y, W, h);
-    g.fillStyle(at(FRAME, i), 1).fillRect(left, y, COL, h);
-    g.fillStyle(PALETTE.ink, 0.8).fillRect(left, y + h - 2, W, 2);
-    box.add(g);
+    // each bed lies on the one below: in at the bottom of the box
+    box.addAt(scene.add.image(left + COL / 2, mid, columnTexture(scene, COL, h, at(FRAME, i))).setScale(BAKED), 0);
+    box.addAt(scene.add.image(left - 26, y - 26, bedTexture(scene, W, h, now ? PALETTE.yellow : i % 2 ? PALETTE.paper : PALETTE.paperDark, i % 3)).setOrigin(0).setScale(BAKED), 0);
     if (!taken) box.add(label(scene, left + COL / 2, mid, String(i + 1), { size: h > H ? 44 : 32, color: 0xffffff, display: true }));
     // dust is in every gift; cores make a day worth waiting for
     const ink = taken && !now ? PALETTE.inkSoft : PALETTE.ink;

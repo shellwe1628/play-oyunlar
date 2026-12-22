@@ -424,9 +424,9 @@ export class UiDemo extends OyunScene {
   `depth` is the darker lip under buttons and panels. `displayFamily` is the face of titles and
   buttons (`label(…, { display: true })`), `fontScale` sizes a condensed text face up, and
   `corner: 'cut'` draws every widget as a flat hewn slab (`platePoints()` gives a game's own cards
-  the same outline). `skin` goes further: `{ pad, paint(ctx, w, h, fill, part), press? }` paints the
+  the same outline). `skin` goes further: `{ pad, paint(ctx, w, h, fill, part), press?, leave?, arrive? }` paints the
   plates of buttons, panels and tabs on a canvas in the game's own material (once per size and colour,
-  kept as a texture), and `skinImage()` gives a game's own cards the same material.
+  kept as a texture) and can replace the page fade (`leave` covers, `arrive` opens), and `skinImage()` gives a game's own cards the same material.
 - `button()` options also take `color`, `textColor`, `icon` + `iconSize`; `setLook(fill?, text?)`
   repaints it (no argument = back), `put([…])` adds art to the face, which sinks with a press.
 - Text renders into a 720 px-wide canvas scaled to the screen, so it is slightly soft on 3×

@@ -2,6 +2,7 @@ import './fonts/fonts.css';
 import { createGame } from '@oyun/core';
 import meta from '../oyun.config.json';
 import { DigScene } from './scenes/DigScene';
+import { digSkin } from './art/skin';
 import { SCENES } from './scenes/keys';
 import { MapScene } from './scenes/MapScene';
 import { MenuScene } from './scenes/MenuScene';
@@ -26,6 +27,7 @@ void createGame({
     displayFamily: '"Alfa Slab One", serif',
     fontScale: 1.12,
     corner: 'cut',
+    skin: digSkin(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches),
     radius: 26,
     depth: 9,
     colors: {

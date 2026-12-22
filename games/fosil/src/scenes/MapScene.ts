@@ -11,10 +11,10 @@ import { backgroundAware, session, type Session } from '../session';
 import { SFX } from '../sfx';
 import { at, LAYERS, TIERS } from '../sim/data';
 import type { DigSim } from '../sim/dig';
-import { lithKey } from '../art/lithology';
+import { ensureRelief } from '../art/skin';
 import { fossilKey, FRAME, PALETTE, SKY } from '../textures';
 import { SCENES } from './keys';
-import { big, fitText, fossilName, FrameBand, mult, oddsText, outlined, slab } from './ui';
+import { engraved, big, fitText, fossilName, FrameBand, mult, oddsText, outlined, slab } from './ui';
 
 /** World y of the ground line, height of one stratum band, where the shaft runs. */
 const SURFACE = 330;
@@ -242,7 +242,7 @@ export class MapScene extends OyunScene {
     g.fillStyle(PALETTE.ink, 0.85).fillPoints(edge, true);
     // (the gallery is cut out of the rock, so the pattern lies under it)
     const ground = this.add.graphics();
-    box.add([g, this.add.tileSprite(0, 6, W, BAND_H - 6, lithKey(m.layer)).setOrigin(0).setAlpha(0.22), ground]);
+    box.add([g, this.add.tileSprite(0, 6, W, BAND_H - 6, ensureRelief(this)).setOrigin(0).setTileScale(1.5).setTilePosition(m.layer * 70, 0).setAlpha(0.75), ...engraved(this, 0, 6, W, BAND_H - 6, m.layer, 0.22), ground]);
     const view: BandView = { model: m, box, front, decor: [], motes: null, lock: null };
     const galW = W - GAL_X - GAL_PAD;
     const galH = BAND_H - GAL_PAD * 2;

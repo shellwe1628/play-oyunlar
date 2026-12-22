@@ -23,6 +23,8 @@ export interface Layout {
 }
 
 export const PAUSE_SCENE = 'pause';
+/** Registry flag: the last scene left the screen covered (theme skin `leave`). */
+const COVERED = 'oyun:covered';
 
 /**
  * Base class for every game scene. Write `create()` as usual (no super call needed); core wraps
@@ -113,6 +115,14 @@ export abstract class OyunScene extends Phaser.Scene {
   goTo(key: string, data?: object): void {
     if (this.transitioning) return;
     this.transitioning = true;
+    const skin = this.oyun.theme.skin;
+    if (skin?.leave && skin.arrive && !this.oyun.reducedMotion) {
+      skin.leave(this, () => {
+        this.registry.set(COVERED, true);
+        this.scene.start(key, data);
+      });
+      return;
+    }
     const cam = this.cameras.main;
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.start(key, data));
     cam.fadeOut(140, 0, 0, 0);
@@ -141,7 +151,10 @@ export abstract class OyunScene extends Phaser.Scene {
       unregister();
       offLifecycle();
     });
-    this.cameras.main.fadeIn(140, 0, 0, 0);
+    if (this.registry.get(COVERED)) {
+      this.registry.set(COVERED, false);
+      ctx.theme.skin?.arrive?.(this);
+    } else this.cameras.main.fadeIn(140, 0, 0, 0);
     if (!STORE_BUILD && this.scene.key !== PAUSE_SCENE) ctx.test.hook.setReady();
     // A platform pause that happened before this scene existed (e.g. started hidden).
     if (ctx.platform.paused && this.autoPause) this.openPauseMenu();

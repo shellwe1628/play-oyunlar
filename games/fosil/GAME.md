@@ -558,11 +558,30 @@ crosses, leaning bricks, ticks, waves, hairlines, shards, granite). The dig scre
 are cut from the layer you dig in; every other page stands on the same umber rock (`ROCK`), so the
 game keeps one earth-toned theme: pigments (moss, slate, clay, ochre), bone and amber, never neon. Lists are beds
 (`bed()` in `src/scenes/ui.ts`): full width, lying on each other, with a colour column on the left that
-fills from below with progress. No floating cards, no soft shadows, no gradients behind text. Buttons
-are hewn slabs with four unequal corners (core theme `corner: 'cut'`). Fixed meanings: amber = the one
-main button, "you are here", ready to claim; bone = what is read; umber = the other buttons; red = new.
-Type: Alfa Slab One for titles, buttons and numbers, Sofia Sans Condensed for the rest (both OFL, in
-`src/fonts/`).
+fills from below with progress. Fixed meanings: amber = the one main button, "you are here", ready to
+claim; bone = what is read; basalt = the other buttons; red = new. Type: Alfa Slab One for titles, buttons
+and numbers, Sofia Sans Condensed for the rest (both OFL, in `src/fonts/`).
+
+**Real materials** (`src/art/skin.ts`, painted on canvases at run time, no image files; about 30 ms for the
+menu on the build machine). Everything is lit from above. One tiling relief (noise read as heights, lit by
+its slope) gives rock its surface wherever it appears. The main button is polished amber with an
+ammonite and a fern caught inside; other buttons are basalt; panels, plates and beds are pitted bone
+that throws a shadow on what lies below; headers are broken slabs with engraved rock patterns; the
+block is a hewn boulder; the game's name is carved letters. Buttons get theirs through the core theme's `skin`.
+
+**Motion.** Menu: the letters of the name drop in one by one with dust, buried fossils catch the lamp,
+light wanders through the amber, pterosaurs cross the sky. Page change: four ledges of rock shut and
+open (about 0.25 s each way, input works from the first frame). Lists settle row by row like sediment
+(`deposit()`, under 0.5 s, buttons already work). A pressed button throws chips of its own colour.
+Reduced motion turns all of it off and keeps the plain fade.
+
+**The find never closes the dig** (`scenes/Reveal.ts`). 1 in 100+: the fossil leaps out of the block in a
+halo, flies to the last-find strip and lands on a specimen plate that came up to catch it; name, odds
+running up, luck, stickers (New, Guaranteed, Echo…). The block stays free and digging goes on. While
+the drawer covers the strip, the plate comes up over the combo bars. 1 in 10,000+: slow motion, light
+forces its way out through the rock, the fossil hangs over the dig (dimmed by a third, never blacked
+out) and the plate slams down below; a tap puts it away, or it leaves by itself after 7 s.
+This replaces the centred flip card and the dark full-screen overlay described in the older sections.
 
 **One meaning per hold.** In fever a held finger is always the Fever Drill (it also goes through a hard
 vein at full power); outside fever it charges a hard vein. The oldest finger down owns the hold, other

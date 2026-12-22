@@ -8,7 +8,7 @@ import type { DigSim } from '../sim/dig';
 import { PALETTE } from '../textures';
 import { SCENES } from './keys';
 import { challengeText, today } from './progress';
-import { bed, big, COLUMN, fitText, FrameBand, page, tick } from './ui';
+import { bed, deposit, big, COLUMN, fitText, FrameBand, page, tick } from './ui';
 
 /** The map unit this page is drawn on (a layer index: fired clay). */
 const GROUND = 2;
@@ -91,6 +91,7 @@ export class QuestsScene extends OyunScene {
     const now = new Date();
     const key = JSON.stringify([c.daily, c.weekly, c.dayBonus, c.weekBonus, now.getHours(), now.getMinutes()]);
     if (key === this.shownKey) return;
+    const first = this.shownKey === '';
     this.shownKey = key;
     this.body?.destroy(true);
     this.claimButtons.clear();
@@ -98,8 +99,8 @@ export class QuestsScene extends OyunScene {
     const body = this.add.container(0, 0);
     this.body = body;
     // vertical rhythm scaled to the screen between the header and the Back button
-    const top = L.top + 130;
-    const bottom = L.bottom - 180; // the total stands under the second chest, above the footer band
+    const top = L.top + 146;
+    const bottom = L.bottom - 188; // the total stands under the second chest, above the footer band
     const k = Math.min(1.15, (bottom - top) / PLAN_H);
     let y = top;
     const day = today();
@@ -118,8 +119,9 @@ export class QuestsScene extends OyunScene {
       this.chest(body, period, y, 76 * k);
       y += 108 * k;
     }
-    const total = label(this, L.cx, L.bottom - 164, this.t('ch.total', { n: c.total }), { size: 22, color: PALETTE.mist });
+    const total = label(this, L.cx, L.bottom - 172, this.t('ch.total', { n: c.total }), { size: 22, color: PALETTE.mist });
     body.add(total);
+    if (first) deposit(this, body, top);
   }
 
   /** One quest is a bed; its colour column fills from below as the quest goes on. */
@@ -129,8 +131,8 @@ export class QuestsScene extends OyunScene {
     const L = this.layout;
     const done = slotDone(slot);
     const ready = done && !slot.claimed;
-    const g = this.add.graphics();
-    bed(this, g, y, h, i, PALETTE.mint, { fill: Math.min(1, slot.progress / def.target), ...(ready ? { face: PALETTE.yellow } : {}) });
+    const g = this.add.graphics().setData('row', y);
+    bed(this, body, y, h, i, PALETTE.mint, { fill: Math.min(1, slot.progress / def.target), ...(ready ? { face: PALETTE.yellow } : {}) });
     body.add(g);
     const cx = L.left + COLUMN / 2;
     const mid = y + h / 2;
@@ -171,9 +173,9 @@ export class QuestsScene extends OyunScene {
     const open = bonusOpen(c, period);
     const taken = period === 'day' ? c.dayBonus : c.weekBonus;
     const b = period === 'day' ? CHALLENGE_RULES.dayBonus : CHALLENGE_RULES.weekBonus;
-    const g = this.add.graphics();
+    const g = this.add.graphics().setData('row', y);
     const lit = open && !taken;
-    bed(this, g, y, h, 1, 0x7a4a22, { face: lit ? PALETTE.yellow : PALETTE.paperLine });
+    bed(this, body, y, h, 1, 0x7a4a22, { face: lit ? PALETTE.yellow : PALETTE.paperLine });
     // the chest stands in the column
     const cx = L.left + COLUMN / 2;
     const cy = y + h / 2 + 2;

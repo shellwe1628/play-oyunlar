@@ -1,3 +1,4 @@
+import { BAKED, boulderTexture, shadowTexture } from '../art/skin';
 import Phaser from 'phaser';
 import { shade } from '../art/fossils';
 import { LAYERS, at } from '../sim/data';
@@ -68,7 +69,9 @@ export class StratumBlock extends Phaser.GameObjects.Container {
     const ring = scene.add.circle(0, 0, 40).setStrokeStyle(5, 0xfff0c0, 0.9);
     const star = scene.add.image(0, 0, 'spark').setTint(0xffffff).setScale(2.2);
     this.core = scene.add.container(0, 0, [glow, ring, star]).setVisible(false);
-    this.add([this.base, this.deco, this.cracks, this.fresh, this.gauge, this.core, this.flash]);
+    const shadow = scene.add.image(0, 0, shadowTexture(scene, bw, bh, 26)).setScale(BAKED);
+    const hewn = scene.add.image(0, 0, boulderTexture(scene, bw, bh)).setScale(BAKED);
+    this.add([shadow, this.base, hewn, this.deco, this.cracks, this.fresh, this.gauge, this.core, this.flash]);
     scene.add.existing(this);
   }
 

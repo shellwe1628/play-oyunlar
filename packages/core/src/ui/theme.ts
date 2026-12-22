@@ -13,6 +13,10 @@ export interface Skin {
   pad: number;
   /** A button went down: throw chips, ring, whatever the material does. (x, y) in screen px. */
   press?(scene: Phaser.Scene, x: number, y: number, w: number, h: number, fill: number): void;
+  /** Own page change instead of the fade: cover the screen, then call `covered` (keep it under 300 ms). */
+  leave?(scene: Phaser.Scene, covered: () => void): void;
+  /** The other half, on the new scene: start covered, then open. Input works from the first frame. */
+  arrive?(scene: Phaser.Scene): void;
 }
 
 export interface Theme {

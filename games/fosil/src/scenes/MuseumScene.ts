@@ -213,7 +213,7 @@ export class MuseumScene extends OyunScene {
       if (on && pop) this.juice.pop(t.text, 1.1, 160);
       t.text.setColor(cssColor(on ? PALETTE.ink : 0xffffff)).setAlpha(locked && !on ? 0.75 : 1);
     });
-    this.hall.rock.setTexture(lithKey(this.tab));
+    for (const r of this.hall.rock) r.setTexture(lithKey(this.tab));
     this.hall.head.setLayer(this.tab);
   }
 

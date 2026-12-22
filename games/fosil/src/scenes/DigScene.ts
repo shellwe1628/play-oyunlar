@@ -1,4 +1,4 @@
-import { button, cssColor, iconButton, label, OyunScene, panel, progressBar, toast, type Button, type IconButton, type ProgressBar, STORE_BUILD } from '@oyun/core';
+import { button, cssColor, iconButton, label, OyunScene, panel, progressBar, skinImage, toast, type Button, type IconButton, type ProgressBar, STORE_BUILD } from '@oyun/core';
 import { reviewMoment, weekCells, type PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { gameOnline } from '../online';
@@ -25,9 +25,10 @@ import { Scenery } from '../fx/Scenery';
 import { StratumBlock } from './Block';
 import { Drawer } from './Drawer';
 import { WEEK_GRID, weekGrid } from './WeekCard';
+import { BAKED, bedTexture, ensureRelief } from '../art/skin';
 import { SCENES } from './keys';
-import { Reveal } from './Reveal';
-import { big, counted, fitText, fossilName, FrameBand, hitZone, luckLine, mult, oddsText, onPaper, outlined, slab } from './ui';
+import { CARD_AT, Reveal } from './Reveal';
+import { big, capital, counted, fitText, fossilName, FrameBand, hitZone, luckLine, mult, oddsText, onPaper, outlined, slab } from './ui';
 
 const BLOCK_W = 460;
 /** `?fx=0` switches the presentation layer off (for on/off comparisons; web builds only, never a store build); gameplay is identical. */
@@ -36,7 +37,6 @@ const HEADER = 280;
 /** Room for a chip's value beside its icon. */
 const CHIP_W = 140;
 /** First letter upper case, by the language's own rules (i → İ in Turkish). */
-const capital = (t: string, lang: string): string => t.charAt(0).toLocaleUpperCase(lang) + t.slice(1);
 /** Seconds without a touch before a rank-up ceremony may cover the screen. */
 const QUIET_BEFORE_CEREMONY = 1;
 const FOOTER = 362;
@@ -263,6 +263,12 @@ export class DigScene extends OyunScene {
     this.blockH = blockH;
     this.scenery = new Scenery(this, { top: this.site.top, bottom: this.site.bottom, left: L.left, right: L.right });
     this.scenery.setLayer(this.sim.layer);
+    // the wall of the pit: relief over the layer's own backdrop, dark in the corners
+    const siteTall = this.site.bottom - this.site.top;
+    this.add.tileSprite(0, this.site.top, L.width, siteTall, ensureRelief(this)).setOrigin(0).setTileScale(1.6).setAlpha(0.4).setDepth(-19);
+    const dim = this.add.graphics().setDepth(-18);
+    dim.fillGradientStyle(0x0c0603, 0x0c0603, 0x0c0603, 0x0c0603, 0.6, 0, 0.6, 0).fillRect(0, this.site.top, 170, siteTall);
+    dim.fillGradientStyle(0x0c0603, 0x0c0603, 0x0c0603, 0x0c0603, 0, 0.6, 0, 0.6).fillRect(L.width - 170, this.site.top, 170, siteTall);
     this.rubble = new Particles(this, 36, 45);
     this.fx = new Particles(this, 120, 250);
 
@@ -288,6 +294,8 @@ export class DigScene extends OyunScene {
       // the block's resting place, not where a break or a landing has it this frame
       origin: () => ({ x: this.block.x, y: this.blockY }),
       slot: () => ({ x: this.strip.x - 240, y: this.strip.y }),
+      // (while the drawer covers the strip, the plate comes up over the combo bars instead)
+      tray: () => ({ x: L.cx, bottom: this.drawer.open ? this.site.top + 24 : this.strip.y + 47 }),
       landed: (f) => this.onLanded(f),
       setSlowMo: (f) => (this.slowmo = f),
     });
@@ -375,10 +383,9 @@ export class DigScene extends OyunScene {
     const cy = L.top + 152;
     const barWidth = L.right - L.left;
     const cell = barWidth / 3;
+    // a bed of bone right across the header
+    this.add.image(-26, cy - 46 - 26, bedTexture(this, Math.round(L.width), 90, PALETTE.paper, 1)).setOrigin(0).setScale(BAKED);
     const plate = this.add.graphics({ x: L.cx, y: cy });
-    // a bed of chalk right across the header
-    plate.fillStyle(PALETTE.ink, 0.8).fillRect(-L.cx, -48, L.width, 94);
-    plate.fillStyle(PALETTE.paper, 1).fillRect(-L.cx, -46, L.width, 88);
     for (const d of [-1, 1]) plate.fillStyle(PALETTE.paperLine, 1).fillRect(d * (cell / 2) - 1, -46, 2, 88);
     const mk = (i: -1 | 0 | 1, icon: string, color: number): Chip => {
       const left = L.cx + (i - 0.5) * cell;
@@ -1790,7 +1797,11 @@ export class DigScene extends OyunScene {
     if (find.isNew) this.syncUnseen();
     if (find.fossil.odds >= 100) this.helper.cheer();
     else if (find.source === 'assistant') this.helper.found();
-    if (find.fusions > 0) this.showFusion(find);
+    // (a rare find's plate stands where the discs merge: they wait until it has gone)
+    if (find.fusions > 0) {
+      if (find.fossil.odds < CARD_AT) this.showFusion(find);
+      else this.time.delayedCall(3300, () => this.showFusion(find));
+    }
     if (find.source === 'assistant') this.showTip('assistant', this.t('tip.assistant', { n: mult(this, find.luck) }));
     if (find.setCompleted !== null) {
       const name = this.t(`layer.${at(LAYERS, find.setCompleted).id}`);
@@ -2412,7 +2423,7 @@ export class DigScene extends OyunScene {
           color = 0x8fd0c4;
         }
     }
-    if (this.reveal.busy) text = ''; // the luck caption of the card being revealed stands here
+    if (this.reveal.blocking) text = '';
     const key = `${text}|${color}`;
     if (key === this.statusKey) return;
     this.statusKey = key;
@@ -2427,8 +2438,7 @@ export class DigScene extends OyunScene {
     this.stripKey = key;
     this.strip.removeAll(true);
     const g = this.add.graphics();
-    slab(g, -340, -48, 640, 94);
-    this.strip.add(g);
+    this.strip.add([skinImage(this, -20, -1, 640, 94, PALETTE.paper), g]);
     if (!last) {
       this.strip.add(label(this, -20, -2, this.t('dig.last'), { size: 30, color: PALETTE.inkSoft }));
       return;

@@ -1,3 +1,4 @@
+import { BAKED, bedTexture } from '../art/skin';
 import { badge, button, iconButton, label, type Button, type IconButton, type OyunScene } from '@oyun/core';
 import Phaser from 'phaser';
 import { at, UPGRADES, UPGRADE_ORDER, type UpgradeId } from '../sim/data';
@@ -60,11 +61,13 @@ export class Drawer extends Phaser.GameObjects.Container {
     this.panelH = L.height - topY;
     const g = scene0.add.graphics();
     // the next page of the log, pulled up over the dig: straight chalk, edge to edge
-    g.fillStyle(PALETTE.ink, 1).fillRect(0, -6, L.width, 6);
-    g.fillStyle(PALETTE.paper, 1).fillRect(0, 0, L.width, this.panelH + 40);
+    for (let i = 1; i < 9; i++) g.fillStyle(PALETTE.shadow, 0.1).fillRect(0, -i * 4, L.width, i * 4);
+    g.fillStyle(PALETTE.paperDark, 1).fillRect(0, 0, L.width, this.panelH + 40);
+    const head = scene0.add.image(-26, -26, bedTexture(scene0, Math.round(L.width), 138 - ROW_H / 2, PALETTE.paper, 0)).setOrigin(0).setScale(BAKED);
     // swallow taps on the panel so they never count as digs
     const blocker = scene0.add.zone(L.cx, this.panelH / 2, L.width, this.panelH).setInteractive();
-    this.add([blocker, g]);
+    this.add([blocker, g, head]);
+    this.setData('bedBase', 2);
     this.add(label(scene0, L.left + 28, 46, scene0.t('dig.upgrades'), { size: 36, color: PALETTE.ink, display: true }).setOrigin(0, 0.5));
     this.skills = button(scene0, L.right - 244, 48, scene0.t('sk.menu'), onSkills, { width: 230, height: 80, fontSize: 30, icon: 'ico-core', iconSize: 38, variant: 'secondary' });
     this.skillsDot = badge(scene0, 104, -36, '!');
@@ -74,8 +77,7 @@ export class Drawer extends Phaser.GameObjects.Container {
     this.add(this.close);
     UPGRADE_ORDER.forEach((id, i) => {
       const y = 138 + i * ROW_H;
-      const rowBg = scene0.add.graphics();
-      bed(scene0, rowBg, y - ROW_H / 2, ROW_H, i + 1, at(FRAME, ROW_UNITS[i] ?? 0));
+      bed(scene0, this, y - ROW_H / 2, ROW_H, i + 1, at(FRAME, ROW_UNITS[i] ?? 0));
       const flash = scene0.add.graphics().setAlpha(0);
       flash.fillStyle(PALETTE.gold, 1).fillRect(L.left + COLUMN, y - ROW_H / 2, L.width - COLUMN, ROW_H - 2);
       const ix = L.left + COLUMN / 2;
@@ -85,7 +87,7 @@ export class Drawer extends Phaser.GameObjects.Container {
       const title = label(scene0, L.left + COLUMN + 22, y - 18, '', { size: 34, color: PALETTE.ink }).setOrigin(0, 0.5);
       const fx = label(scene0, L.left + COLUMN + 22, y + 20, '', { size: 26, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
       const buy = button(scene0, L.right - 122, y - 4, '', () => this.onBuy(id), { width: 196, height: 74, fontSize: 34, sfx: null, icon: 'ico-dust', iconSize: 36 });
-      this.add([rowBg, flash, iconGlow, icon, lvl, title, fx, buy]);
+      this.add([flash, iconGlow, icon, lvl, title, fx, buy]);
       this.rows.push({ id, icon, iconGlow, afford: false, spin: 0, lit: 0, flash, titleScale: 1, title, lvl, fx, buy, key: '', parts: [title, fx, buy] });
     });
     this.setDepth(500).setY(L.height + 20);

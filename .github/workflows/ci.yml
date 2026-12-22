@@ -5,9 +5,26 @@ on:
   pull_request:
 
 jobs:
+  games:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: echo "list=$(ls -d games/*/ | xargs -n1 basename | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  # One job per game: Kıvılcım's end-to-end flights alone take about 18 minutes here, and all
+  # games in a row ran into the 30-minute limit.
   gate:
+    needs: games
+    name: gate (${{ matrix.game }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        game: ${{ fromJSON(needs.games.outputs.list) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,11 +35,11 @@ jobs:
       # The runner has no preinstalled browser; install the Chromium matching the pinned
       # @playwright/test version (locally the gate uses the machine's preinstalled one).
       - run: npx playwright install --with-deps chromium
-      - run: npm run gate
+      - run: npm run gate -- ${{ matrix.game }}
       - name: Upload smoke screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-screenshots
-          path: games/*/tests/artifacts/*.png
+          name: smoke-screenshots-${{ matrix.game }}
+          path: games/${{ matrix.game }}/tests/artifacts/*.png
           if-no-files-found: ignore

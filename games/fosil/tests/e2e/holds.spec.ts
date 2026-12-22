@@ -63,7 +63,8 @@ test('a finger held on a hard vein charges, and letting go strikes once', async 
 
 test('in fever a hold drills straight through a vein, and a second finger does not stop it', async ({ page }) => {
   const errors = collectErrors(page);
-  const cdp = await open(page, 239.5);
+  // any strike fills the last bit: a strike adds the combo, which drains while a slow machine waits
+  const cdp = await open(page, 239.99);
   const b = (await dig(page)).ui.block;
   // a charged strike sets the fire off; the next hold is the drill although the block is a vein
   await fingers(cdp, page, 'touchStart', [{ id: 1, ...b }]);

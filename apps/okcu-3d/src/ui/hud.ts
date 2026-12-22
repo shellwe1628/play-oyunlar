@@ -963,6 +963,8 @@ export function createHud(stage: Stage, game: Game): Module {
     const bannerUp = voice.busy;
     track.sync(w, showWave ? waveLabel(w) : '', showWave && w.phase !== 'over');
     objText.setText(w.objective && showWave ? objectiveText(w.objective.kind, w.objective.limit) : '').setVisible(!bannerUp);
+    // it stays clear of the camera button on its left
+    objText.setScale(Math.min(1, 270 / Math.max(1, objText.width)));
     // Blitz: the clock (whole seconds) and the score; the clock stays up under a banner
     const bz = w.blitz;
     clockPop = Math.max(0, clockPop - real * 3.5);
@@ -987,6 +989,8 @@ export function createHud(stage: Stage, game: Game): Module {
     // the run's weapon and its level (hard, the 3D build); the classic setting still shows the forged bow
     if (w.difficulty === 'hard') bowText.setText(`${t(`weapon.${w.meta.weapon}`)}  ${t('weapons.lv', { n: w.meta.wlevel })}`);
     else bowText.setText(level > 0 ? t('bow.name', { name: t(`bow.${bowTier(level)}`), n: level }) : '');
+    // a long weapon name shrinks rather than run onto the wave board
+    bowText.setScale(Math.min(1, 204 / Math.max(1, bowText.width)));
     const b = w.bonus;
     bonusText.setText(b && b.t >= 0 && b.grade === null ? t('bonus.hits', { n: b.hits, c: b.coins }) : '');
     // coins count up as the flying coins land; with none in the air the counter is simply the truth

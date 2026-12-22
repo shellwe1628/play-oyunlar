@@ -3,7 +3,7 @@
 The existing game `games/okcu` drawn in side-view 3D. **The rules are not copied**: this app
 imports the simulation straight from `games/okcu/src/sim` (aliases `@sim/*`, and `@okcu/*` for
 other Phaser-free files of the game) and only replaces the drawing (three.js instead of Phaser).
-The goal is the same game, same feel, same information on screen, in 3D with Mixamo characters.
+The goal is the same game, same feel, same information on screen, in 3D with characters of its own.
 
 ## Run and check
 
@@ -57,12 +57,16 @@ The 2D game is the reference for how everything should look and move:
 | `src/main.ts` | world, clock, drag → shot mapping, module wiring, test hook |
 | `src/contract.ts` | the interfaces between parts (`Stage`, `Frame`, `Module`, `ArchersView`, `BowHandle`, `FxView`, `Game`) |
 | `src/coords.ts` | simulation px ↔ scene metres. Always convert through it |
-| `src/assets.ts` | loads the Mixamo FBX files from `public/assets` |
+| `src/assets.ts` | loads the archers' parts from `public/assets/archer.glb` |
 | `src/view/stage.ts` | renderer, camera, lights, shadows, shake, screen mapping, camera angles |
 | `src/view/angles.ts` | the camera angles' eye offsets, glide and cinematic swing, the lens-shift maths (pure) |
 | `src/view/arena.ts` | sky and backdrop per theme, ledges, walls, movers and ropes, props, plates, targets, apples |
 | `src/view/arena/themes.ts` | the arena themes: the game's six worlds and the modes' Sunset Canyon |
-| `src/view/archers.ts`, `src/view/rig.ts` | Mixamo characters driven by the ragdoll points; bows, helmets, shields, armour |
+| `src/view/archers.ts` | one puppet per archer: pose, face, hit bulge, weapon |
+| `src/view/rig.ts` | carries the model's segments onto the ragdoll points, bends the elbows, swings the cape, scarf and headband |
+| `src/view/archers/looks.ts` | who wears what in which colours; joins the parts into one mesh; the archers' material |
+| `src/view/archers/outfit.ts`, `gear.ts` | what is carried: shield, staffs, ward, weak-spot ring; bows and the other weapons |
+| `art/archer.py`, `art/lib.py` | the archers' model, built in Blender from code |
 | `src/view/arrows.ts` | arrows, bombs, orbs, trails |
 | `src/view/fx.ts` | event effects, damage numbers, slow motion, shake requests |
 | `src/view/bowglow.ts` | the bow's glow by level |
@@ -117,9 +121,21 @@ the save.
 
 ## Assets
 
-`public/assets/*.fbx` come from Mixamo (character "Erika Archer With Bow/Arrow"; clips Standing
-Aim Idle 01, Standing Idle 01, Standing Draw Arrow, Standing Aim Recoil, Standing Death
-Backward 01). Read Mixamo's licence terms before publishing a build that contains them.
+`public/assets/archer.glb` is our own model: about 90 parts (body, faces, hats, clothes, armour) built
+by `art/archer.py` in the simulation's proportions. Never edit the file; change the script and run
+
+```text
+python3.13 -m venv v && v/bin/pip install bpy      # Blender as a Python module, about 430 MB, once
+v/bin/python apps/okcu-3d/art/archer.py            # writes public/assets/archer.glb (7 s)
+v/bin/python apps/okcu-3d/art/archer.py out.glb out.blend   # also a scene to open in Blender
+```
+
+- There are no animation clips: every pose is the simulation's ragdoll plus `games/okcu/src/anim`.
+- The reference pose in `archer.py` (shoulders, hips, arm and leg lengths) is repeated at the top of
+  `rig.ts`, and the segment order (`SEG`) in `lib.py`; change both sides together.
+- A part's colours are slots (`skin`, `dye`, `steel` …). A new costume is a new entry in `lookFor`.
+- Expressions are the parts `eyes_*`, `mouth_*` and `brow_*`, chosen by the animation layer's
+  `eyes` and `mouth`.
 
 ## Test APK
 

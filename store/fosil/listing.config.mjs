@@ -7,7 +7,7 @@ import { loadMods, newCareer, playFast } from './career.mjs';
 
 // every one-time tip the dig screen has (none of them over a screenshot); a new save starts with
 // news-depth marked (the "three new layers" note is only for saves from before the depth round)
-const TIPS = ['odds', 'dust', 'power', 'combo', 'assistant', 'fuse', 'glint', 'luck', 'locked', 'fever', 'pity', 'chain', 'relic', 'cavein', 'boss', 'golden', 'vein', 'unstable', 'twin', 'rank', 'daily', 'expedition', 'pressure', 'meteor', 'echo', 'weak', 'sharp', 'rush', 'news-depth', ...Array.from({ length: 13 }, (_, i) => `deeper-${i}`)];
+const TIPS = ['odds', 'dust', 'power', 'combo', 'assistant', 'fuse', 'glint', 'luck', 'locked', 'fever', 'pity', 'chain', 'relic', 'cavein', 'boss', 'golden', 'vein', 'unstable', 'twin', 'rank', 'daily', 'expedition', 'pressure', 'meteor', 'echo', 'weak', 'sharp', 'rush', 'drill', 'skills', 'news-depth', ...Array.from({ length: 13 }, (_, i) => `deeper-${i}`)];
 const SAVE_KEY = 'oyun:fosil:save';
 /** the save schema version of games/fosil/src/save.ts (v3: thirteen layers); an older one would be migrated on load */
 const SAVE_VERSION = 4;
@@ -59,6 +59,7 @@ export default {
     ink: '#1a0f08',
     text: '#fff6e6',
     pattern: 'strata',
+    font: { family: 'Alfa Slab One', weight: 400, files: { latin: 'games/fosil/src/fonts/alfa-slab-one-latin-400-normal.woff2', 'latin-ext': 'games/fosil/src/fonts/alfa-slab-one-latin-ext-400-normal.woff2' } },
     frame: '#f2c46d66',
   },
 
@@ -109,7 +110,8 @@ export default {
       }
     }
     if (!grand) throw new Error('fosil stage: no 1 in 10,000+ find in 400,000 Magma Vents taps');
-    const day = { daily: { day: today, streak: 4 } };
+    // (today's gift is taken: no calendar card over a shot)
+    const day = { week: { last: today, claimed: 4 } };
     return {
       amber: finish(snaps.amber, { combo: 0.8, ...day }),
       coal: finish(snaps.coal, { combo: 0.6, ...day }),
@@ -254,14 +256,17 @@ export default {
       },
     },
     {
-      id: 'ranks',
-      save: 'seas',
-      caption: { 'en-US': 'Climb 15 ranks and beat your own records', 'tr-TR': '15 rütbeyi tırman, kendi rekorlarını kır' },
+      id: 'skills',
+      save: 'magma',
+      caption: { 'en-US': 'Grow your skill tree: drill, luck and helper', 'tr-TR': 'Beceri ağacını büyüt: matkap, şans, yardımcı' },
       async run(g) {
-        await toDig(g);
-        await g.act('ranks');
-        await g.scene('ranks');
-        await g.run(1200, 120);
+        await g.act('skills');
+        await g.scene('skills');
+        await g.run(600, 100);
+        for (const id of ['drill-fuel', 'drill-fuel', 'drill-rate']) await g.act('learn', id);
+        await g.run(700, 100);
+        await g.act('branch', 'drill');
+        await g.run(1200, 100);
       },
     },
   ],
@@ -272,7 +277,7 @@ export default {
     // [shot id, crop in logical 720×1280 px: x, y, w, h]
     cards: [
       ['dig', 90, 230, 540, 660],
-      ['grand', 110, 230, 500, 700],
+      ['grand', 110, 215, 500, 560],
     ],
   },
 };

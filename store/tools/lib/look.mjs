@@ -49,11 +49,13 @@ function clouds(look, w, h, seed) {
     for (let x = 0; x <= w; x += w / 30) d += ` L${f(x)} ${f(y - Math.abs(Math.sin(x / (w / 2.4) + ph)) * h * 0.06)}`;
     return `<path d="${d} L${w} ${h} Z" fill="${col}" opacity="${op}"/>`;
   };
-  s += hill(h * 0.8, '#9fd8f0', 0.8) + hill(h * 0.88, '#7ac7a0', 0.9);
+  const [far, near] = look.hills ?? ['#9fd8f0', '#7ac7a0'];
+  s += hill(h * 0.8, far, 0.8) + hill(h * 0.88, near, 0.9);
   const count = Math.max(4, Math.round((w * h) / 260000));
   for (let i = 0; i < count; i++) {
     const cx = r() * w;
-    const cy = r() * h * 0.7;
+    // below the caption on a tall frame (seen in the margins), above the name on a wide one
+    const cy = h > w ? h * (0.2 + r() * 0.5) : h * r() * 0.12;
     const k = (0.5 + r() * 0.9) * Math.min(w, h) / 900;
     const op = f(0.55 + r() * 0.35);
     s += `<g opacity="${op}" fill="#ffffff">`;

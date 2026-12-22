@@ -621,6 +621,8 @@ export class DigScene extends OyunScene {
     u.bar.fillStyle(PALETTE.shadow, 0.75).fillRect(x - 4, y - 13, w + 8, 26);
     if (f > 0) u.bar.fillStyle(this.holdMode === 'drill' ? 0xf2bd45 : 0xff6a20, 1).fillRect(x, y - 9, w * f, 18);
     u.label.setAlpha(f > 0 ? 1 : 0.45);
+    // (not behind a great find's fossil)
+    u.hint?.setVisible(!this.reveal.blocking);
     if (f <= 0 && u.hint) {
       this.tweens.killTweensOf(u.hint);
       u.hint.destroy();
@@ -1893,13 +1895,15 @@ export class DigScene extends OyunScene {
     const gradeName = this.t(`grade.${find.grade}`);
     const gainText = this.t('reveal.fusedGain', { grade: gradeName, n: big(this, find.powerGain) });
     const cy = (this.hpY + this.strip.y) / 2 + 6;
-    const cx = this.layout.cx;
+    // on a short screen there is no room for the gain over the disc: disc on the left, words beside it
+    const tight = cy - 78 < this.hpY + 40;
+    const cx = this.layout.cx - (tight && this.sim.feverSeconds <= 0 ? 190 : 0);
     // in fever the drill gauge stands above: the gain goes beside the disc, as a bare number
     let hot = this.sim.feverSeconds > 0;
     const short = `+${big(this, find.powerGain)}`;
     if (this.fuseBusy || this.reveal.blocking) {
       if (hot) this.juice.floatText(cx - 170, cy + 10, short, { color: at(GRADE_COLORS, find.grade), size: 32, rise: 24 });
-      else this.juice.floatText(cx, cy, gainText, { color: at(GRADE_COLORS, find.grade), size: 32 });
+      else this.juice.floatText(this.layout.cx, cy, gainText, { color: at(GRADE_COLORS, find.grade), size: 32 });
       return;
     }
     this.fuseBusy = true;
@@ -1942,8 +1946,10 @@ export class DigScene extends OyunScene {
         this.oyun.audio.play('hit', { volume: 0.35 });
         // the power gain counts up (fever may have begun since the three discs came up)
         hot = this.sim.feverSeconds > 0;
-        const t = outlined(this, hot ? cx + 170 : cx, hot ? cy + 6 : cy - 78, hot ? short : gainText, 34, color, 7).setDepth(652);
-        fitText(t, this.layout.width - 60);
+        const beside = tight && !hot;
+        const t = outlined(this, hot ? cx + 170 : beside ? cx + 72 : cx, hot || beside ? cy + 6 : cy - 78, hot ? short : gainText, 34, color, 7).setDepth(652);
+        if (beside) t.setOrigin(0, 0.5);
+        fitText(t, beside ? this.layout.width - t.x - 24 : this.layout.width - 60);
         const target = find.powerGain;
         this.tweens.addCounter({
           from: 0,

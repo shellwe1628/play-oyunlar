@@ -14,16 +14,16 @@
         "en-US": "Fossil Odds",
         "tr-TR": "Fosil Şansı"
       },
-      "versionName": "0.1.0",
+      "versionName": "1.1.0",
       "platform": "capacitor",
-      "background": "#1b1f3b",
+      "background": "#24160e",
       "icon": {
         "background": "#2a1e14",
         "accent": "#d99a3e"
       },
       "releaseNotes": {
-        "en-US": "First release. Dig thirteen layers for fossils stamped with their true odds, fill your museum and chase the one-in-a-million find.",
-        "tr-TR": "İlk sürüm. Gerçek şansı üstünde yazan fosiller için on üç katman kaz, müzeni doldur, milyonda bir gelen bulgunun peşine düş."
+        "en-US": "A big update: a brand new look and new motion everywhere. Rare finds no longer cover the dig: keep tapping while they land. New skill tree with three branches. A gift for each day you play. The Fever Drill lasts longer, goes through hard veins and stays on when a second finger touches the screen.",
+        "tr-TR": "Büyük güncelleme: baştan yeni görünüm ve her ekranda yeni hareketler. Nadir bulgular artık kazıyı kapatmıyor, sen kazmaya devam ediyorsun. Üç kollu yeni beceri ağacı. Oynadığın her gün için bir hediye. Ateş Matkabı daha uzun sürüyor, sert damarları deliyor ve ikinci parmak değince durmuyor."
       },
       "playGames": {
         "appId": "827157218292",
@@ -33,7 +33,7 @@
       },
       "ios": {
         "appleId": "6837638258",
-        "version": "1.0.4",
+        "version": "1.1.0",
         "gameCenter": {
           "boards": {
             "score": "com.playoyunlar.fossilodds.score"
@@ -104,17 +104,17 @@
         "en-US": "Noodle Archers",
         "tr-TR": "Sallanan Okçular"
       },
-      "versionName": "0.1.0",
+      "versionName": "1.1.0",
       "source": "apps/okcu-3d",
       "platform": "capacitor",
-      "background": "#0d1018",
+      "background": "#22327d",
       "icon": {
-        "background": "#0f2233",
-        "accent": "#4fc3ff"
+        "background": "#22327d",
+        "accent": "#f3bd45"
       },
       "releaseNotes": {
-        "en-US": "First release. Knock wobbly 3D archers off their islands across six chapters, with six weapons to level up and two modes, Blitz and Boss Rush.",
-        "tr-TR": "İlk sürüm. Altı bölüm boyunca sallanan 3D okçuları adalarından düşür; geliştirilecek altı silah ve iki mod: Yıldırım ve Boss Akını."
+        "en-US": "A big update: a brand new look, a tournament pavilion of oak, cloth and rope, with new motion everywhere. Choose your path: twice in every chapter the road forks to an elite, a treasure or a rest. A gift for each day you play. New Ranks tab.",
+        "tr-TR": "Büyük güncelleme: baştan yeni görünüm; meşe, kumaş ve halattan bir turnuva çadırı ve her ekranda yeni hareketler. Yolunu seç: her bölümde yol iki kez ayrılır; seçkin rakip, hazine ya da dinlenme. Oynadığın her gün için bir hediye. Yeni Rütbeler sekmesi."
       },
       "playGames": {
         "appId": "894259071727",
@@ -124,7 +124,7 @@
       },
       "ios": {
         "appleId": "6837637843",
-        "version": "1.0.5",
+        "version": "1.1.0",
         "gameCenter": {
           "boards": {
             "wave": "com.playoyunlar.noodlearchers.wave"

@@ -5,16 +5,25 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { launch } from './browser.mjs';
 import { decodePng, encodePng } from './png.mjs';
-import { FONT_DIR, tmp } from './paths.mjs';
+import { FONT_DIR, REPO, tmp } from './paths.mjs';
 
-export const FONT_CSS = ['latin', 'latin-ext']
-  .flatMap((sub) =>
-    [800, 900].map(
-      (wt) =>
-        `@font-face{font-family:'Nunito';font-weight:${wt};font-style:normal;src:url('${pathToFileURL(join(FONT_DIR, `nunito-${sub}-${wt}-normal.woff2`)).href}') format('woff2');unicode-range:${sub === 'latin' ? 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD' : 'U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF'};}`,
-    ),
-  )
-  .join('\n');
+const RANGE = {
+  latin: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD',
+  'latin-ext': 'U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF',
+};
+const face = (family, weight, sub, file) => `@font-face{font-family:'${family}';font-weight:${weight};font-style:normal;src:url('${pathToFileURL(file).href}') format('woff2');unicode-range:${RANGE[sub]};}`;
+
+export const FONT_CSS = ['latin', 'latin-ext'].flatMap((sub) => [800, 900].map((wt) => face('Nunito', wt, sub, join(FONT_DIR, `nunito-${sub}-${wt}-normal.woff2`)))).join('\n');
+
+/**
+ * The game's own lettering for its captions: `look.font` in listing.config.mjs is
+ * { family, weight, files: { latin, 'latin-ext' } } with paths from the repo root. Without it: Nunito.
+ */
+export function lookFont(look, weight = 900) {
+  const o = look.font;
+  if (!o) return { faces: '', css: `font-family:Nunito;font-weight:${weight}` };
+  return { faces: Object.entries(o.files).map(([sub, file]) => face(o.family, o.weight, sub, join(REPO, file))).join('\n'), css: `font-family:'${o.family}';font-weight:${o.weight}` };
+}
 
 export const fileUrl = (p) => pathToFileURL(p).href;
 
@@ -57,7 +66,7 @@ ${css}</style></head><body>${body}</body></html>`,
   await page.close();
   const img = decodePng(shot);
   if (img.width !== width || img.height !== height) throw new Error(`render size ${img.width}×${img.height} ≠ ${width}×${height}`);
-  if (!fontsOk.length && /font-family/.test(css + body)) throw new Error('Nunito did not load');
+  if (!fontsOk.length && /font-family/.test(css + body)) throw new Error('the font did not load');
   if (out) {
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, encodePng(img, { alpha }));

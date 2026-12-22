@@ -1,10 +1,12 @@
 Thank you for reviewing Fossil Odds.
 
 NEW IN THIS VERSION (nothing hidden, nothing switched on remotely)
-- "New version available" card: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only, no user data). Only when a newer version is live on the App Store does a card appear with "Update" (opens this app's App Store page) and "Later". It cannot appear for the version under review, because no newer version is live.
-- Ratings use Apple's own SKStoreReviewController / AppStore.requestReview prompt only, after about 15 minutes of play, at a happy moment (a rank up), at most once every 45 days. There is no rating prompt of our own.
-- The main menu has a "Rate" link beside Privacy that opens this app's App Store review page.
-- The game now fills tall screens (no bars above and below).
+- New look and motion on every screen; the system Reduce Motion setting is respected.
+- Rare finds land on a plate below the dig instead of covering it with a card.
+- Skill tree: main menu > Skills, or the Skills button in the Upgrades drawer. Fossil cores are earned by play only and cannot be bought.
+- Weekly gifts replace the daily dig (see below).
+- "New version available" card, unchanged from the last version: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only, no user data). It cannot appear for the version under review, because no newer version is live.
+- Ratings, unchanged: Apple's own request prompt only, at most once every 45 days, and a "Rate" link on the main menu.
 
 ACCOUNT, SERVER, CONTENT
 - No account, no login and no sign-in is needed to play. There is no server of ours and no remote configuration: the whole game is bundled in the app and works offline. Progress is saved on the device only.
@@ -22,7 +24,8 @@ HOW TO REACH EVERY SCREEN
 - Expedition: offered on the Ranks screen once the deepest layer (Time Rift) has been opened; this takes many hours of play.
 
 DATE AND TIME BASED CONTENT
-- Daily dig: one reward per calendar day (local midnight on the device), shown when the dig screen opens; the streak grows the reward for up to 7 days.
+- Weekly gifts: one gift per calendar day (local midnight on the device), shown when the dig screen opens; seven gifts, then the calendar starts again. A missed day loses nothing.
+- Quests: three daily and three weekly quests (main menu > Quests).
 - Time away: when the app is reopened after a while, a popup shows what the helper dug meanwhile.
 - Dig Rush cooldown: 3 hours after the start of the last rush (see above).
 

@@ -57,7 +57,8 @@ ilerletilir, her çekim aynı kareye düşer. Betikler açtıkları sunucu ve ta
   (ör. Sallanan Okçular'ın `god`'u) yalnızca bir çekime giden yolda oyuncuyu ayakta tutmak için
   kullanılır.
 - **Dil.** Her çekim `&lang=en` veya `&lang=tr` ile ayrı açılır; tr-TR görüntülerinde oyun Türkçe.
-- **Yazı tipi.** Altyazı ve başlıklar oyunların kendi Nunito'su (OFL, `@fontsource/nunito`).
+- **Yazı tipi.** Altyazı ve başlıklar `look.font` ile oyunun kendi yazı tipidir (OFL, oyunun kaynağındaki woff2);
+  verilmezse Nunito (`@fontsource/nunito`).
 - **Simge ailesi.** Her oyun aynı çerçeveyi kullanır (oyunun renginde degrade, yumuşak parıltı,
   ince halka) ve tek bir kalın amblem (`lib/icons.mjs` → `EMBLEMS`): Fosil Şansı amonit,
   Sallanan Okçular yay ve ok, Kıvılcım zikzak izli kıvılcım.

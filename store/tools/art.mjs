@@ -1,19 +1,23 @@
 // node store/tools/art.mjs <slug> [--locale en-US|tr-TR] [--only icon|feature]
 // Draws the icon set (Play icon, adaptive launcher layers, legacy icon, SVG sources) into
 // store/<slug>/icon/ + metadata/.../images/icon.png, and the 1024×500 feature graphic per locale
-// from the game's backdrop, its name and crops of the real captures in store/<slug>/.raw/.
+// from posters.mjs `feature`, or else the game's backdrop, its name and crops of the real captures.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { flag, loadConfig, locales } from './lib/config.mjs';
 import { iconSvgs } from './lib/icons.mjs';
 import { backdrop } from './lib/look.mjs';
 import { encodePng, resize } from './lib/png.mjs';
-import { iconDir, imagesDir, LOCALES, rawDir, slugArg, tmp } from './lib/paths.mjs';
+import { iconDir, imagesDir, LOCALES, rawDir, slugArg, storeDir, tmp } from './lib/paths.mjs';
+import { context, renderPoster } from './lib/poster.mjs';
 import { closeRenderer, fileUrl, FIT_SCRIPT, renderHtml, lookFont } from './lib/render.mjs';
 
 const slug = slugArg();
 const cfg = await loadConfig(slug);
 const only = flag('only');
+const own = join(storeDir(slug), 'posters.mjs');
+const posters = existsSync(own) ? await import(pathToFileURL(own).href) : null;
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 async function icons() {
@@ -63,6 +67,12 @@ Adaptive layers are PNG at 432 px (= 108 dp at xxxhdpi); the SVGs are the same d
 }
 
 async function feature(locale) {
+  if (posters?.feature) {
+    const out = join(imagesDir(slug, locale), 'featureGraphic.png');
+    await renderPoster(cfg.look, posters.feature(context(slug, cfg, locale, (1320 * 500) / 1024)), { width: 1024, height: 500, out });
+    console.log(`[art ${slug}] ${locale} featureGraphic.png (posters.mjs)`);
+    return;
+  }
   const raw = rawDir(slug, locale);
   if (!existsSync(raw)) throw new Error(`no captures for ${locale}: run capture.mjs first`);
   const files = readdirSync(raw);

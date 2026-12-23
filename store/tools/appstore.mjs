@@ -8,15 +8,17 @@
 //                                            Connect requires; it scales them for smaller phones),
 //                                            framed like the Play shots: the game's backdrop, the
 //                                            caption in that language, the real capture as a card.
+// A game with posters.mjs gets those (poster.mjs --to ios) in place of the framed shots.
 // Captures come from store/<slug>/.raw/<locale>/ (store/tools/capture.mjs); captions and the shot
 // list from listing.config.mjs, the same as Play. App Store locales: en-US and tr.
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { captionCss } from './compose.mjs';
 import { flag, loadConfig } from './lib/config.mjs';
 import { iconSvgs } from './lib/icons.mjs';
 import { backdrop } from './lib/look.mjs';
-import { iconDir, rawDir, slugArg, storeDir } from './lib/paths.mjs';
+import { iconDir, rawDir, slugArg, storeDir, TOOLS } from './lib/paths.mjs';
 import { closeRenderer, fileUrl, FIT_SCRIPT, renderHtml } from './lib/render.mjs';
 
 export const IOS_SHOT = { w: 1320, h: 2868, cardW: 1080, cardH: 1920, cardY: 640 };
@@ -58,6 +60,11 @@ function css(look) {
 }
 
 async function shots() {
+  if (existsSync(join(storeDir(slug), 'posters.mjs'))) {
+    const r = spawnSync(process.execPath, [join(TOOLS, 'poster.mjs'), slug, '--to', 'ios'], { stdio: 'inherit' });
+    if (r.status !== 0) throw new Error(`poster.mjs failed (exit ${r.status})`);
+    return;
+  }
   for (const [locale, asc] of Object.entries(ASC_LOCALE)) {
     const dir = rawDir(slug, locale);
     if (!existsSync(dir)) throw new Error(`no captures in ${dir}: run node store/tools/capture.mjs ${slug} first`);

@@ -61,6 +61,7 @@ export default {
     pattern: 'strata',
     font: { family: 'Alfa Slab One', weight: 400, files: { latin: 'games/fosil/src/fonts/alfa-slab-one-latin-400-normal.woff2', 'latin-ext': 'games/fosil/src/fonts/alfa-slab-one-latin-ext-400-normal.woff2' } },
     frame: '#f2c46d66',
+    leading: 1.08,
   },
 
   // Icon: one golden ammonite on sediment, in the family frame (store/tools/lib/icons.mjs).

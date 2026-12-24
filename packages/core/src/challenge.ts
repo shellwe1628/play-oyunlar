@@ -108,8 +108,10 @@ function linkPlugin(): LinkPlugin | null {
 }
 
 /** Opens the share sheet with `text` and the challenge's link. Call it from a tap. Never rejects. */
-export async function shareChallenge(c: Challenge, text: string): Promise<ShareResult> {
-  const url = challengeUrl(c);
+export const shareChallenge = (c: Challenge, text: string): Promise<ShareResult> => shareLink(text, challengeUrl(c));
+
+/** The same share sheet for any other text and link. */
+export async function shareLink(text: string, url: string): Promise<ShareResult> {
   const plugin = linkPlugin();
   if (plugin) {
     try {

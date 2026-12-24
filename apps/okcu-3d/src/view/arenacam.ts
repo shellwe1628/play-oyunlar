@@ -93,7 +93,7 @@ export class ArenaCam {
       case 'settle':
         if (calm) break;
         if (d.hit) {
-          set(target.body.x[PT.pelvis]!, Math.min(feet(target) + 170, target.body.y[PT.pelvis]!), 620, 0.55);
+          set(target.body.x[PT.pelvis]!, Math.min(feet(target) + 170, target.body.y[PT.pelvis]!), 680, 0.66);
           speed = 6;
         } else {
           set(this.endX, Math.min(this.endY, low + 60), span * 0.62, 0.62);
@@ -104,10 +104,14 @@ export class ArenaCam {
       case 'won': {
         const winner = d.winner === 1 ? R : L;
         const loser = winner === L ? R : L;
-        if (w.phase === 'over' || d.stage === 'won') one(winner, calm ? 900 : 620, 0.78);
+        if (w.phase === 'over' || d.stage === 'won') {
+          // the winner stands left of the board
+          one(winner, 760, 0.8);
+          g.x += 760 * 0.24;
+        }
         else if (!calm) {
           if (d.t < 1.1 && !loser.alive) {
-            set(loser.body.x[PT.pelvis]!, Math.min(feet(loser) + 260, loser.body.y[PT.pelvis]!), 640, 0.6);
+            set(loser.body.x[PT.pelvis]!, Math.min(feet(loser) + 260, loser.body.y[PT.pelvis]!), 680, 0.64);
             speed = 6;
           } else one(winner, 620, 0.74);
         }

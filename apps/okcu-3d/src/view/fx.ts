@@ -637,6 +637,36 @@ export function createFx(stage: Stage): FxView {
         fx.ring(e.x, e.y, PALETTE.frost, 1.1, 0.25);
         fx.sparks(e.x, e.y, 8, PALETTE.frost, 200);
         break;
+      // the arena's power-ups (sim/arenaplay.ts); their names stand on its own layer (ui/arena)
+      case 'arenaUse': {
+        const y = e.y + 30;
+        for (const id of e.use) {
+          if (id === 'heal') {
+            fx.ring(e.x, y, PALETTE.heal, 2, 0.5);
+            fx.sparks(e.x, y, 16, PALETTE.heal, 260);
+            if (e.heal > 0) text.float(e.x, e.y - 60, `+${e.heal}`, PALETTE.heal, 46, 110, 1);
+          } else if (id === 'shield') {
+            fx.ring(e.x, y, PALETTE.bubble, 2.4, 0.45);
+            fx.sparks(e.x, y, 10, PALETTE.bubble, 240);
+          } else if (id === 'calm') {
+            fx.puffs(e.x, y, CALM ? 3 : 7, PALETTE.white, 260);
+          } else if (id === 'comet') {
+            fx.ring(e.x, y, PALETTE.gold, 3, 0.6);
+            fx.streaks(e.x, y, 0, 6.28, 16, PALETTE.gold, 620);
+            fx.flash(e.x, y, PALETTE.gold, 320, 0.3, 0.6);
+          } else {
+            const c = id === 'ice' ? PALETTE.frost : id === 'again' || id === 'triple' ? PALETTE.gold : PALETTE.fire;
+            fx.ring(e.x, y, c, 1.8, 0.4);
+            fx.sparks(e.x, y, 12, c, 320);
+          }
+        }
+        break;
+      }
+      case 'arenaIce':
+        fx.ring(e.x, e.y + 30, PALETTE.frost, 2.4, 0.5);
+        fx.shards(e.x, e.y + 40, -Math.PI / 2, 0xbfeaff, CALM ? 5 : 14, 380);
+        fx.puffs(e.x, e.y + 60, 4, 0xe6f8ff, 120);
+        break;
       case 'rope':
         fx.shards(e.x, e.y, -Math.PI / 2, 0xd9b27a, 6, 260);
         fx.puffs(e.x, e.y, 2, PALETTE.dust, 60);
@@ -901,6 +931,7 @@ export function createFx(stage: Stage): FxView {
       overlayOpen = w.phase === 'cards' || w.phase === 'route' || w.phase === 'over';
 
       flavour = 0;
+      text.wide = w.duel?.arena != null;
       for (const e of events) handle(e, w);
       for (let i = later.length - 1; i >= 0; i--) {
         const job = later[i]!;

@@ -73,10 +73,12 @@ export interface DuelSave {
   wins: number[];
   day: string;
   paid: number;
+  /** arena matches won (sim/arena.ts), against the computer or online */
+  arena: number;
 }
 
 export function freshDuelSave(): DuelSave {
-  return { wins: Array<number>(DUEL_RIVALS).fill(0), day: '', paid: 0 };
+  return { wins: Array<number>(DUEL_RIVALS).fill(0), day: '', paid: 0, arena: 0 };
 }
 
 /**
@@ -136,6 +138,7 @@ export function repairDuelSave(v: unknown): DuelSave {
     if (n === 0) break;
     base.wins[i] = n;
   }
+  base.arena = Math.min(1e6, nat(o.arena));
   base.day = dayStr(o.day);
   base.paid = base.day ? Math.min(1000, nat(o.paid)) : 0;
   return base;

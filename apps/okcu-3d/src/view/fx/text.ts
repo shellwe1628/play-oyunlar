@@ -47,6 +47,8 @@ interface Slot {
 const HUD_FLOOR = 384;
 
 export class TextFx {
+  /** the arena's wide field: the world is drawn small, and its edges are not the frame's */
+  wide = false;
   private readonly layer: HTMLDivElement;
   private readonly hits: Slot[] = [];
   private readonly floats: Slot[] = [];
@@ -74,8 +76,8 @@ export class TextFx {
   }
 
   /** Hit numbers and words stay under the HUD (health, coins, pause, wave line, stage track) and inside the edges. */
-  private static clampX(x: number): number {
-    return Math.min(LOGICAL_W - 110, Math.max(110, x));
+  private clampX(x: number): number {
+    return this.wide ? x : Math.min(LOGICAL_W - 110, Math.max(110, x));
   }
 
   private find(id: number, kind: Slot['kind']): Slot | undefined {
@@ -120,8 +122,8 @@ export class TextFx {
     s.id = id;
     s.total = dmg;
     s.life = 0.95;
-    s.x = TextFx.clampX(x + 34);
-    s.y = Math.max(HUD_FLOOR + 66, y - 40);
+    s.x = this.clampX(x + 34);
+    s.y = this.wide ? y - 90 : Math.max(HUD_FLOOR + 66, y - 40);
     s.size = big ? 54 : 44;
     s.stroke = 9;
     s.scale = 1.4;
@@ -136,8 +138,8 @@ export class TextFx {
     s.id = id;
     s.total = 0;
     s.life = 0.9;
-    s.x = TextFx.clampX(x);
-    s.y = this.freeY(this.hits, 'word', s, s.x, Math.max(HUD_FLOOR, y - 120), size);
+    s.x = this.clampX(x);
+    s.y = this.freeY(this.hits, 'word', s, s.x, this.wide ? y - 170 : Math.max(HUD_FLOOR, y - 120), size);
     s.size = size;
     s.stroke = 9;
     s.scale = 0.5;
@@ -192,7 +194,7 @@ export class TextFx {
   /** `real`: real seconds (text ignores slow motion, like the 2D game's). */
   update(real: number): void {
     // CSS px per logical px
-    const k = (this.stage.root.clientWidth || LOGICAL_W) / LOGICAL_W;
+    const k = this.wide ? (this.stage.root.clientHeight || LOGICAL_W) / 560 : (this.stage.root.clientWidth || LOGICAL_W) / LOGICAL_W;
     for (const s of this.hits) {
       if (!s.active) continue;
       s.age += real;

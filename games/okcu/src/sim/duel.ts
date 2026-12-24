@@ -879,3 +879,22 @@ export function finishDuel(save: SaveData, w: World, dayKey: string, write = tru
   if (out.first) save.arsenal.chests.push('wood');
   return out;
 }
+
+/** The coins an arena win worth `prize` pays on `dayKey`: the day's paid wins are shared with the duel. */
+export const arenaPaid = (save: SaveData, dayKey: string, prize: number): number => (duelPaidLeft(save, dayKey) > 0 ? prize : 0);
+
+/** An arena match won (arena.ts): counted, and paid as long as the day's paid wins last. Returns the coins. */
+export function finishArena(save: SaveData, dayKey: string, prize: number): number {
+  const s = save.arsenal.duel;
+  const coins = arenaPaid(save, dayKey, prize);
+  s.arena += 1;
+  if (coins > 0) {
+    if (!storedDayHolds(s.day, dayKey)) {
+      s.day = dayKey;
+      s.paid = 0;
+    }
+    s.paid += 1;
+    save.coins += coins;
+  }
+  return coins;
+}

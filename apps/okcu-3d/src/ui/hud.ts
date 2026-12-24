@@ -447,7 +447,8 @@ export function createHud(stage: Stage, game: Game): Module {
   function openPause(): void {
     if (menus.pauseOpen) return;
     const phase = game.w.phase;
-    if (phase === 'title' || phase === 'over' || game.w.duel?.stage === 'lobby') return;
+    // (an arena match has its own way out: ui/arena)
+    if (phase === 'title' || phase === 'over' || game.w.duel?.stage === 'lobby' || game.w.duel?.arena) return;
     clearTransients();
     tracker.bank(game.w);
     cancelDrag();
@@ -928,6 +929,8 @@ export function createHud(stage: Stage, game: Game): Module {
     if (game.paused || menus.pauseOpen) return;
     const phase = game.w.phase;
     if (phase === 'cards' || phase === 'route' || phase === 'dying' || phase === 'over') return;
+    // (the arena's field pulls the string itself: ui/arena/field.ts)
+    if (game.w.duel?.arena) return;
     if (game.w.duel) {
       // a tap goes past the versus intro and a round's banner; a pull can begin on the latter at once
       const stage = game.w.duel.stage;
@@ -1065,6 +1068,10 @@ export function createHud(stage: Stage, game: Game): Module {
     update(frame: Frame) {
       const w = frame.w;
       const real = frame.real;
+      // the arena's match is played on its side, on a layer of its own (ui/arena/field.ts)
+      const across = w.duel?.arena != null && !w.duel.arena.lobby;
+      stage.landscape(across);
+      layer.style.display = across ? 'none' : '';
       if (painter.resize()) {
         layer.style.transform = `translate(${painter.ox}px, ${painter.oy}px) scale(${painter.k})`;
         setLabelRes(Math.min(3, window.devicePixelRatio || 1) * painter.k);
@@ -1139,7 +1146,9 @@ export function createHud(stage: Stage, game: Game): Module {
       painter.aim(w, frame.aim, pull);
       // the coin sits left of the counter, clear of it even while the number pops
       const coinX = HUD.coinTextRight - coinText.width * (1 + painter.coinPopValue * 0.35) - 30;
-      if (hudAlpha > 0 && w.duel) painter.duel(w, hudAlpha);
+      if (w.duel?.arena) {
+        // (its marks are the field's: ui/arena/field.ts)
+      } else if (hudAlpha > 0 && w.duel) painter.duel(w, hudAlpha);
       else if (hudAlpha > 0) painter.hud(w, game.challenge ? 0 : coinX, hudAlpha);
       if (w.phase === 'title' && !pull && title.ready) painter.thumbHint();
       painter.coins(real, coinX);
@@ -1150,7 +1159,13 @@ export function createHud(stage: Stage, game: Game): Module {
       cards.sync(w, offerKind);
       route.sync(w.phase === 'route' && w.route ? { stage: stageOf(w.wave + 1).stage, stops: w.route.offer } : null);
       // dead → the result card, a beat after the fall
-      if (w.duel) {
+      if (w.duel?.arena) {
+        if (w.phase === 'over' && !resultPending) {
+          resultPending = true;
+          clearTransients();
+          duelUi.arena.finish(w);
+        }
+      } else if (w.duel) {
         if (w.phase === 'over' && !resultPending) {
           resultPending = true;
           let out: DuelOutcome | null = null;

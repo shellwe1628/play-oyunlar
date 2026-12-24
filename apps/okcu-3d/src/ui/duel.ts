@@ -18,6 +18,7 @@ import type { GameEvent, World } from '@sim/world';
 import { button, calmMotion, EASE, el, fitText, iconCanvas, pressable, roundButton } from './dom';
 import { css } from './gfx';
 import { svgIcon } from './icons';
+import { createArenaUi, type ArenaUi } from './arena';
 import { cloudSweep, confetti, countTo, hang, knock, pop, popIn, shineLoop, sparkle, sunburst, sway, unfurl } from './juice';
 import { arrowSvg, clothTitle, injectKit, ropes, segments, targetSvg } from './kit';
 import { todayKey } from './save';
@@ -110,6 +111,8 @@ export interface DuelUiHooks {
 
 export interface DuelUi {
   readonly resultShown: boolean;
+  /** the arena: its page is the board's third tab */
+  readonly arena: ArenaUi;
   /** a new world: everything of the last one goes; a duel's own pieces come up */
   reset(w: World): void;
   event(w: World, e: GameEvent): void;
@@ -130,6 +133,11 @@ export function duelEmblem(size: number): string {
 export function createDuelUi(ui: Ui, layers: { hud: HTMLElement; menu: HTMLElement; result: HTMLElement }, hooks: DuelUiHooks): DuelUi {
   injectDuelStyle();
   const t = ui.t;
+  const arena = createArenaUi(ui, { open: (o) => {
+    // (the page again in another costume: no entrance)
+    quiet = lobby !== null && o.lobby === true;
+    hooks.open(o);
+  }, home: hooks.home });
   let hud: HTMLElement | null = null;
   let lobby: HTMLElement | null = null;
   let versus: HTMLElement | null = null;
@@ -194,10 +202,16 @@ export function createDuelUi(ui: Ui, layers: { hud: HTMLElement; menu: HTMLEleme
     const board = el('div', 'ok-d-board ok-oak', root);
     board.style.cssText = `top:${y}px;height:${H}px`;
     board.dataset.ui = '1';
-    segments<DuelKind>(board, 32, 28, 600, 74, [{ id: 'rival', label: t('duel.cpu'), testid: 'duel-tab-rival' }, { id: 'two', label: t('duel.two'), testid: 'duel-tab-two' }], d.kind, ui.unlock, (k) => {
+    const tabs: DuelKind[] = ['rival', 'two', 'arena'];
+    segments<DuelKind>(board, 32, 28, 600, 74, [{ id: 'rival', label: t('duel.cpu'), testid: 'duel-tab-rival' }, { id: 'two', label: t('duel.two'), testid: 'duel-tab-two' }, { id: 'arena', label: t('arena.tab'), testid: 'duel-tab-arena' }], d.kind, ui.unlock, (k) => {
       ui.audio.play('tap');
-      go(k === 'two' ? { kind: 'two' } : { kind: 'rival', rival: nextRival(save) }, k === 'two' ? 1 : -1);
+      go(k === 'arena' ? arena.page() : k === 'two' ? { kind: 'two' } : { kind: 'rival', rival: nextRival(save) }, tabs.indexOf(k) > tabs.indexOf(d.kind) ? 1 : -1);
     });
+    if (d.kind === 'arena') {
+      arena.lobby(board);
+      if (!soft) board.animate([{ transform: 'translateY(620px)' }, { transform: 'translateY(-10px)', offset: 0.75 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+      return;
+    }
 
     let open = true;
     if (d.kind === 'two') {
@@ -544,9 +558,12 @@ export function createDuelUi(ui: Ui, layers: { hud: HTMLElement; menu: HTMLEleme
     get resultShown() {
       return result !== null;
     },
+    arena,
     reset(w) {
       drop();
       const d = w.duel;
+      if (d?.kind !== 'arena' || d.stage !== 'lobby') arena.leaveLobby();
+      arena.reset(w);
       if (!d) return;
       if (d.kind === 'two') coached = false;
       if (d.stage === 'lobby') buildLobby(w);
@@ -554,6 +571,7 @@ export function createDuelUi(ui: Ui, layers: { hud: HTMLElement; menu: HTMLEleme
     event(w, e) {
       const d = w.duel;
       if (!d) return;
+      if (d.arena) return arena.event(w, e);
       switch (e.t) {
         case 'duelRound':
           leaveVersus();
@@ -591,8 +609,9 @@ export function createDuelUi(ui: Ui, layers: { hud: HTMLElement; menu: HTMLEleme
       }
     },
     update(w, real) {
+      arena.update(w, real);
       const d = w.duel;
-      if (!d) return;
+      if (!d || d.arena) return;
       if (d.stage === 'intro' && !versus) {
         leaveLobby();
         buildVersus(w);

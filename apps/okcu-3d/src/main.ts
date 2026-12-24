@@ -16,6 +16,8 @@
  */
 import { capacitorBridge, challengeSeed, checkForUpdate, createAdPacing, createPlatform, createRng, createVibration, detectPlatform, hashSeed, pacePlatform, pageAddress, pickLanguage, startPlayClock, startReviewClock, STORE_BUILD, webStorage, type HapticKind } from '@oyun/core/pure';
 import { botStop, CAREFUL, planDuelShot, planShot, STARTER } from '@sim/aimbot';
+import { botAction, BOTS } from '@sim/arena';
+import { arenaMine } from '@sim/arenaplay';
 import { BOW_MAX } from '@sim/bow';
 import { beginDuel, duelArcher, duelCanShoot, skipDuel, type DuelOptions } from '@sim/duel';
 import { bowEquivalent, levelForBow, WEAPON_IDS } from '@sim/weapons';
@@ -353,7 +355,8 @@ document.addEventListener('visibilitychange', () => {
   // an ad's own activity may hide the page: that is not the player leaving (no pause menu after it)
   if (adShowing) return;
   const phase = world.phase;
-  if (phase !== 'title' && phase !== 'over' && world.duel?.stage !== 'lobby') game.setPaused(true);
+  // (an arena match waits for nobody: it goes on, and catches up when the player is back)
+  if (phase !== 'title' && phase !== 'over' && world.duel?.stage !== 'lobby' && !world.duel?.arena) game.setPaused(true);
 });
 
 const failures = new Map<string, string>();
@@ -426,6 +429,11 @@ async function start(): Promise<void> {
       /** stop the clock on this frame for a picture (the views keep drawing it), or let it run again */
       freeze(on: boolean) {
         frozen = on;
+      },
+      /** what a good player would send in the arena right now (for tools that play it by touch) */
+      arenaPlan(skill = 3) {
+        const p = world.duel?.arena;
+        return p && arenaMine(world) ? botAction(p.s, BOTS[skill]!, botRng) : null;
       },
       /** the archer of a side of the duel */
       duelArcher: (side: 0 | 1) => duelArcher(world, side),

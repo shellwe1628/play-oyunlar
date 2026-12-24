@@ -37,14 +37,17 @@ const PAIR: readonly [Look, Look] = [
   { ...base, brow: 'hero', rim: 0xd4e6ff, parts: ['helm', 'crest', 'blush', 'quiver', 'strap', 'cape', ...pair('bracer')], paint: { dye: SIDE[1].cloth, dye2: SIDE[1].deep, accent: 0xffd25a, accent2: 0xc98a1c, trim: 0xf0f6ff, hair: 0x2f2028, skin: 0xd29160, blush: 0xb86a48, steel: 0xb9cdf2, steel2: 0x6c84b8, pants: 0x2a3560 } },
 ];
 
-/** The arena's wardrobe, by the number a player's card carries (NET.looks of them); each in its side's colour cape and arrows. */
-const ARENA_LOOKS: readonly Look[] = [PAIR[0], PAIR[1], ...(['pip', 'lokum', 'gale', 'pan', 'altay'] as const).map((id) => RIVAL_LOOKS[id])];
+/** The arena's wardrobe, by the number a player's card carries (NET.looks of them): the hunter in its side's colour, the hero, the rivals. */
+const ARENA_LOOKS: readonly Look[] = [PAIR[0], heroLook(0), ...(['pip', 'lokum', 'gale', 'pan', 'altay'] as const).map((id) => RIVAL_LOOKS[id])];
 export const WARDROBE = ARENA_LOOKS.length;
 
 /** How a side of the duel is dressed; `armour`: the pieces of plate the player's save shows. */
 export function duelLook(w: World, side: 0 | 1, armour: number): Look {
   const d = w.duel!;
-  if (d.arena) return ARENA_LOOKS[d.arena.looks[side] % WARDROBE]!;
+  if (d.arena) {
+    const n = d.arena.looks[side] % WARDROBE;
+    return n === 0 ? PAIR[side] : ARENA_LOOKS[n]!;
+  }
   if (d.rival < 0) return PAIR[side];
   return side === 0 ? heroLook(armour) : RIVAL_LOOKS[RIVALS[d.rival]!.id];
 }

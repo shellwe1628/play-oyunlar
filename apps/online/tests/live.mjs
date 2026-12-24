@@ -20,11 +20,11 @@ const ok = (v, what) => {
 };
 const card = { name: [1, 2], look: 3 };
 class Phone {
-  constructor(path, key = randomBytes(16).toString('hex')) {
+  constructor(path, key = randomBytes(16).toString('hex'), game = 'okcu', v = A.ARENA.version) {
     this.key = key;
     this.log = [];
     this.waits = [];
-    this.ws = new WebSocket(`${base}/v1/okcu/${path}`);
+    this.ws = new WebSocket(`${base}/v1/${game}/${path}`);
     this.ws.onmessage = (e) => {
       if (e.data === 'pong') this.pong = true;
       else this.log.push(JSON.parse(e.data));
@@ -36,7 +36,7 @@ class Phone {
     };
     this.ready = new Promise((res, rej) => {
       this.ws.onopen = () => {
-        this.say({ t: 'hello', v: A.ARENA.version, key, card });
+        this.say({ t: 'hello', v, key, card });
         res();
       };
       this.ws.onerror = () => rej(new Error(`no connection: ${path}`));
@@ -45,7 +45,7 @@ class Phone {
   say(m) {
     this.ws.send(typeof m === 'string' ? m : JSON.stringify(m));
   }
-  async next(t, ms = 12000) {
+  async next(t, ms = 14000) {
     const end = Date.now() + ms;
     for (;;) {
       const i = this.log.findIndex((m) => m.t === t);
@@ -84,6 +84,44 @@ async function playOut(ph) {
 
 const health = await (await fetch(`${base.replace(/^ws/, 'http')}/v1/okcu/ok`)).json();
 ok(health.ok && health.v === A.ARENA.version, 'the server plays the same rules');
+
+/** a race found in the line of its own game: seen live by the other phone, decided, played again, left */
+async function race(game) {
+  const { v } = await (await fetch(`${base.replace(/^ws/, 'http')}/v1/${game}/ok`)).json();
+  const q = [new Phone('quick', undefined, game, v), new Phone('quick', undefined, game, v)];
+  const ids = await Promise.all(q.map((p) => p.next('go')));
+  const [a, b] = q.map((p, i) => new Phone(`room/${ids[i].id}`, p.key, game, v));
+  const start = async (p) => {
+    for (;;) {
+      const m = await p.next('race');
+      if (m.phase === 'play') return m;
+    }
+  };
+  const go = await Promise.all([start(a), start(b)]);
+  ok(go[0].race.seed === go[1].race.seed && go[0].seat !== go[1].seat, `${game}: the same ground`);
+  await new Promise((r) => setTimeout(r, go[0].start + 1200));
+  const rounds = game === 'kivilcim' ? 2 : 1;
+  for (let r = 0; r < rounds; r++) {
+    b.log = []; // (the last word of the round before)
+    a.say({ t: 'at', r, s: 30, x: 5, e: false });
+    ok((await b.next('at')).s === 30, `${game}: seen live`);
+    a.say({ t: 'at', r, s: 60, x: 5, e: true });
+    b.say({ t: 'at', r, s: 20, x: 5, e: true });
+    const m = await a.next('race');
+    ok(m.race.last.score.includes(60) && m.race.last.winner === m.seat, `${game}: round ${r} is mine`);
+    if (r + 1 < rounds) await new Promise((res) => setTimeout(res, m.start + 1200));
+    else ok(m.phase === 'over' && m.race.winner === m.seat, `${game}: and the race`);
+  }
+  a.say({ t: 'again' });
+  await b.next('again');
+  b.say({ t: 'again' });
+  ok((await start(a)).race.round === 0, `${game}: once more`);
+  b.say({ t: 'leave' });
+  const m = await a.next('race');
+  ok(m.phase === 'over' && m.race.left !== null, `${game}: left`);
+  a.say({ t: 'leave' });
+}
+const races = Promise.all(['fosil', 'kivilcim'].map(race));
 
 const turns = await Promise.all(
   Array.from({ length: pairs }, async () => {
@@ -136,5 +174,6 @@ await c.ready;
 ok((await c.next('err')).code === 'none', 'the room is gone');
 const bad = await fetch(`${http}/v1/okcu/room`, { method: 'POST', headers: { origin: 'https://example.com' } });
 ok(bad.status === 403, 'other sites are refused');
-console.log(`ok: ${turns.length} matches (${turns.join(', ')} turns), private room, lost line, giving up`);
+await races;
+console.log(`ok: ${turns.length} matches (${turns.join(', ')} turns), private room, lost line, giving up; races of fosil and kivilcim`);
 process.exit(0);

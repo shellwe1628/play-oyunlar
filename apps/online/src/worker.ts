@@ -1,19 +1,22 @@
 /**
- * The match server on Cloudflare (free plan): one Lobby object for the quick match and one Room object
- * per match. Both sleep between messages (WebSocket hibernation), so a match costs next to nothing.
+ * The match server on Cloudflare (free plan): one Lobby object per game for the quick match and one Room
+ * object per match. <game>: okcu (turns, room.ts), fosil and kivilcim (races, race.ts). Both sleep between messages (WebSocket hibernation), so a match costs next to nothing.
  *
- *   GET  /v1/okcu/quick      WebSocket: wait for an opponent, then `go` with a room id
- *   POST /v1/okcu/room       a private room: { id } is the code to give to a friend
- *   GET  /v1/okcu/room/<id>  WebSocket: the match
- *   GET  /v1/okcu/ok         { ok, v }: is the server there, and which rules it plays
+ *   GET  /v1/<game>/quick      WebSocket: wait for an opponent, then `go` with a room id
+ *   POST /v1/<game>/room       a private room: { id } is the code to give to a friend
+ *   GET  /v1/<game>/room/<id>  WebSocket: the match
+ *   GET  /v1/<game>/ok         { ok, v }: is the server there, and which rules it plays
  *
  * It keeps a room's moves while the match lasts and deletes them after it. Addresses are used by the
  * rate limiter and stored nowhere; nothing is logged.
  */
-import { NET, readCode, type Seat, type ToPhone } from '@oyun/core/net';
+import { NET, readCode, type NetGame, type Seat, type ToPhone } from '@oyun/core/net';
+import { RACES } from '@oyun/core/race';
 import { ARENA } from '../../../games/okcu/src/sim/arena';
 import { Lobby } from './lobby';
+import { newRaceRoom, RaceRoom, type RaceRoomSave } from './race';
 import { newRoom, Room, type RoomSave } from './room';
+import type { Host, SeatsSave } from './seats';
 
 interface Env {
   ROOMS: CfNamespace;
@@ -24,6 +27,7 @@ interface Env {
 }
 
 const APPS = ['capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost', 'https://oyunlar.carsihani.me'];
+const versionOf = (g: NetGame): number => (g === 'okcu' ? ARENA.version : RACES[g].version);
 const MATCHED = /^q[0-9a-f]{32}$/;
 
 const hex = (n: number): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -43,29 +47,29 @@ export default {
     const known = origin === null || APPS.includes(origin) || (env.ORIGINS ?? '').split(',').includes(origin);
     if (!known) return json({ error: 'origin' }, 403);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': origin ?? '*', 'access-control-allow-methods': 'GET, POST', 'access-control-max-age': '86400' } });
-    const path = /^\/v1\/okcu\/(ok|quick|room)(?:\/([A-Za-z0-9]{1,40}))?$/.exec(url.pathname);
+    const path = /^\/v1\/(okcu|fosil|kivilcim)\/(ok|quick|room)(?:\/([A-Za-z0-9]{1,40}))?$/.exec(url.pathname);
     if (!path) return json({ error: 'path' }, 404, origin);
-    const [, what, id] = path;
-    if (what === 'ok') return json({ ok: true, v: ARENA.version }, 200, origin);
+    const [, game, what, id] = path as unknown as [string, NetGame, string, string | undefined];
+    if (what === 'ok') return json({ ok: true, v: versionOf(game) }, 200, origin);
     if (env.LIMIT && !(await env.LIMIT.limit({ key: req.headers.get('cf-connecting-ip') ?? 'none' })).success) return json({ error: 'slow' }, 429, origin);
     const socket = req.headers.get('upgrade')?.toLowerCase() === 'websocket';
-    if (what === 'quick') return socket ? env.LOBBY.get(env.LOBBY.idFromName('okcu')).fetch(req) : json({ error: 'socket' }, 426, origin);
+    if (what === 'quick') return socket ? env.LOBBY.get(env.LOBBY.idFromName(game)).fetch(req) : json({ error: 'socket' }, 426, origin);
     if (!id) {
       if (req.method !== 'POST') return json({ error: 'method' }, 405, origin);
       for (let i = 0; i < 4; i++) {
         const code = newCode();
-        if (await openRoom(env, code, false)) return json({ id: code }, 200, origin);
+        if (await openRoom(env, game, code, false)) return json({ id: code }, 200, origin);
       }
       return json({ error: 'busy' }, 503, origin);
     }
     const room = MATCHED.test(id) ? id : readCode(id);
     if (!room) return json({ error: 'code' }, 404, origin);
-    return socket ? env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(req) : json({ error: 'socket' }, 426, origin);
+    return socket ? env.ROOMS.get(env.ROOMS.idFromName(`${game}:${room}`)).fetch(req) : json({ error: 'socket' }, 426, origin);
   },
 };
 
-async function openRoom(env: Env, id: string, matched: boolean): Promise<boolean> {
-  const r = await env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(`https://room/open?matched=${matched ? 1 : 0}`, { method: 'POST' });
+async function openRoom(env: Env, game: NetGame, id: string, matched: boolean): Promise<boolean> {
+  const r = await env.ROOMS.get(env.ROOMS.idFromName(`${game}:${id}`)).fetch(`https://room/open?game=${game}&matched=${matched ? 1 : 0}`, { method: 'POST' });
   return r.ok;
 }
 
@@ -112,12 +116,19 @@ class Lines<T> {
 
 export class LobbyObject {
   private readonly lines: Lines<string | null>;
-  private readonly lobby: Lobby;
+  private lobby: Lobby | null = null;
 
-  constructor(ctx: CfState, env: Env) {
+  constructor(private readonly ctx: CfState, private readonly env: Env) {
     this.lines = new Lines(ctx);
-    const { lines } = this;
-    this.lobby = new Lobby(
+    // (which game this line is for is only known from the first call on)
+    void ctx.blockConcurrencyWhile(async () => {
+      const game = await ctx.storage.get<NetGame>('game');
+      if (game) this.lobby = this.make(game);
+    });
+  }
+  private make(game: NetGame): Lobby {
+    const { lines, env } = this;
+    return new Lobby(
       {
         send: (c, m) => {
           const ws = lines.find(c);
@@ -130,44 +141,49 @@ export class LobbyObject {
         mark: (c, key) => lines.mark(c, key),
         open: async () => {
           const id = `q${hex(16)}`;
-          return (await openRoom(env, id, true)) ? id : null;
+          return (await openRoom(env, game, id, true)) ? id : null;
         },
       },
+      versionOf(game),
       lines.all().filter((l) => l.info !== null).map((l) => [l.id, l.info!]),
     );
   }
-  fetch(): Response {
+  async fetch(req: Request): Promise<Response> {
+    if (!this.lobby) {
+      const game = new URL(req.url).pathname.split('/')[2] as NetGame;
+      await this.ctx.storage.put('game', game);
+      this.lobby ??= this.make(game);
+    }
     return this.lines.accept(null);
   }
   async webSocketMessage(ws: CfSocket, text: unknown): Promise<void> {
-    await this.lobby.message(this.lines.id(ws), text);
+    await this.lobby?.message(this.lines.id(ws), text);
   }
   webSocketClose(ws: CfSocket): void {
-    this.lobby.closed(this.lines.id(ws));
+    this.lobby?.closed(this.lines.id(ws));
     shut(ws);
   }
   webSocketError(ws: CfSocket): void {
-    this.lobby.closed(this.lines.id(ws));
+    this.lobby?.closed(this.lines.id(ws));
   }
 }
 
 export class RoomObject {
   private readonly lines: Lines<Seat | null>;
-  private room: Room | null = null;
+  private room: Room | RaceRoom | null = null;
 
   constructor(private readonly ctx: CfState) {
     this.lines = new Lines(ctx);
     void ctx.blockConcurrencyWhile(async () => {
-      const s = await ctx.storage.get<RoomSave>('room');
+      const s = await ctx.storage.get<RoomSave | RaceRoomSave>('room');
       if (s) this.room = this.make(s);
     });
   }
 
-  private make(s: RoomSave): Room {
+  private make(s: RoomSave | RaceRoomSave): Room | RaceRoom {
     const { ctx, lines } = this;
     const conns = lines.all().flatMap((l): [string, Seat][] => (l.info === null ? [] : [[l.id, l.info]]));
-    return new Room(
-      {
+    const host: Host<SeatsSave> = {
         now: () => Date.now(),
         seed: () => crypto.getRandomValues(new Uint32Array(1))[0]!,
         send: (c, m) => {
@@ -185,17 +201,17 @@ export class RoomObject {
           void ctx.storage.deleteAlarm();
           void ctx.storage.deleteAll();
         },
-      },
-      s,
-      conns,
-    );
+    };
+    return s.game === 'okcu' ? new Room(host, s, conns) : new RaceRoom(host, s as RaceRoomSave, conns);
   }
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.hostname === 'room' && url.pathname === '/open') {
       if (this.room) return new Response(null, { status: 409 });
-      const s = newRoom(url.searchParams.get('matched') === '1', Date.now());
+      const game = url.searchParams.get('game') as NetGame;
+      const matched = url.searchParams.get('matched') === '1';
+      const s = game === 'okcu' ? newRoom(matched, Date.now()) : newRaceRoom(game, matched, Date.now());
       this.room = this.make(s);
       await this.ctx.storage.put('room', s);
       await this.ctx.storage.setAlarm(s.due);

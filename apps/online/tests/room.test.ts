@@ -4,7 +4,8 @@ import { createRng } from '@oyun/core/rng';
 import { describe, expect, it } from 'vitest';
 import { ARENA, BOTS, botAction, digest, forfeit, play, readAction, replay, type Action, type ArenaState } from '../../../games/okcu/src/sim/arena';
 import { Lobby } from '../src/lobby';
-import { newRoom, Room, ROOM, type RoomSave } from '../src/room';
+import { newRoom, Room, type RoomSave } from '../src/room';
+import { ROOM } from '../src/seats';
 
 /** The room and the lobby on a fake cloud: a clock moved by hand, sockets that are lists. */
 class Cloud {
@@ -300,7 +301,7 @@ describe('lobby', () => {
     const got: Record<string, ToPhone[]> = {};
     const shut: string[] = [];
     const marks: Record<string, string | null> = {};
-    const l = new Lobby({ send: (c, m) => void (got[c] ??= []).push(m), close: (c) => void shut.push(c), mark: (c, k) => void (marks[c] = k), open: () => Promise.resolve(rooms.shift() ?? null) });
+    const l = new Lobby({ send: (c, m) => void (got[c] ??= []).push(m), close: (c) => void shut.push(c), mark: (c, k) => void (marks[c] = k), open: () => Promise.resolve(rooms.shift() ?? null) }, ARENA.version);
     return { l, got, shut, marks };
   };
   it('pairs the first two and nobody twice', async () => {

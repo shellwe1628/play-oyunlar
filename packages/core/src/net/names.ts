@@ -1,9 +1,9 @@
 /**
  * Who a player is in an online match: two numbers that pick a name from these lists, and a costume.
  * The other phone gets only the numbers and reads them in its own language, so there is no free text
- * and nothing personal in a match (packages/core/src/net/protocol.ts).
+ * and nothing personal in a match (protocol.ts).
  */
-import { NET, readCard, type Card } from '@oyun/core/net';
+import { NET, readCard, type Card } from './protocol';
 
 const TR: readonly [readonly string[], readonly string[]] = [
   ['Uçan', 'Kıvrak', 'Neşeli', 'Gümüş', 'Çılgın', 'Sessiz', 'Rüzgârlı', 'Dalgın', 'Yaman', 'Keskin', 'Minik', 'Koca', 'Şanslı', 'Uykucu', 'Bulutlu', 'Çevik', 'Altın', 'Tatlı', 'Hızlı', 'Kurnaz', 'Cesur', 'Haylaz', 'Afacan', 'Yıldızlı'],
@@ -19,26 +19,25 @@ export const playerName = (c: Card, tr: boolean): string => {
   return `${a[c.name[0]] ?? a[0]} ${b[c.name[1]] ?? b[0]}`;
 };
 
-const KEY = 'oyun:okcu-3d:card';
 const dice = (n: number): number => Math.floor(Math.random() * n);
 export const rollName = (): [number, number] => [dice(NET.names[0]), dice(NET.names[1])];
 export const rollCard = (): Card => ({ name: rollName(), look: dice(NET.looks) });
 
-/** This phone's card: made once, changed on the arena's page, kept here only. */
-export function myCard(): Card {
+/** This phone's card in one game (`key`): made once, changed on the online page, kept on the phone only. */
+export function myCard(key: string): Card {
   try {
-    const c = readCard(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+    const c = readCard(JSON.parse(localStorage.getItem(key) ?? 'null'));
     if (c) return c;
   } catch {
     /* no storage, or not ours */
   }
-  const c = { name: rollName(), look: 0 };
-  keepCard(c);
+  const c: Card = { name: rollName(), look: 0 };
+  keepCard(key, c);
   return c;
 }
-export function keepCard(c: Card): void {
+export function keepCard(key: string, c: Card): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(c));
+    localStorage.setItem(key, JSON.stringify(c));
   } catch {
     /* it lasts for the session */
   }

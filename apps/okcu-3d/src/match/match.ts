@@ -7,7 +7,8 @@
 import type { Card, ErrCode, RoomView, Seat, ToPhone } from '@oyun/core/net';
 import { createRng, type Rng } from '@oyun/core/rng';
 import { botAction, BOTS, digest, forfeit, newArena, play, readAction, replay, type Action, type ArenaState } from '@sim/arena';
-import { newKey, openLine, type Line } from './line';
+import { newKey, openLine, type Line } from '@oyun/core/line';
+import { PLACE } from './place';
 
 export interface Foe extends Card {
   here: boolean;
@@ -235,7 +236,7 @@ export function netMatch(room: string, card: Card, hooks: MatchHooks, key = newK
     }
   }
 
-  const line: Line = openLine(`room/${room}`, key, card, {
+  const line: Line = openLine(PLACE, `room/${room}`, key, card, {
     message,
     state(on, tries) {
       up = on;
@@ -299,58 +300,7 @@ export function netMatch(room: string, card: Card, hooks: MatchHooks, key = newK
       }
       // (the goodbye goes out before the line closes)
       window.setTimeout(() => line.close(), 300);
-
     },
     waiting: () => undefined,
   };
 }
-
-// ---------------------------------------------------------------- finding one
-
-export interface Search {
-  cancel(): void;
-}
-
-/** Waits in the server's line for an opponent. */
-export function quickMatch(card: Card, on: { found(room: string, key: string): void; failed(code: ErrCode | 'line'): void }): Search {
-  const key = newKey();
-  let over = false;
-  const line = openLine('quick', key, card, {
-    message(m) {
-      if (over) return;
-      if (m.t === 'go') {
-        over = true;
-        line.close();
-        on.found(m.id, key);
-      } else if (m.t === 'err') {
-        over = true;
-        line.close();
-        on.failed(m.code);
-      }
-    },
-    state(up, tries) {
-      if (over || up || tries < 4) return;
-      over = true;
-      line.close();
-      on.failed('line');
-    },
-  });
-  return {
-    cancel() {
-      over = true;
-      line.close();
-    },
-  };
-}
-
-/** A new private room: its code, or null when the server cannot be reached. */
-export async function openRoom(server: string): Promise<string | null> {
-  try {
-    const r = await fetch(`${server.replace(/^ws/, 'http')}/v1/okcu/room`, { method: 'POST', signal: AbortSignal.timeout(8000) });
-    const v = (await r.json()) as { id?: unknown };
-    return r.ok && typeof v.id === 'string' ? v.id : null;
-  } catch {
-    return null;
-  }
-}
-

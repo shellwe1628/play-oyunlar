@@ -3,9 +3,18 @@
  * A player is a random key made for the match and a name picked from a list by two numbers. There is
  * no account and no free text, so nothing personal can be sent.
  *
- *   phone → server   hello, act, emote, again, leave (and the bare text "ping", answered by "pong")
- *   server → phone   queue, go, room, act, foe, emote, again, bye, err
+ *   phone → server   hello, act, at, emote, again, leave (and the bare text "ping", answered by "pong")
+ *   server → phone   queue, go, room, act, race, at, foe, left, emote, again, bye, err
+ *
+ * A match of turns (okcu) speaks with `room` and `act`; a race on one seed (fosil, kivilcim: race.ts)
+ * with `race` and `at`.
  */
+import type { RaceState } from './race';
+
+/** The games with rooms on the server. */
+export const NET_GAMES = ['okcu', 'fosil', 'kivilcim'] as const;
+export type NetGame = (typeof NET_GAMES)[number];
+
 export type Seat = 0 | 1;
 
 /** A player as the other phone sees them: two words of the name lists, and a costume. */
@@ -18,6 +27,8 @@ export type ToServer =
   | { t: 'hello'; v: number; key: string; card: Card }
   /** turn `n` of the match (0 = the first) */
   | { t: 'act'; n: number; a: unknown }
+  /** a race: my score `s` in round `r`, where I am (`x`, only for show), and whether my round is over */
+  | { t: 'at'; r: number; s: number; x: number; e: boolean }
   | { t: 'emote'; e: number }
   | { t: 'again' }
   | { t: 'leave' };
@@ -41,11 +52,28 @@ export interface RoomView {
   again: [boolean, boolean];
 }
 
+/** The whole race as it stands: on joining, on coming back and whenever a round starts or ends. */
+export interface RaceView {
+  t: 'race';
+  seat: Seat;
+  phase: RoomPhase;
+  /** null while the room waits for the other player */
+  race: RaceState | null;
+  /** ms until the round starts (below 0: it runs) and until it is stopped */
+  start: number;
+  stop: number;
+  foe: (Card & { here: boolean }) | null;
+  again: [boolean, boolean];
+}
+
 export type ToPhone =
   | { t: 'queue'; n: number }
   /** a match was found: join this room */
   | { t: 'go'; id: string }
   | RoomView
+  | RaceView
+  /** the other player of a race: score, place, round over */
+  | { t: 'at'; r: number; s: number; x: number; e: boolean }
   /** turn `n` was played; `d` is the state's fingerprint after it */
   | { t: 'act'; n: number; a: unknown; d: string; ms: number }
   /** the other phone lost its line (or is back); it has `ms` to return */
@@ -102,6 +130,8 @@ export function readToServer(text: unknown): ToServer | null {
     }
     case 'act':
       return whole(o.n, 1000) ? { t: 'act', n: o.n, a: o.a } : null;
+    case 'at':
+      return whole(o.r, 100) && whole(o.s, 0x100000) && whole(o.x, 10_000) && typeof o.e === 'boolean' ? { t: 'at', r: o.r, s: o.s, x: o.x, e: o.e } : null;
     case 'emote':
       return whole(o.e, NET.emotes) ? { t: 'emote', e: o.e } : null;
     case 'again':

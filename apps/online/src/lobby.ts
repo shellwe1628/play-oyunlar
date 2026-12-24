@@ -3,7 +3,6 @@
  * the same version are paired. A pair gets the id of a fresh room; the lobby then forgets both.
  */
 import { readToServer, type ToPhone } from '@oyun/core/net';
-import { ARENA } from '../../../games/okcu/src/sim/arena';
 
 export interface LobbyHost {
   send(conn: string, m: ToPhone): void;
@@ -17,7 +16,7 @@ export interface LobbyHost {
 export class Lobby {
   private readonly line: { conn: string; key: string }[] = [];
 
-  constructor(private readonly host: LobbyHost, waiting: Iterable<[string, string]> = []) {
+  constructor(private readonly host: LobbyHost, private readonly version: number, waiting: Iterable<[string, string]> = []) {
     for (const [conn, key] of waiting) this.line.push({ conn, key });
   }
 
@@ -28,7 +27,7 @@ export class Lobby {
   async message(conn: string, text: unknown): Promise<void> {
     const m = readToServer(text);
     if (m?.t !== 'hello' || this.line.some((w) => w.conn === conn)) return this.refuse(conn, 'bad');
-    if (m.v !== ARENA.version) return this.refuse(conn, 'old');
+    if (m.v !== this.version) return this.refuse(conn, 'old');
     // the same player again (a second tap, a new line): only the newest one waits
     for (const w of this.line.filter((x) => x.key === m.key)) this.refuse(w.conn, 'moved');
     const foe = this.line.shift();

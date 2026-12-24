@@ -2,12 +2,16 @@
  * The line to the match server: a WebSocket that says hello, keeps itself awake with pings, notices
  * when it is dead and calls again until it is closed on purpose. It knows nothing of the match.
  */
-import type { Card, ToPhone, ToServer } from '@oyun/core/net';
-import { ARENA } from '@sim/arena';
-import { DEV_SERVER } from '../dev';
+import type { Card, ErrCode, NetGame, ToPhone, ToServer } from './protocol';
 
-/** Where the match server is ("wss://…"); empty in a build without one: then nothing online is offered. */
-export const SERVER: string = (DEV_SERVER ?? (import.meta.env.VITE_OYUN_ONLINE as string | undefined) ?? '').replace(/\/+$/, '');
+/** Where a game's rooms are: the server ("wss://…", empty: none), the game, and the version of its rules. */
+export interface Place {
+  server: string;
+  game: NetGame;
+  version: number;
+}
+/** The address a build carries (tools/store-check.mjs onlineViteEnv), or the one of a development page. */
+export const cleanServer = (address: string | null | undefined): string => (address ?? '').replace(/\/+$/, '');
 
 const PING = 10_000;
 /** no word for this long: the line is dead, whatever the system says */
@@ -30,7 +34,7 @@ export interface Line {
 
 export const newKey = (): string => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-export function openLine(path: string, key: string, card: Card, hooks: LineHooks): Line {
+export function openLine(place: Place, path: string, key: string, card: Card, hooks: LineHooks): Line {
   let ws: WebSocket | null = null;
   let up = false;
   let over = false;
@@ -63,14 +67,14 @@ export function openLine(path: string, key: string, card: Card, hooks: LineHooks
     drop();
     let s: WebSocket;
     try {
-      s = new WebSocket(`${SERVER}/v1/okcu/${path}`);
+      s = new WebSocket(`${place.server}/v1/${place.game}/${path}`);
     } catch {
       return lost();
     }
     ws = s;
     heard = performance.now();
     s.onopen = () => {
-      s.send(JSON.stringify({ t: 'hello', v: ARENA.version, key, card } satisfies ToServer));
+      s.send(JSON.stringify({ t: 'hello', v: place.version, key, card } satisfies ToServer));
       up = true;
       hooks.state(true, tries);
     };
@@ -136,4 +140,47 @@ export function openLine(path: string, key: string, card: Card, hooks: LineHooks
       call();
     },
   };
+}
+
+/** A new private room: its code, or null when the server cannot be reached. */
+export async function openRoom(place: Place): Promise<string | null> {
+  try {
+    const r = await fetch(`${place.server.replace(/^ws/, 'http')}/v1/${place.game}/room`, { method: 'POST', signal: AbortSignal.timeout(8000) });
+    const v = (await r.json()) as { id?: unknown };
+    return r.ok && typeof v.id === 'string' ? v.id : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface Search {
+  cancel(): void;
+}
+
+/** Waits in the server's line for an opponent. */
+export function quickMatch(place: Place, card: Card, on: { found(room: string, key: string): void; failed(code: ErrCode | 'line'): void }): Search {
+  const key = newKey();
+  let over = false;
+  const end = (): void => {
+    over = true;
+    line.close();
+  };
+  const line = openLine(place, 'quick', key, card, {
+    message(m) {
+      if (over) return;
+      if (m.t === 'go') {
+        end();
+        on.found(m.id, key);
+      } else if (m.t === 'err') {
+        end();
+        on.failed(m.code);
+      }
+    },
+    state(up, tries) {
+      if (over || up || tries < 4) return;
+      end();
+      on.failed('line');
+    },
+  });
+  return { cancel: end };
 }

@@ -5,6 +5,8 @@
  * offers the computer alone and says so. The match itself is played sideways (field.ts).
  */
 import { CHALLENGE_BASE, shareLink } from '@oyun/core/pure';
+import { openRoom, quickMatch, type Search } from '@oyun/core/line';
+import { keepCard, myCard, playerName, rollCard, rollName } from '@oyun/core/names';
 import { NET, readCode, type Card, type ErrCode, type Seat } from '@oyun/core/net';
 import { SFX } from '@okcu/sfx';
 import { BOTS, newArena, type ArenaState } from '@sim/arena';
@@ -12,9 +14,8 @@ import { arenaPush } from '@sim/arenaplay';
 import { arenaPaid, finishArena, type DuelOptions } from '@sim/duel';
 import type { GameEvent, World } from '@sim/world';
 import { DEV_ARENA, DEV_TEST_RUN } from '../../dev';
-import { SERVER } from '../../match/line';
-import { cpuMatch, netMatch, openRoom, quickMatch, type Match, type MatchHooks, type Search } from '../../match/match';
-import { keepCard, myCard, playerName, rollCard, rollName } from '../../match/names';
+import { cpuMatch, netMatch, type Match, type MatchHooks } from '../../match/match';
+import { CARD_KEY, PLACE } from '../../match/place';
 import { WARDROBE } from '../../view/archers/rivals';
 import { button, calmMotion, EASE, el, fitText, pressable, type ButtonHandle } from '../dom';
 import { svgIcon } from '../icons';
@@ -78,7 +79,7 @@ export function createArenaUi(ui: Ui, hooks: { open(o: DuelOptions): void; home(
     fn();
   };
 
-  let card: Card = myCard();
+  let card: Card = myCard(CARD_KEY);
   let match: Match | null = null;
   let kind: 'cpu' | 'quick' | 'friend' = 'cpu';
   let level = 0;
@@ -172,7 +173,7 @@ export function createArenaUi(ui: Ui, hooks: { open(o: DuelOptions): void; home(
     news = '';
     kind = 'quick';
     huntAt = performance.now();
-    search = quickMatch(card, {
+    search = quickMatch(PLACE, card, {
       found(room, key) {
         search = null;
         audio.playPreset(SFX.ready);
@@ -202,7 +203,7 @@ export function createArenaUi(ui: Ui, hooks: { open(o: DuelOptions): void; home(
     news = '';
     roomCode = '';
     show('room');
-    const code = await openRoom(SERVER);
+    const code = await openRoom(PLACE);
     if (panel !== 'room' || match || !body) return;
     if (!code) {
       news = t('arena.err.line');
@@ -250,7 +251,7 @@ export function createArenaUi(ui: Ui, hooks: { open(o: DuelOptions): void; home(
     };
     const dress = (d: number) => (): void => {
       card = { ...card, look: (card.look + d + WARDROBE) % WARDROBE };
-      keepCard(card);
+      keepCard(CARD_KEY, card);
       hooks.open(page());
     };
     cell(svgIcon('left', 38), 'arena-look-prev', dress(-1));
@@ -260,7 +261,7 @@ export function createArenaUi(ui: Ui, hooks: { open(o: DuelOptions): void; home(
     n.dataset.testid = 'arena-name';
     cell(smallSvg('dice', 40), 'arena-dice', () => {
       card = { ...card, name: rollName() };
-      keepCard(card);
+      keepCard(CARD_KEY, card);
       fitText(n, playerName(card, tr), 40, 270);
       pop(n, 1.15, 300);
     });
@@ -288,7 +289,7 @@ export function createArenaUi(ui: Ui, hooks: { open(o: DuelOptions): void; home(
       me(g);
       const wins = game.save.data.arsenal.duel.arena;
       text(g, 112, news || (wins > 0 ? t('arena.wins', { n: wins }) : t('arena.how')), 28, news ? GOLD_TEXT : CREAM_DIM).dataset.testid = 'arena-news';
-      if (!SERVER) {
+      if (!PLACE.server) {
         levels(g, 172);
         const b = btn(g, 300, 340, t('arena.start'), () => vsComputer(level), 'arena-start', { gold: true, height: 112, size: 58 });
         shineLoop(b.el, 3800, 1200);

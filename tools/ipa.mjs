@@ -302,9 +302,11 @@ function patchNative(app, work, info, sign) {
     });
   }
   // ReviewPlugin (the App Store's own rating prompt, core review.ts) goes into every app
-  const sources = ['OyunViewController.swift', 'ReviewPlugin.swift'];
-  copyFileSync(join(HERE, 'ReviewPlugin.swift'), join(appDir, 'ReviewPlugin.swift'));
-  const plugins = ['bridge?.registerPluginInstance(ReviewPlugin())', ...(gc ? ['bridge?.registerPluginInstance(GameCenterPlugin())'] : [])];
+  // LinkPlugin (share sheet + challenge links, core challenge.ts) too; its URL scheme is the bundle id
+  const sources = ['OyunViewController.swift', 'ReviewPlugin.swift', 'LinkPlugin.swift'];
+  for (const f of ['ReviewPlugin.swift', 'LinkPlugin.swift']) copyFileSync(join(HERE, f), join(appDir, f));
+  plist(infoPlist, '-replace', 'CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLName: app.bundleId, CFBundleTypeRole: 'Editor', CFBundleURLSchemes: [app.bundleId] }]));
+  const plugins = ['bridge?.registerPluginInstance(ReviewPlugin())', 'bridge?.registerPluginInstance(LinkPlugin())', ...(gc ? ['bridge?.registerPluginInstance(GameCenterPlugin())'] : [])];
   writeFileSync(join(appDir, 'OyunViewController.swift'), readFileSync(join(HERE, 'OyunViewController.swift'), 'utf8').replace('/*__PLUGINS__*/', plugins.join('\n        ')));
   if (gc) {
     copyFileSync(join(HERE, 'GameCenterPlugin.swift'), join(appDir, 'GameCenterPlugin.swift'));
@@ -453,6 +455,7 @@ function verify(app, appPath, info) {
   want('UISupportedInterfaceOrientations', ['UIInterfaceOrientationPortrait']);
   want('ITSAppUsesNonExemptEncryption', false);
   want('UIRequiresFullScreen', true);
+  if (p.CFBundleURLTypes?.[0]?.CFBundleURLSchemes?.[0] !== app.bundleId) problems.push(`Info.plist has no URL scheme ${app.bundleId} (challenge links)`);
   if (app.boards) want('GCBoards', app.boards);
   problems.push(...verifyAdMob(app, appPath, p));
   if (!existsSync(join(appPath, 'PrivacyInfo.xcprivacy'))) problems.push('PrivacyInfo.xcprivacy not in the app bundle');

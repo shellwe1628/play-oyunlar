@@ -20,7 +20,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './template.mjs';
 
-const EFFECTIVE = { tr: '24 Kasım 2026', en: '24 November 2026' };
+const EFFECTIVE = { tr: '24 Aralık 2026', en: '24 December 2026' };
 /** Developer contact e-mail shown on every page (the App Store support URL needs a way to reach the developer). */
 const CONTACT = 'emirhancin28@gmail.com';
 /** Who makes the games (App Store 1.5 / Play developer information). */
@@ -79,6 +79,7 @@ const TEXT = {
           ]
         : ['Analitik ve reklam', 'Uygulamada analitik, reklam ya da izleme yazılımı (SDK) yoktur. Oyun içindeki "ödül" düğmeleri bu sürümde reklam göstermeden ödülü hemen verir.'],
       ['Paylaşım', 'Hiçbir bilgi satılmaz. Online sıralamayı kullanan oyuncuların skorları Android\'de Google Play Games\'e, iPhone\'da Game Center\'a gönderilir ve sıralama tablolarında diğer oyunculara görünür' + (ads ? '; ödüllü bir reklam açtığınızda yukarıdaki reklam bilgileri Google AdMob’a gider' : '') + '; bunun dışında hiçbir bilgi kimseyle paylaşılmaz.'],
+      ['Meydan okuma bağlantıları', '"Meydan oku" düğmesi, telefonunuzun kendi paylaşma penceresini açar; kime göndereceğinizi siz seçersiniz. Bağlantıda yalnızca oyun modu, bölümün üretildiği sayı ve skorunuz vardır; adınız ya da sizinle ilgili başka bir bilgi yoktur. Bağlantının açtığı sayfa hiçbir bilgi kaydetmez.'],
       [
         'Google Play ve App Store',
         "Uygulamayı Google Play'den ya da App Store'dan indirip kullanırken Google ya da Apple, kendi gizlilik politikasına göre bazı bilgileri işleyebilir (örneğin indirme kaydı; cihazınızda bu paylaşım açıksa çökme raporları). Bu işlem uygulamanın değil mağazanın sorumluluğundadır; geliştirici bunları Google Play Console'da ya da App Store Connect'te yalnızca toplu istatistik olarak görür.",
@@ -140,6 +141,7 @@ const TEXT = {
           ]
         : ['Analytics and ads', 'The app contains no analytics, advertising or tracking software (SDK). In this version the in-game "reward" buttons give their reward straight away without showing an ad.'],
       ['Sharing', 'No information is sold. The scores of players who use online ranking go to Google Play Games on Android or Game Center on iPhone and are visible to other players on the leaderboards' + (ads ? '; when you open a rewarded ad, the ad information above goes to Google AdMob' : '') + '; apart from that no information is shared with anyone.'],
+      ['Challenge links', 'The "Challenge" button opens your phone\'s own share sheet, and you choose who gets the link. The link holds only the game mode, the number the level is made from and your score; it has no name and nothing else about you. The page it opens stores nothing.'],
       [
         'Google Play and the App Store',
         "When you download and use the app through Google Play or the App Store, Google or Apple may process some information under its own privacy policy (for example the download record and, if this sharing is switched on on your device, crash reports). That processing is the store's, not the app's; the developer only sees it as aggregated statistics in Google Play Console or App Store Connect.",

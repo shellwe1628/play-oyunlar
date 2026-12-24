@@ -22,7 +22,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { findIconSource, writeIcon } from './aab/icon.mjs';
 import { checkMergedPlayGames, patchPlayGamesManifest } from './aab/playgames.mjs';
 import { checkThemeDump, fullScreenStyles } from './aab/theme.mjs';
@@ -368,7 +368,17 @@ function patchNative(app, work, info) {
     activity,
     readFileSync(join(ROOT, 'tools', 'aab', 'MainActivity.java'), 'utf8')
       .replace('__PACKAGE__', app.applicationId)
-      .replace('/*__PLUGINS__*/', pgs ? 'registerPlugin(PlayGamesPlugin.class);' : ''),
+      .replace('/*__PLUGINS__*/', `registerPlugin(LinkPlugin.class);${pgs ? '\n        registerPlugin(PlayGamesPlugin.class);' : ''}`),
+  );
+  // share sheet + challenge links (core challenge.ts): the app opens <applicationId>://meydan/CODE
+  writeFileSync(join(dirname(activity), 'LinkPlugin.java'), readFileSync(join(ROOT, 'tools', 'aab', 'LinkPlugin.java'), 'utf8').replace('__PACKAGE__', app.applicationId));
+  edit(join(main, 'AndroidManifest.xml'), (x) =>
+    replaceOnce(
+      x,
+      /(<category android:name="android\.intent\.category\.LAUNCHER" \/>\s*<\/intent-filter>)/,
+      `$1\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW" />\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:scheme="${app.applicationId}" android:host="meydan" />\n            </intent-filter>`,
+      'AndroidManifest.xml launcher intent-filter',
+    ),
   );
   if (pgs) patchPlayGames(app, pgs, main, android);
   if (app.ads) patchAdMob(app, main);
@@ -583,11 +593,14 @@ function verify(app, work, info, sdk) {
     if (align === null) problems.push(`${so}: not a 64-bit ELF library`);
     else if (align < 16384) problems.push(`${so}: LOAD segments aligned to ${align} bytes, Play needs 16 KB`);
   }
+  // the challenge link: our plugin compiled in and the app's own scheme in the manifest
+  if (!xml.includes(`android:scheme="${app.applicationId}"`)) problems.push(`no intent filter for ${app.applicationId}://meydan`);
   facts.nativeLibs = soFiles.map((e) => e.slice('base/lib/'.length));
   // AdMob compiled in (or not): the plugin and the SDK classes in the dex files, and the plugin in
   // Capacitor's generated plugin list (BridgeActivity registers the plugins listed there).
   const dex = entries.filter((e) => /^base\/dex\/classes\d*\.dex$/.test(e)).map((e) => execFileSync('unzip', ['-p', aab, e], { maxBuffer: 256 * 1024 * 1024 }));
   const inDex = (cls) => dex.some((b) => b.includes(Buffer.from(cls)));
+  if (!inDex(`L${app.applicationId.replaceAll('.', '/')}/LinkPlugin;`)) problems.push("LinkPlugin not in the bundle's dex");
   const adClasses = ['Lcom/getcapacitor/community/admob/AdMob;', 'Lcom/google/android/gms/ads/MobileAds;'];
   const pluginList = entries.includes('base/assets/capacitor.plugins.json') ? execFileSync('unzip', ['-p', aab, 'base/assets/capacitor.plugins.json'], { encoding: 'utf8' }) : '';
   if (ads) {

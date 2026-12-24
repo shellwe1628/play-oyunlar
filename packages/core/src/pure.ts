@@ -13,6 +13,7 @@ export * from './ui/layout';
 export * from './time';
 export * from './weekly';
 export * from './link';
+export * from './challenge';
 export { checkForUpdate, compareVersions, showUpdateCard } from './update';
 export { reviewMoment, shouldAskReview, startReviewClock, storeReviewUrl, REVIEW_GAP_DAYS, REVIEW_PLAY_S, REVIEW_SESSIONS, type ReviewState } from './review';
 export * from './ui/theme';

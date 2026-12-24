@@ -354,6 +354,10 @@ function land(w: World, p: ArenaPlay, f: Shaft): void {
   if (ar?.active) {
     if (end.kind === 'hit' && f.flight.blast <= 0) {
       stickTo(ar, e, e.body, part, end.x, end.y, 2);
+      // the referee's body is upright, the one on the stage sways: the arrow sits in the limb it hit, never beside it
+      const room = part.r * e.scale * 0.6;
+      ar.hu = Math.max(0.1, Math.min(0.9, ar.hu));
+      ar.hoff = Math.max(-room, Math.min(room, ar.hoff));
       trimStuck(w, e.id);
     } else if (f.flight.blast > 0) ar.active = false;
   }

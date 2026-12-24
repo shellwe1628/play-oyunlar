@@ -29,7 +29,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { ADMOB_PLUGIN, admobIds, admobPluginVersion, admobViteEnv, checkBundleAdIds, HAPTICS_PLUGIN, hapticsPluginVersion, SKADNETWORK_IDS, usesPlatformAdapter } from './admob.mjs';
-import { checkStoreMarkers, STORE_VITE_ENV } from './store-check.mjs';
+import { checkOnline, checkStoreMarkers, onlineViteEnv, STORE_VITE_ENV } from './store-check.mjs';
 import { ROOT } from './template.mjs';
 
 const BIN = join(ROOT, 'node_modules', '.bin');
@@ -219,12 +219,13 @@ function buildWeb(app, work) {
     cwd: join(ROOT, app.source),
     // VITE_OYUN_STORE=1: no test hook, no URL switches, no web-portal adapter (tools/store-check.mjs)
     // VITE_OYUN_VERSION/_BUNDLE: the "new version is out" card compares the build with the App Store (core update.ts)
-    env: { VITE_OYUN_PLATFORM: app.platform, VITE_OYUN_VERSION: app.version, VITE_OYUN_BUNDLE: app.bundleId, VITE_OYUN_APPLE_ID: app.ios?.appleId ?? '', ...admobViteEnv(app.ads), ...STORE_VITE_ENV },
+    env: { VITE_OYUN_PLATFORM: app.platform, VITE_OYUN_VERSION: app.version, VITE_OYUN_BUNDLE: app.bundleId, VITE_OYUN_APPLE_ID: app.ios?.appleId ?? '', ...admobViteEnv(app.ads), ...onlineViteEnv(app), ...STORE_VITE_ENV },
   });
   const www = join(work, 'www');
   const js = filesUnder(www).filter((f) => f.endsWith('.js'));
   const problems = checkBundleAdIds(js.map((f) => readFileSync(f, 'utf8')), app.ads);
-  problems.push(...checkStoreMarkers(js.map((f) => ({ name: relative(www, f), text: readFileSync(f, 'utf8') }))));
+  const texts = js.map((f) => ({ name: relative(www, f), text: readFileSync(f, 'utf8') }));
+  problems.push(...checkStoreMarkers(texts), ...checkOnline(texts, app));
   for (const f of filesUnder(www)) {
     if (!/\.(js|css|html)$/.test(f)) continue;
     for (const m of readFileSync(f, 'utf8').matchAll(/https?:\/\/[A-Za-z0-9._~:/?#@!$&'*+,;=%-]+/g)) {

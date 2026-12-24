@@ -98,7 +98,7 @@ const STYLE = `
 .ok-a-say.s1{right:-300px;padding:0 340px 4px 66px;background:${CLOTH_BG};clip-path:polygon(0 0,100% 0,100% 100%,0 100%,38px 50%)}
 .ok-a-say>i{position:absolute;left:0;right:0;height:3px;background:repeating-linear-gradient(90deg,rgba(255,213,104,.8) 0 14px,transparent 14px 24px)}
 .ok-a-note{position:absolute;bottom:166px;padding:8px 22px 11px;border-radius:10px;background:${OAK_BG};box-shadow:${boardShadow(4)};font-size:30px;line-height:1.1;white-space:nowrap;${CARVED}}
-.ok-a-line{position:absolute;top:186px;left:50%;padding:9px 26px 12px;border-radius:10px;background:${RED_CLOTH_BG};box-shadow:0 5px 12px rgba(8,6,30,.45);font-size:30px;line-height:1.1;white-space:nowrap;transform:translateX(-50%);${CARVED}}
+.ok-a-line{position:absolute;bottom:168px;left:50%;padding:9px 26px 12px;border-radius:10px;background:${RED_CLOTH_BG};box-shadow:0 5px 12px rgba(8,6,30,.45);font-size:30px;line-height:1.1;white-space:nowrap;transform:translateX(-50%);${CARVED}}
 .ok-a-small{position:absolute;top:126px;width:68px;height:68px;border-radius:50%;display:grid;place-items:center;pointer-events:auto;cursor:pointer;touch-action:none;background:${OAK_BG};box-shadow:${boardShadow(5)}}
 .ok-a-words{position:absolute;top:208px;width:470px;display:flex;flex-wrap:wrap;gap:12px;padding:16px;border-radius:16px;pointer-events:auto;background:${OAK_BG};box-shadow:${boardShadow(7)}}
 .ok-a-words>div{flex:1 1 200px;height:78px;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:0 12px 4px;font-size:30px;line-height:1;white-space:nowrap;cursor:pointer;touch-action:none;pointer-events:auto}
@@ -706,7 +706,7 @@ export function createField(ui: Ui, hooks: FieldHooks): Field {
       const a = archer(w, s);
       if (!a.alive) continue;
       const c = at((a.body.x[PT.neck]! + a.body.x[PT.pelvis]!) / 2, (a.body.y[PT.neck]! + a.body.y[PT.pelvis]!) / 2 + 8);
-      if (shields[s]) {
+      if (shields[s] && d.stage !== 'won') {
         const r = 98 * u * (1 + (calmMotion() ? 0 : Math.sin(clock * 3 + s) * 0.02));
         const g = ctx.createRadialGradient(c.x - r * 0.35, c.y - r * 0.4, r * 0.1, c.x, c.y, r);
         g.addColorStop(0, 'rgba(255,255,255,.05)');

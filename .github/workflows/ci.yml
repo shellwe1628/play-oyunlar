@@ -46,3 +46,23 @@ jobs:
           name: smoke-screenshots-${{ matrix.part.file }}
           path: games/${{ matrix.part.game }}/tests/artifacts/*.png
           if-no-files-found: ignore
+
+  # What the gate does not see: the shipped renderer of okcu and the match server.
+  online:
+    name: okcu-3d and match server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -p apps/okcu-3d/tsconfig.json
+      - run: npx tsc -p apps/online/tsconfig.json
+      - run: npx eslint apps/okcu-3d/src apps/online
+      - run: npx vitest run
+        working-directory: apps/online
+      - run: npx vite build
+        working-directory: apps/okcu-3d

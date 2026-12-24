@@ -187,6 +187,8 @@ export class TextFx {
       s.back.style.webkitTextStrokeWidth = `${(s.stroke * k).toFixed(1)}px`;
     }
     const p = this.stage.toScreen(x, y);
+    // (the arena: under the clock and the wind, a word above its number)
+    if (this.wide) p.y = Math.max(p.y, this.stage.root.clientHeight * (s.kind === 'num' ? 0.4 : 0.29));
     s.el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) scale(${scale.toFixed(3)}) translate(-50%,-50%)`;
     s.el.style.opacity = alpha.toFixed(3);
   }

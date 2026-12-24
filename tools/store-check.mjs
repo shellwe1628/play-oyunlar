@@ -36,3 +36,26 @@ export function checkStoreMarkers(files) {
   }
   return problems;
 }
+
+/**
+ * The match server of an app's online mode: `online` in store/apps.json (apps/online/README.md).
+ * No address: the app plays against the computer only and opens no connection.
+ */
+export function onlineViteEnv(app) {
+  if (app.online !== undefined && !/^wss:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(app.online)) throw new Error(`store/apps.json: ${app.slug}.online must look like wss://host.name, not ${JSON.stringify(app.online)}`);
+  return { VITE_OYUN_ONLINE: app.online ?? '' };
+}
+
+/** Problems with socket addresses in a store bundle: only the app's own server, and that one present. */
+export function checkOnline(files, app) {
+  const problems = [];
+  const found = new Set();
+  for (const { name, text } of files) {
+    for (const m of text.matchAll(/wss?:\/\/[a-z0-9][a-z0-9.:-]*/gi)) {
+      found.add(m[0]);
+      if (m[0] !== app.online) problems.push(`${name}: socket address ${m[0]}`);
+    }
+  }
+  if (app.online && !found.has(app.online)) problems.push(`the match server ${app.online} is not in the bundle`);
+  return problems;
+}

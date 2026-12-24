@@ -159,7 +159,7 @@ let challenge: ChallengeRun | null = null;
 function newWorld(seed: number): World {
   const d = save.data;
   // a duel, and a challenge from a link: the same kit for everybody, and nothing banked (a code can be forged)
-  if (duel) return createWorld({ seed, meta: { ...NO_META }, difficulty, duel });
+  if (duel) return createWorld({ seed: duel.arena?.s.seed ?? seed, meta: { ...NO_META }, difficulty, duel });
   if (challenge) return createWorld({ seed: challengeSeed(challenge.seed), meta: { ...NO_META }, difficulty });
   const daily = mode.daily;
   const key = todayKey();

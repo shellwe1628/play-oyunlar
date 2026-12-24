@@ -66,6 +66,13 @@ export interface Stage {
    * remembered. View only: the gameplay plane, `toScreen` and `toLogical` are the same on every angle
    */
   setAngle(angle: CameraAngle): void;
+  /**
+   * the arena is played on its side: the stage takes the whole screen, turned a quarter when the phone
+   * is held upright (the app itself is locked upright). `root`'s own size and `local` stay right.
+   */
+  landscape(on: boolean): void;
+  /** CSS client coordinates → CSS px inside `root`, turned or not */
+  local(clientX: number, clientY: number): { x: number; y: number };
   /** per-frame housekeeping (shake decay, theme fades) then draw */
   render(frame: Frame): void;
 }

@@ -42,6 +42,7 @@ import { PLAYER_LEDGE } from '@sim/tuning';
 import type { Frame, Stage } from '../contract';
 import { DEV_ANGLE, DEV_CALM } from '../dev';
 import { FRAME_H, FRAME_W, LOGICAL_H, LOGICAL_W, PX_PER_M } from '../coords';
+import { ArenaCam } from './arenacam';
 import { DuelCam, type Shot } from './duelcam';
 import { ANGLE_GLIDE, ANGLES, backdropShear, CINE_ENTRANCE, CINE_KNOCKOUT, cineEye, lensShift, mixEye, parseAngle, type CameraAngle, type Eye, type Lens } from './angles';
 
@@ -78,6 +79,9 @@ const SHAKE_DECAY = 2.4;
 const TRAUMA_MAX = 0.75;
 const SHAKE_OFFSET = 22;
 const SHAKE_ROLL = 0.035;
+/** the arena: how much bigger the backdrop stands behind the wide field, and how far it is raised, metres */
+const WIDE_BACK = 1.75;
+const WIDE_LIFT = 0;
 
 export function createStage(root: HTMLElement): Stage {
   const overlay = root.querySelector<HTMLElement>('#overlay')!;
@@ -149,6 +153,10 @@ export function createStage(root: HTMLElement): Stage {
   let shearY = 0;
 
   const duelCam = new DuelCam();
+  const arenaCam = new ArenaCam();
+  /** the arena's field is far wider than the frame: the backdrop stands bigger and the shadows reach further */
+  let wide = false;
+  let sideways = false;
 
   // ---- camera state (logical px, like the 2D game's world layer)
   let zoom = 0;
@@ -218,6 +226,7 @@ export function createStage(root: HTMLElement): Stage {
       eye.y = baseEye.y;
     }
     if (frame.w.duel) eye.x = eye.y = 0; // both sides are seen alike
+    widen(frame.w.duel?.arena != null);
     // the backdrop: adopt it once the arena has made it, then lean it against the eye
     if (!backdropIn) {
       const root = scene.children.find((o) => o.name === BACKDROP_NAME);
@@ -244,6 +253,22 @@ export function createStage(root: HTMLElement): Stage {
     cineLen = seconds;
   }
 
+  function widen(on: boolean): void {
+    if (on === wide) return;
+    wide = on;
+    sc.left = on ? -13.5 : -7.2;
+    sc.right = on ? 13.5 : 7.2;
+    sc.top = on ? 7 : 9.4;
+    sc.bottom = on ? -6 : -9.4;
+    sc.updateProjectionMatrix();
+    const k = on ? WIDE_BACK : 1;
+    const e = shearGroup.matrix.elements;
+    e[0] = k;
+    e[5] = k;
+    e[13] = on ? WIDE_LIFT : 0;
+    shearGroup.matrixWorldNeedsUpdate = true;
+  }
+
   function resize(): void {
     cssW = Math.max(1, root.clientWidth);
     cssH = Math.max(1, root.clientHeight);
@@ -254,6 +279,30 @@ export function createStage(root: HTMLElement): Stage {
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(root);
   resize();
   frameCamera(LOGICAL_W / 2, LOGICAL_H / 2, 1, 0, 0, 0);
+
+  /** is the screen itself upright? then a sideways stage is turned a quarter to the right */
+  const upright = (): boolean => window.innerHeight > window.innerWidth;
+  let turned = false;
+  function place(): void {
+    turned = sideways && upright();
+    const st = root.style;
+    if (!sideways) {
+      st.cssText = '';
+      return;
+    }
+    const w = turned ? window.innerHeight : window.innerWidth;
+    const h = turned ? window.innerWidth : window.innerHeight;
+    st.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;max-width:none;aspect-ratio:auto;transform-origin:0 0;${turned ? `transform:translateX(${h}px) rotate(90deg)` : ''}`;
+  }
+  window.addEventListener('resize', () => {
+    if (!sideways) return;
+    place();
+    resize();
+  });
+  function local(clientX: number, clientY: number): { x: number; y: number } {
+    const r = root.getBoundingClientRect();
+    return turned ? { x: clientY - r.top, y: r.right - clientX } : { x: clientX - r.left, y: clientY - r.top };
+  }
 
   const v = new THREE.Vector3();
   const dir = new THREE.Vector3();
@@ -349,9 +398,9 @@ export function createStage(root: HTMLElement): Stage {
       return { x: (v.x * 0.5 + 0.5) * cssW, y: (0.5 - v.y * 0.5) * cssH };
     },
     toLogical(clientX, clientY) {
-      const r = root.getBoundingClientRect();
-      const nx = ((clientX - r.left) / r.width) * 2 - 1;
-      const ny = 1 - ((clientY - r.top) / r.height) * 2;
+      const at = local(clientX, clientY);
+      const nx = (at.x / cssW) * 2 - 1;
+      const ny = 1 - (at.y / cssH) * 2;
       // the ray through that pixel, met with the gameplay plane z = 0
       v.set(nx, ny, 0.5).unproject(camera);
       dir.copy(v).sub(camera.position);
@@ -363,6 +412,13 @@ export function createStage(root: HTMLElement): Stage {
     menu(on) {
       menuOn = on;
     },
+    landscape(on) {
+      if (on === sideways) return;
+      sideways = on;
+      place();
+      resize();
+    },
+    local,
     get angle() {
       return angle;
     },
@@ -455,7 +511,7 @@ export function createStage(root: HTMLElement): Stage {
       }
       if (frame.w.duel) {
         const tall = cssH / cssW;
-        const view = duelCam.update(frame.w, real, tall, CALM);
+        const view = frame.w.duel.arena ? arenaCam.update(frame.w, real, tall, CALM) : duelCam.update(frame.w, real, tall, CALM);
         const show = (s: Shot, t: number): void => frameCamera(s.x + (offX * s.w) / LOGICAL_W, s.y + (offY * s.w) / LOGICAL_W, LOGICAL_W / s.w, roll, swayX, swayY, t);
         if (view.split) {
           // the versus intro: the right archer in the upper half, the left one in the lower

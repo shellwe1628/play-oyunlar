@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./pure": "./src/pure.ts",
     "./online": "./src/online/index.ts",
+    "./net": "./src/net/protocol.ts",
+    "./rng": "./src/rng.ts",
     "./e2e": "./src/e2e.ts"
   },
   "scripts": {

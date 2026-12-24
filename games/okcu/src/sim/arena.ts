@@ -18,7 +18,7 @@
  *   after LAST shots the healthier one wins (a tie: the one who shot second).
  * - A turn not played in CLOCK seconds passes; MISSED turns passed in a row lose the match.
  */
-import { createRng, type Rng } from '@oyun/core/pure';
+import { createRng, type Rng } from '@oyun/core/rng';
 
 export type Side = 0 | 1;
 export type PowerId = 'power' | 'triple' | 'again' | 'bomb' | 'shield' | 'calm' | 'heal' | 'ice' | 'comet';
@@ -449,6 +449,14 @@ export function replay(seed: number, actions: readonly unknown[]): ArenaState | 
     play(s, a);
   }
   return s;
+}
+
+/** How long the phones take to show a turn, seconds: the server's clock for the next one starts after it. */
+export const SHOW = { turn: 0.8, cast: 0.6, use: 0.9, settle: 0.8, settleHit: 1.5 } as const;
+export function showTime(r: TurnResult): number {
+  if (r.pass) return SHOW.settle + SHOW.turn;
+  const air = Math.max(...r.flights.map((f) => f.path.length / 2)) * ARENA.dt;
+  return SHOW.cast + (r.use.length > 0 ? SHOW.use : 0) + air + SHOW.settleHit + SHOW.turn;
 }
 
 /** A short fingerprint of a state, to see that both ends agree. */

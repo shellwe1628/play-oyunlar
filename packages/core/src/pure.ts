@@ -20,3 +20,4 @@ export * from './ui/theme';
 export { SFX_PRESETS, presetDuration, sliderToGain, type SfxName, type SfxPreset, type Voice, type Wave } from './audio/presets';
 export { createAudio, type Audio, type AudioOptions, type Bus, type PlayOptions } from './audio/synth';
 export { CORE_STRINGS, type CoreStringKey } from './strings';
+export * from './net/protocol';

@@ -29,6 +29,7 @@
  * that error back (`learn`), with a jitter it never loses. It uses the player's own arcs and bow.
  */
 import { createRng, type Rng } from '@oyun/core/pure';
+import { newArenaPlay, spawnArena, tickArena, type ArenaPlay, type ArenaSetup } from './arenaplay';
 import type { DuelSave } from './arsenal';
 import { addVelocity, translateBody } from './body';
 import type { HitPart } from './combat';
@@ -60,8 +61,9 @@ import {
 } from './world';
 
 export type Side = 0 | 1;
-export type DuelKind = 'rival' | 'two';
-export type DuelStage = 'lobby' | 'intro' | 'round' | 'turn' | 'aim' | 'fly' | 'settle' | 'down' | 'won';
+/** 'arena': the online match (arena.ts) played on the duel's stage (arenaplay.ts). */
+export type DuelKind = 'rival' | 'two' | 'arena';
+export type DuelStage = 'lobby' | 'intro' | 'round' | 'turn' | 'aim' | 'cast' | 'fly' | 'settle' | 'down' | 'won';
 export type GroundId = 'open' | 'wind' | 'high' | 'far' | 'tower' | 'drift' | 'storm';
 
 export const other = (s: Side): Side => (s === 0 ? 1 : 0);
@@ -169,6 +171,8 @@ export interface DuelState {
   glide: number;
   rng: Rng;
   ai: RivalMind;
+  /** the online match this world shows, null in a duel */
+  arena: ArenaPlay | null;
 }
 
 /** What the computer is up to: its hand's error this round and the shot it is drawing. */
@@ -189,6 +193,8 @@ export interface DuelOptions {
   rival?: number;
   /** wait on the field until `beginDuel` (the menu's rival picker shows the two of them there) */
   lobby?: boolean;
+  /** kind 'arena': the match to show, and the side this phone plays */
+  arena?: ArenaSetup;
 }
 
 // ---------------------------------------------------------------- rivals
@@ -267,7 +273,7 @@ export function groundFor(rng: Rng, round: number): Ground {
 
 export function newDuel(opts: DuelOptions, seed: number): DuelState {
   const rng = createRng(seed).fork('duel');
-  const two = opts.kind === 'two';
+  const two = opts.kind !== 'rival';
   // the player opens against the computer; two players leave it to the toss
   const starter: Side = two && rng.chance(0.5) ? 1 : 0;
   return {
@@ -302,6 +308,7 @@ export function newDuel(opts: DuelOptions, seed: number): DuelState {
     glide: 0,
     rng,
     ai: mind(),
+    arena: opts.arena ? newArenaPlay(opts.arena) : null,
   };
 }
 
@@ -315,6 +322,7 @@ export const human = (d: DuelState, s: Side): boolean => d.kind === 'two' || s =
 /** Sets the field for the match's first round (createWorld calls it once, instead of a wave). */
 export function spawnDuel(w: World): void {
   const d = w.duel!;
+  if (d.arena) return spawnArena(w, d.arena);
   w.phase = 'play';
   w.theme = d.rival >= 0 ? RIVALS[d.rival]!.theme : TWO_THEMES[d.rng.int(0, TWO_THEMES.length - 1)]!;
   setGround(w);
@@ -381,7 +389,7 @@ export function beginDuel(w: World): boolean {
 /** A tap: past the versus intro and the round's banner. False when there is nothing to skip. */
 export function skipDuel(w: World): boolean {
   const d = w.duel;
-  if (!d || w.phase !== 'play') return false;
+  if (!d || d.arena || w.phase !== 'play') return false;
   if (d.stage === 'intro') startRound(w);
   else if (d.stage === 'round' && d.t > 0.25) startTurn(w);
   else return false;
@@ -407,6 +415,7 @@ function startTurn(w: World): void {
 /** One tick of a duel (world.ts `tick` hands over here after its clocks). */
 export function tickDuel(w: World): void {
   const d = w.duel!;
+  if (d.arena) return tickArena(w, d.arena);
   const dt = TUNING.dt;
   d.t += dt;
   driftLedges(w, dt);
@@ -587,7 +596,8 @@ function clampAngle(a: Archer, angle: number): number {
 /** A person may pull the string now (the hand-over already shows the pull). */
 export function duelCanAim(w: World): boolean {
   const d = w.duel!;
-  return w.phase === 'play' && human(d, d.side) && (d.stage === 'turn' || d.stage === 'aim') && shooter(w).alive;
+  // (the arena's screen pulls the string itself: arenaplay.ts arenaAim)
+  return !d.arena && w.phase === 'play' && human(d, d.side) && (d.stage === 'turn' || d.stage === 'aim') && shooter(w).alive;
 }
 
 export function duelCanShoot(w: World): boolean {
@@ -721,6 +731,7 @@ function strike(w: World, d: DuelState, a: Arrow, e: Archer, index: number, hx: 
 export function duelKnockOut(w: World, a: Archer, cause: KoCause): void {
   const loser = sideOf(w, a);
   w.events.push({ t: 'ko', id: a.id, x: a.body.x[PT.head]!, y: a.body.y[PT.head]!, cause, coins: 0, enemy: 'archer' });
+  if (w.duel!.arena) return;
   endRound(w, other(loser), cause);
 }
 

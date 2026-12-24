@@ -75,7 +75,7 @@ function animKind(t: Archer['type']): Kind {
 function duelReady(w: World, a: Archer): boolean {
   const d = w.duel!;
   if (d.stage === 'lobby' || d.stage === 'intro' || d.stage === 'round') return true;
-  return (d.stage === 'turn' || d.stage === 'aim') && (d.side === 0) === (a === w.player);
+  return (d.stage === 'turn' || d.stage === 'aim' || d.stage === 'cast') && (d.side === 0) === (a === w.player);
 }
 
 /** before a puppet is dressed */

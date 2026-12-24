@@ -19,6 +19,8 @@
  *                with ?mode=bossrush, ?boss=N (1 … 6) starts the rush at that boss
  *   ?duel=0 … 4|two  a duel (sim/duel.ts) straight away against that rival, or for two players; a test
  *                run: a win writes nothing
+ *   ?arena=cpu  an arena match (sim/arena.ts) against the computer straight away, sideways
+ *   ?server=ws://host:port  the match server to play on (else the one the build was given)
  *   ?angle=side|angled|low  the camera angle for this page load (without it the angle last chosen
  *                with the HUD's camera button, else side)
  *   ?lang=tr|en  the language (else the device's)
@@ -50,6 +52,8 @@ export const DEV_CHAPTER: number | null = STORE_BUILD ? null : num('chapter', 0)
 export const DEV_WAVE: number | null = STORE_BUILD ? null : num('wave', 1);
 export const DEV_MODE: string | null = STORE_BUILD ? null : (q?.get('mode') ?? null);
 export const DEV_DUEL: string | null = STORE_BUILD ? null : (q?.get('duel') ?? null);
+export const DEV_ARENA: string | null = STORE_BUILD ? null : (q?.get('arena') ?? null);
+export const DEV_SERVER: string | null = STORE_BUILD ? null : (q?.get('server') ?? null);
 export const DEV_BOSS: number | null = STORE_BUILD ? null : num('boss', 1);
 export const DEV_CLASSIC: boolean = STORE_BUILD ? false : q?.get('difficulty') === 'classic';
 /** true / false forces the celestial look, null follows the save */
@@ -61,4 +65,4 @@ export const DEV_LANG: string | null = STORE_BUILD ? null : (q?.get('lang') ?? n
 export const DEV_MARKERS: boolean = STORE_BUILD ? true : q?.get('markers') !== '0';
 export const DEV_SAFE: readonly number[] = STORE_BUILD ? [] : (q?.get('safe') ?? '').split(',').map(Number);
 /** a run set up by switches: it never writes to the save, posts no score and shows no ads */
-export const DEV_TEST_RUN: boolean = STORE_BUILD ? false : ['bow', 'armor', 'chapter', 'wave', 'weapon', 'mode', 'duel'].some((k) => q?.has(k) === true);
+export const DEV_TEST_RUN: boolean = STORE_BUILD ? false : ['bow', 'armor', 'chapter', 'wave', 'weapon', 'mode', 'duel', 'arena'].some((k) => q?.has(k) === true);

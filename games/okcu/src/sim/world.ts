@@ -19,6 +19,7 @@ import { addVelocity, createBody, stepBody, translateBody, type Body, type Ledge
 import { draftPick, drawOffer, FINISHER_HP, HARVEST_HEAD, statsFor, type CardId, type PlayerStats } from './cards';
 import { FOCUS } from './focus';
 import { AFFIX, bonusAfter, bossBase, CHAPTERS, chapterStart, eliteAffixes, ENDLESS_WAVE, fieldSpan, fieldTop, growLayout, levelOf, objectiveFor, ORBIT_SQUASH, RECOMMENDED_POWER, STAGES, stageDef, stageEnemies, stageOf, type BonusKind, type BossKind, type EliteAffix, type LedgeDef, type ObjectiveKind, type PropDef, type StageMod } from './chapters';
+import type { PowerId } from './arena';
 import { duelAim, duelAngle, duelArrowHits, duelCanAim, duelCanShoot, duelKnockOut, duelOrigin, duelShoot, newDuel, shooter, spawnDuel, tickDuel, type DuelOptions, type DuelState, type GroundId, type Side } from './duel';
 import { armourShare, ENEMY_DAMAGE, resolveHit, SHELL, shellBlocks, type EnemyType, type HitPart } from './combat';
 import { clamp, solveLaunchAngle, sweepAabb } from './geom';
@@ -365,6 +366,14 @@ export type GameEvent =
   | { t: 'duelNear'; side: Side; x: number; y: number }
   /** a round is over (and with it the match) */
   | { t: 'duelDown'; winner: Side; cause: KoCause | 'points'; match: boolean }
+  /** the arena (arenaplay.ts): a turn begins (`bonus`: the second shot of the same side) */
+  | { t: 'arenaTurn'; side: Side; bonus: boolean }
+  /** power-ups are used, before the shot; `heal`: health they gave */
+  | { t: 'arenaUse'; side: Side; use: readonly PowerId[]; heal: number; x: number; y: number }
+  /** a turn went by without a shot */
+  | { t: 'arenaPass'; side: Side }
+  /** an arrow of a power-up landed on `side` */
+  | { t: 'arenaIce'; side: Side; x: number; y: number }
   | { t: 'dying' }
   | { t: 'dead' };
 
@@ -3039,6 +3048,8 @@ export function updateArrows(w: World): void {
       if (a.life <= 0) a.active = false;
       continue;
     }
+    // (the arena's arrows follow the path its referee worked out: arenaplay.ts)
+    if (w.duel?.arena) continue;
     // flying (focus: the enemies' arrows, orbs and bombs fly in slow motion, on the same paths)
     const x0 = a.x;
     const y0 = a.y;

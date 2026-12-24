@@ -10,10 +10,10 @@ Tarih: 2026-12-24, dal: `claude/intelligent-lamport-pqmifl` (hedefi `retention-g
 | Kıvılcım | Hayalet yarışı: en iyi koşun yanında uçar. Sonsuz ve Dalış'ta meydan okuma |
 | Sallanan Okçular | Düello: beş rakibe karşı ya da tek telefonda iki kişi. Sade yayla meydan okuma koşusu |
 
-- **Meydan okuma bağlantısı** (`packages/core/src/challenge.ts`): 12 karakterlik kod; oyun, mod, tohum ve skor taşır. İsim ya da serbest metin yoktur, kod sahte olabileceği için ödül vermez. Sayfaları `docs/meydan/` altındadır ve oyunlar.carsihani.me üzerinden yayımlanır: **site varsayılan daldan yayımlandığı için sayfalar oraya girmeden 1.2 mağazaya çıkmamalı.**
+- **Meydan okuma bağlantısı** (`packages/core/src/challenge.ts`): 12 karakterlik kod; oyun, mod, tohum ve skor taşır. İsim ya da serbest metin yoktur, kod sahte olabileceği için ödül vermez. Sayfaları `docs/meydan/` altındadır ve oyunlar.carsihani.me üzerinden yayımlanır: 24 Aralık 2026'da siteye eklendi (`d8d59a7`). Site varsayılan daldan yayımlanır: sayfalar değişirse oraya da girmeli.
 - Google Play sayfaları herkese açılınca `docs/meydan/meydan.js` içindeki `PLAY_LIVE` bayrakları açılır.
 - Paylaşım ve bağlantı eklentisi: `tools/ipa/LinkPlugin.swift`, `tools/aab/LinkPlugin.java`. Gerçek telefonda denenmedi.
-- Mağaza afişlerine her oyun için yeni özelliğin afişi eklendi (2. sırada). Sürümler `store/apps.json` içinde 1.2.0.
+- Mağaza afişlerine her oyun için yeni özelliğin afişi eklendi (2. sırada). Sürümler `store/apps.json` içinde 1.2.0. App Store: üç oyunun 1.2.0 sürümü 24 Aralık 2026'da incelemeye gönderildi (fosil 515223, kıvılcım 515227, okçu 515230; onaylanınca kendiliğinden yayına girer). Google Play'e 1.2 henüz yüklenmedi.
 
 ## 1.1 güncellemesi (App Store'da yayında)
 

@@ -260,7 +260,7 @@ function loose(w: World, p: ArenaPlay): void {
   a.stanceX = a.anchorX = res.to;
   p.shafts = res.flights.map((flight) => {
     const [x, y, x1, y1] = flight.path as [number, number, number, number];
-    const arrow = spawnArrow(w, res.side === 0 ? 'player' : 'enemy', 'arrow', x, y, (x1 - x) / ARENA.dt, (y1 - y) / ARENA.dt);
+    const arrow = spawnArrow(w, res.side === 0 ? 'player' : 'enemy', has('bomb') ? 'bomb' : 'arrow', x, y, (x1 - x) / ARENA.dt, (y1 - y) / ARENA.dt);
     if (arrow) {
       arrow.by = a.id;
       arrow.life = 60;
@@ -318,7 +318,7 @@ function land(w: World, p: ArenaPlay, f: Shaft): void {
   const { end } = f.flight;
   const vx = ar?.vx ?? 1;
   const vy = ar?.vy ?? 0;
-  if (f.flight.blast > 0) w.events.push({ t: 'blast', x: end.x, y: end.y, r: f.flight.blast, fire: true, rocket: false });
+  if (f.flight.blast > 0) w.events.push({ t: 'bomb', x: end.x, y: end.y, hurt: f.flight.dmg > 0, popped: false });
   if (f.flight.self > 0) archer(w, res.side).hp = Math.max(1, archer(w, res.side).hp - f.flight.self);
   if (ar && end.kind === 'out') ar.active = false;
   if (ar && end.kind === 'ground') {

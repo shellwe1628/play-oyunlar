@@ -654,8 +654,21 @@ The clock starts with the first tap. Medians of scripted players: 717 (slow, car
 1,317 (both). A friend's link shows a card at the menu only (`Session.pendingChallenge`); the result says beaten by
 n, level, or n short. Text uses full numbers here ("1.240"), never "1,24B".
 
+**Live race** (`src/versus.ts`, `scenes/VersusScene.ts`, `scenes/RaceScene.ts`, core `table.ts` and `net/`). Two players dig
+the same challenge ground for the same 60 seconds and see each other's score: a rival from the match server, a
+friend with a six letter room code, or the computer. The server address comes from `VITE_OYUN_ONLINE` (test builds
+also `?server=`); without one the lobby is the computer's page only. The brick slab on the menu opens it.
+`RaceScene` extends `DuelScene`: same `DuelSim`, but the minute runs on the race's clock (`begin`, `runTo`), tapped or
+not, after an intro and a count of three. The header is a tug bar: both scores, the difference on the mark, a shout
+when the lead changes. Over the line nothing pauses the race and a lost line is shown on both sides; against the
+computer the pause menu and the give-up question hold the clock. `sim/duelBot.ts` is the computer: four levels,
+medians about 400, 600, 870 and 1,200, seeded, never a step back. Names are picked from fixed lists by number: no
+text is typed or sent. Races pay nothing and enter no ranking; `versus {net, cpu: {played, won}}` in the save counts
+them (a new field with a default, no new save version; a race given up is one not won), and the score may beat
+the challenge's own best. `versus.ts` holds the table between the two scenes and is polled each frame; the menu closes it.
+
 **Save v5** (`migrateV4`): adds `bones {since, giants, rng}` and `duel {best, plays}`; nothing else changes.
-Test hooks: museum `act('hall')`; hall `pick/place/skip/poke/dig/back`; menu `act('duel')`, `act('dare')`; duel
-`start/tap/tapSpot/advance/share/retry/menu`. `tests/e2e/devler.spec.ts` drags and taps bones by real touch, wakes
+Test hooks: museum `act('hall')`; hall `pick/place/skip/poke/dig/back`; menu `act('duel')`, `act('dare')`, `act('race')`; duel
+`start/tap/tapSpot/advance/share/retry/menu`; race also `say/quit`; lobby `press/note`. `tests/e2e/devler.spec.ts` drags and taps bones by real touch, wakes
 a skeleton, plays a challenge from `?k=CODE` and checks at 390x844 and 360x640 in both languages that no text
-covers another. Bundle 513/550 KB gz.
+covers another; `versus.spec.ts` plays a race against the computer the same way. Bundle 533/550 KB gz.

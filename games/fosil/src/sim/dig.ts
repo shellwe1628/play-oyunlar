@@ -201,7 +201,11 @@ export interface DigSave {
   bones: BoneSave;
   /** The 60 second challenge dig (sim/duel.ts): own best and digs played. Nothing else of it counts here. */
   duel: { best: number; plays: number };
+  /** Live races on the same dig, against people and against the computer. They pay nothing. */
+  versus: Record<RaceKind, { played: number; won: number }>;
 }
+
+export type RaceKind = 'net' | 'cpu';
 
 export type BlockKind = 'normal' | 'vein' | 'unstable' | 'twin' | 'golden' | 'cavein' | 'boss' | 'pressure' | 'meteor' | 'echo';
 export const BLOCK_KINDS: readonly BlockKind[] = ['normal', 'vein', 'unstable', 'twin', 'golden', 'cavein', 'boss', 'pressure', 'meteor', 'echo'];
@@ -268,6 +272,7 @@ export function defaultSave(): DigSave {
     challenges: defaultChallenges(),
     bones: defaultBones(),
     duel: { best: 0, plays: 0 },
+    versus: { net: { played: 0, won: 0 }, cpu: { played: 0, won: 0 } },
   };
 }
 
@@ -501,6 +506,10 @@ export function sanitizeSave(raw: Partial<DigSave> | undefined): DigSave {
   d.challenges = sanitizeChallenges(raw.challenges);
   d.bones = sanitizeBones(raw.bones);
   d.duel = { best: int(raw.duel?.best, 0, 0xfffff), plays: int(raw.duel?.plays) };
+  for (const k of ['net', 'cpu'] as const) {
+    const played = int(raw.versus?.[k]?.played);
+    d.versus[k] = { played, won: int(raw.versus?.[k]?.won, 0, played) };
+  }
   // a meteor block shows its star core, never a weak spot (as when one is drawn in play)
   if (d.block.kind === 'meteor' && d.weak.spot) {
     d.weak.spot = null;
@@ -785,6 +794,16 @@ export class DigSim {
     if (best <= this.s.duel.best) return false;
     this.s.duel.best = best;
     return true;
+  }
+
+  get versus(): Readonly<DigSave['versus']> {
+    return this.s.versus;
+  }
+  /** A live race was decided (or given up: not won). */
+  noteRace(kind: RaceKind, won: boolean): void {
+    const v = this.s.versus[kind];
+    v.played += 1;
+    if (won) v.won += 1;
   }
 
   // ---------------------------------------------------------------- new systems (read)

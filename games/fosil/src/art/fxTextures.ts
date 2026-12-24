@@ -53,23 +53,51 @@ function chunk(key: string, pts: [number, number][]): TextureRecipe {
   };
 }
 
+/** What the two diggers of a race wear: mine as the assistant, the rival's in brick. */
+const WEAR = [
+  { cloth: 0x3f6fa8, bib: 0x2f5a8a, shirt: 0xd96b3a },
+  { cloth: 0x9a3f28, bib: 0x77301f, shirt: 0xe3c08a },
+] as const;
+
 /** Helper body: little miner in overalls, 64×70, feet at the bottom centre. */
-function drawHelperBody(g: G): void {
+function drawHelperBody(g: G, wear: (typeof WEAR)[number] = WEAR[0]): void {
   g.fillStyle(0x000000, 0.25).fillEllipse(32, 66, 50, 10);
   g.fillStyle(0x3a2a20, 1).fillRoundedRect(16, 50, 12, 16, 4).fillRoundedRect(36, 50, 12, 16, 4); // boots
-  g.fillStyle(0x3f6fa8, 1).fillRoundedRect(12, 18, 40, 38, 12); // overalls
-  g.fillStyle(0xd96b3a, 1).fillRoundedRect(14, 16, 36, 16, 8); // shirt
-  g.fillStyle(0x3f6fa8, 1).fillRect(20, 26, 24, 14);
+  g.fillStyle(wear.cloth, 1).fillRoundedRect(12, 18, 40, 38, 12); // overalls
+  g.fillStyle(wear.shirt, 1).fillRoundedRect(14, 16, 36, 16, 8); // shirt
+  g.fillStyle(wear.cloth, 1).fillRect(20, 26, 24, 14);
   g.fillStyle(0xf2c46d, 1).fillCircle(24, 30, 2.5).fillCircle(40, 30, 2.5);
-  g.fillStyle(0x2f5a8a, 1).fillRect(29, 34, 6, 8);
+  g.fillStyle(wear.bib, 1).fillRect(29, 34, 6, 8);
+}
+
+type Face = 'plain' | 'happy' | 'sad';
+
+/** Eyes, brows and mouth. A race's end shows on them: a laugh, or brows and corners down. */
+function drawFace(g: G, face: Face): void {
+  const ink = 0x2b2118;
+  const curve = (cx: number, cy: number, rad: number, from: number, to: number, w: number): void => void g.lineStyle(w, ink, 1).beginPath().arc(cx, cy, rad, from, to).strokePath();
+  if (face === 'happy') {
+    g.fillStyle(0xe88a62, 0.55).fillCircle(13, 34, 3.4).fillCircle(35, 34, 3.4); // cheeks
+    curve(18, 28.5, 3.2, Math.PI, Math.PI * 2, 2.2);
+    curve(30, 28.5, 3.2, Math.PI, Math.PI * 2, 2.2);
+    g.fillStyle(0x6b1f16, 1).slice(24, 35.5, 7, 0, Math.PI).fillPath();
+    g.fillStyle(0xffffff, 1).fillRect(18, 35.5, 12, 2.2);
+    return;
+  }
+  g.fillStyle(ink, 1).fillCircle(18, 27, 2.6).fillCircle(30, 27, 2.6);
+  if (face === 'plain') {
+    g.fillRect(19, 37, 10, 2);
+    return;
+  }
+  g.lineStyle(2, ink, 1).lineBetween(13.5, 24, 20, 21.5).lineBetween(34.5, 24, 28, 21.5);
+  curve(24, 42.5, 5, Math.PI * 1.17, Math.PI * 1.83, 2.2);
 }
 
 /** Helper head by tier (1 cap, 2 cap, 3 hard hat with lamp, 4 hard hat with lamp and goggles). */
-function drawHelperHead(g: G, tier: number): void {
+function drawHelperHead(g: G, tier: number, face: Face = 'plain'): void {
   g.fillStyle(0xf0c59a, 1).fillCircle(24, 28, 16);
   g.fillStyle(0xd99a6a, 1).fillCircle(24, 34, 5); // nose shadow
-  g.fillStyle(0x2b2118, 1).fillCircle(18, 27, 2.6).fillCircle(30, 27, 2.6);
-  g.fillStyle(0x2b2118, 1).fillRect(19, 37, 10, 2);
+  drawFace(g, face);
   if (tier <= 2) {
     g.fillStyle(tier === 1 ? 0x8a5a35 : 0x4fbf6a, 1).fillEllipse(24, 15, 34, 14);
     g.fillRect(24, 14, 20, 5);
@@ -98,17 +126,32 @@ function drawTool(g: G, tier: number): void {
   }
 }
 
+function drawHelperArm(g: G, sleeve: number = WEAR[0].shirt): void {
+  g.fillStyle(sleeve, 1).fillRoundedRect(0, 1, 22, 10, 5).fillStyle(0xf0c59a, 1).fillCircle(22, 6, 6);
+}
+
+/** The diggers of a live race (fx/Racer.ts) stand large: the helper's parts, drawn bigger. */
+export const RACER_ZOOM = 2.5;
+const racer = (key: string, width: number, height: number, draw: (g: G) => void): TextureRecipe => ({
+  key: `racer-${key}`,
+  width: width * RACER_ZOOM,
+  height: height * RACER_ZOOM,
+  draw: (g) => draw(g.scaleCanvas(RACER_ZOOM, RACER_ZOOM)),
+});
+
 export const FX_TEXTURES: readonly TextureRecipe[] = [
+  ...WEAR.flatMap((w, i) => [racer(`body-${i}`, 64, 70, (g) => drawHelperBody(g, w)), racer(`arm-${i}`, 28, 12, (g) => drawHelperArm(g, w.shirt))]),
+  ...[1, 2, 3, 4].flatMap((t) => [racer(`head-${t}`, 48, 48, (g) => drawHelperHead(g, t)), racer(`head-${t}-cheer`, 48, 48, (g) => drawHelperHead(g, t, 'happy')), racer(`head-${t}-sad`, 48, 48, (g) => drawHelperHead(g, t, 'sad')), racer(`tool-${t}`, 50, 40, (g) => drawTool(g, t))]),
   ...[0, 1, 2, 3, 4].map((t): TextureRecipe => ({ key: `pick-${t}`, width: 124, height: 124, draw: (g) => drawPick(g, t) })),
   chunk('chunk-0', [[4, 14], [16, 4], [36, 8], [40, 26], [24, 36], [8, 30]]),
   chunk('chunk-1', [[2, 22], [12, 6], [30, 2], [42, 16], [34, 34], [12, 36]]),
   chunk('chunk-2', [[6, 8], [28, 4], [40, 20], [30, 36], [4, 30]]),
   chunk('chunk-3', [[10, 4], [34, 10], [42, 32], [18, 38], [2, 20]]),
-  { key: 'helper-body', width: 64, height: 70, draw: drawHelperBody },
+  { key: 'helper-body', width: 64, height: 70, draw: (g) => drawHelperBody(g) },
   ...[1, 2, 3, 4].map((t): TextureRecipe => ({ key: `helper-head-${t}`, width: 48, height: 48, draw: (g) => drawHelperHead(g, t) })),
   { key: 'helper-eyelids', width: 48, height: 48, draw: (g) => void g.fillStyle(0xf0c59a, 1).fillRect(13, 23, 22, 8).fillStyle(0x2b2118, 1).fillRect(14, 28, 8, 2).fillRect(26, 28, 8, 2) },
   ...[1, 2, 3, 4].map((t): TextureRecipe => ({ key: `tool-${t}`, width: 50, height: 40, draw: (g) => drawTool(g, t) })),
-  { key: 'helper-arm', width: 28, height: 12, draw: (g) => void g.fillStyle(0xd96b3a, 1).fillRoundedRect(0, 1, 22, 10, 5).fillStyle(0xf0c59a, 1).fillCircle(22, 6, 6) },
+  { key: 'helper-arm', width: 28, height: 12, draw: (g) => drawHelperArm(g) },
   {
     key: 'glow',
     width: 128,

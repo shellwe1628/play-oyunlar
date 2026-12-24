@@ -4,21 +4,11 @@ import { encodeChallenge } from '@oyun/core/pure';
 import { fileURLToPath } from 'node:url';
 import { SAVE_VERSION } from '../../src/save';
 import { SKELETONS, type BoneId, type SkeletonId } from '../../src/sim/skeletons';
+import { type Box, expectClear, finger, type Pt } from './hand';
 
 /** The Hall of Giants and the 60 second challenge, by real touch on the built game. */
 const gameDir = fileURLToPath(new URL('../..', import.meta.url)).replace(/[\\/]$/, '');
 
-interface Pt {
-  x: number;
-  y: number;
-}
-interface Box extends Pt {
-  t: string;
-  w: number;
-  h: number;
-  /** Letter size: the box has a fifth of it as air above and below the letters. */
-  f: number;
-}
 interface Hall {
   id: SkeletonId;
   ready: boolean;
@@ -53,51 +43,12 @@ async function start(page: Page, data: object, lang: 'tr' | 'en' = 'tr', query =
   await openGame(page, { seed: 1, lang, query });
 }
 
-/** One real finger on the 720-wide page. */
-async function finger(page: Page): Promise<{ down: (p: Pt) => Promise<void>; move: (p: Pt) => Promise<void>; up: () => Promise<void>; tap: (p: Pt) => Promise<void> }> {
-  const cdp = await page.context().newCDPSession(page);
-  const r = await page.evaluate(() => {
-    const b = document.querySelector('canvas')!.getBoundingClientRect();
-    return { x: b.x, y: b.y, w: b.width };
-  });
-  const send = async (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: Pt): Promise<void> => {
-    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ id: 1, x: r.x + (p.x / 720) * r.w, y: r.y + (p.y / 720) * r.w }] : [] });
-  };
-  const down = (p: Pt): Promise<void> => send('touchStart', p);
-  const up = (): Promise<void> => send('touchEnd');
-  return {
-    down,
-    up,
-    move: (p) => send('touchMove', p),
-    tap: async (p) => {
-      await down(p);
-      await page.waitForTimeout(40);
-      await up();
-    },
-  };
-}
-
 async function toHall(page: Page): Promise<void> {
   await act(page, 'museum');
   await waitForScene(page, 'museum');
   await act(page, 'hall');
   await waitForScene(page, 'hall');
   await page.waitForFunction(() => window.__OYUN__?.state().data.ready === true, undefined, { timeout: 30_000 });
-}
-
-function expectClear(texts: Box[], height: number, where: string): void {
-  expect(texts.length, where).toBeGreaterThan(3);
-  for (const [i, a] of texts.entries()) {
-    expect(a.x, `${where}: "${a.t}" left`).toBeGreaterThanOrEqual(0);
-    expect(a.x + a.w, `${where}: "${a.t}" right`).toBeLessThanOrEqual(720);
-    expect(a.y, `${where}: "${a.t}" top`).toBeGreaterThanOrEqual(0);
-    expect(a.y + a.h, `${where}: "${a.t}" bottom`).toBeLessThanOrEqual(height);
-    for (const b of texts.slice(i + 1)) {
-      const dx = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-      const dy = Math.min(a.y + a.h - a.f / 5, b.y + b.h - b.f / 5) - Math.max(a.y + a.f / 5, b.y + b.f / 5);
-      expect(dx > 4 && dy > 2, `${where}: "${a.t}" and "${b.t}" cover each other`).toBe(false);
-    }
-  }
 }
 
 test('a bone is dragged to its place, another one tapped there, and both stay over a reload', async ({ page }) => {

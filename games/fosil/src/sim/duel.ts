@@ -38,6 +38,9 @@ export const DUEL = {
   luckMax: 4,
 } as const;
 
+/** Longest step (s) a dig that follows a race's clock takes at once. */
+const STEP = 0.05;
+
 /** What a fossil is worth: it grows with the square root of its odds (1 in 4: 6, 1 in 100: 30, 1 in 10,000: 300). */
 export function fossilPoints(f: Fossil): number {
   return Math.round(3 * Math.sqrt(f.odds));
@@ -149,6 +152,28 @@ export class DuelSim {
     this.blocks += 1;
     this.damage = 0;
     return { over: false, sharp, broke: true, golden, points, finds };
+  }
+
+  /** A live race: the clock runs for both from the same moment, tapped or not. */
+  begin(): void {
+    this.started = true;
+  }
+
+  /**
+   * Let the minute be `t` seconds old. In a race the time comes from the race's clock, never from
+   * summed frames, so both digs end at the same moment. It goes there in small steps: a phone that
+   * was in the background passes every mark it missed.
+   */
+  runTo(t: number): { missed: boolean; appeared: boolean; ended: boolean } {
+    const out = { missed: false, appeared: false, ended: false };
+    const goal = Math.max(0, DUEL.seconds - t);
+    while (this.started && this.left > goal) {
+      const r = this.tick(Math.min(STEP, this.left - goal));
+      out.missed ||= r.missed;
+      out.appeared ||= r.appeared;
+      out.ended ||= r.ended;
+    }
+    return out;
   }
 
   /** Let `dt` seconds pass. */

@@ -175,3 +175,32 @@ describe('save migration v2 → v3 (three new layers)', () => {
     expect(new DigSim(3).tipSeen(NEWS_TIP)).toBe(true);
   });
 });
+
+describe('live races in the save', () => {
+  const base = new DigSim(1).toSave();
+
+  it('an older save without them starts at zero and keeps everything else', () => {
+    const { versus: _, ...old } = { ...base, dust: 42 };
+    const storage = memoryStorage({ [KEY]: JSON.stringify({ v: SAVE_VERSION, data: old }) });
+    const s = createSaveStore(saveOptions(storage, 'test'));
+    expect(s.status).toBe('loaded');
+    const sim = new DigSim(1, s.data);
+    expect(sim.versus).toEqual({ net: { played: 0, won: 0 }, cpu: { played: 0, won: 0 } });
+    expect(sim.dust).toBe(42);
+  });
+
+  it('counts races against people and the computer apart, over a reload', () => {
+    const sim = new DigSim(1, base);
+    sim.noteRace('net', true);
+    sim.noteRace('net', false);
+    sim.noteRace('cpu', true);
+    const again = new DigSim(1, sim.toSave());
+    expect(again.versus).toEqual({ net: { played: 2, won: 1 }, cpu: { played: 1, won: 1 } });
+  });
+
+  it('repairs nonsense: no negative numbers, never more wins than races', () => {
+    const bad = { ...base, versus: { net: { played: 3, won: 9 }, cpu: { played: -4, won: 'many' } } } as unknown as DigSave;
+    expect(new DigSim(1, bad).versus).toEqual({ net: { played: 3, won: 3 }, cpu: { played: 0, won: 0 } });
+    expect(new DigSim(1, { ...base, versus: 7 } as unknown as DigSave).versus.net.played).toBe(0);
+  });
+});

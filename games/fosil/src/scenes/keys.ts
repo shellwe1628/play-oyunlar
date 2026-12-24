@@ -9,4 +9,6 @@ export const SCENES = {
   skills: 'skills',
   hall: 'hall',
   duel: 'duel',
+  versus: 'versus',
+  race: 'race',
 } as const;

@@ -15,6 +15,7 @@ import { LITH } from '../art/lithology';
 import { BAKED, CARVED_PAD, carvedText, cloudTexture, skyTexture, strataTexture } from '../art/skin';
 import { fossilKey, FRAME, PALETTE } from '../textures';
 import { SFX } from '../sfx';
+import { closeVersus } from '../versus';
 import { SCENES } from './keys';
 import { today } from './progress';
 import { big, fitText, fossilName, hitZone, newTag, oddsText, onPaper, outlined, engraved, whole } from './ui';
@@ -44,14 +45,17 @@ interface Cloud {
   speed: number;
 }
 
+/** Half the pit's width: a low pit (short phones) is a small one, not a slit. */
+const pitRadius = (h: number, width: number): number => Math.min(230, width / 2 - 70, h * 0.98);
+
 /**
  * Title screen: a cut-away of the dig site. A morning sky over the surface (the title, the
  * assistant digging, a survey flag), and below it every stratum of the game in section, deeper
  * ones still dark until you open them. In the middle an excavation pit, strung with a survey
  * grid, holds your rarest find under a work light with a brass museum plaque; then one big
- * golden Play slab and two specimen drawers: Museum and Ranks; under them a small Privacy link
+ * golden Play slab, the live race and two specimen drawers: Museum and Ranks; under them a small Privacy link
  * (the policy page in the system browser, App Store 5.1.1 / Play user data policy).
- * Test actions: play, museum, ranks, map, quests, skills, duel, dare {false = not now}.
+ * Test actions: play, museum, ranks, map, quests, skills, duel, race, dare {false = not now}.
  */
 export class MenuScene extends MenuShell {
   protected readonly playScene = SCENES.dig;
@@ -61,6 +65,8 @@ export class MenuScene extends MenuShell {
   private clouds: Cloud[] = [];
   private museumButton!: Button;
   private ranksButton!: Button;
+  private raceButton!: Button;
+  private raceAt = { x: 0, y: 0 };
   private museumX = 0;
   private ranksX = 0;
   private motes: Motes[] = [];
@@ -76,6 +82,7 @@ export class MenuScene extends MenuShell {
   }
 
   override create(): void {
+    closeVersus(this.oyun);
     session(this.oyun).boot(); // away time since the last save, shown on the dig screen
     const L = this.layout;
     const sim = session(this.oyun).sim;
@@ -90,15 +97,17 @@ export class MenuScene extends MenuShell {
 
     // vertical plan, from the safe bottom up (the sky simply grows on tall screens)
     const surfaceY = L.top + 372;
-    const cardH = 196;
+    const cardH = 184;
     // the Privacy link's strip (a full touch height) under the drawers
     const linkY = L.bottom - 46;
     const cardsY = L.bottom - 104 - cardH / 2;
-    const playH = 150;
-    const playY = cardsY - cardH / 2 - 34 - playH / 2;
-    const plaqueH = 100;
-    const plaqueY = playY - playH / 2 - 38 - plaqueH / 2;
-    const pitTop = surfaceY + 40;
+    const raceH = 104;
+    const raceY = cardsY - cardH / 2 - 16 - raceH / 2;
+    const playH = 130;
+    const playY = raceY - raceH / 2 - 14 - playH / 2;
+    const plaqueH = 90;
+    const plaqueY = playY - playH / 2 - 22 - plaqueH / 2;
+    const pitTop = surfaceY + 30;
     const pitBottom = plaqueY - plaqueH / 2 + 18;
     const pitH = Math.max(180, Math.min(330, pitBottom - pitTop));
     const pitY = pitBottom - pitH / 2;
@@ -112,13 +121,14 @@ export class MenuScene extends MenuShell {
     const best = sim.stats.bestId ? FOSSIL_BY_ID.get(sim.stats.bestId) : undefined;
     this.drawPit(L.cx, pitY, pitH, best, motion);
     // idle life: pollen over the grass, dust hanging in the work light of the pit
-    const pitRx = Math.min(230, L.width / 2 - 70);
+    const pitRx = pitRadius(pitH, L.width);
     this.motes = [
       new Motes(this, { x: 30, y: surfaceY - 170, w: L.width - 60, h: 160, count: 8, colors: [0xffffff, 0xfff3b0], alpha: 0.8, scale: [0.2, 0.4], rise: -5, depth: -13 }),
       new Motes(this, { x: L.cx - pitRx * 0.55, y: pitY - pitH / 2 + 10, w: pitRx * 1.1, h: pitH - 30, count: 10, colors: [0xfff3c0, 0xffffff], alpha: 0.55, scale: [0.18, 0.4], rise: -9, depth: 3, additive: true }),
     ];
     this.drawPlaque(L.cx, plaqueY, plaqueH, best, motion);
     this.drawPlay(L.cx, playY, playH, motion);
+    this.drawRace(L.cx, raceY, raceH, motion);
 
     const found = FOSSILS.filter((f) => sim.discovered(f.id)).length;
     const cardW = (L.width - 60 - 24) / 2;
@@ -391,7 +401,7 @@ export class MenuScene extends MenuShell {
   // ---------------------------------------------------------------- hero: the excavation pit
 
   private drawPit(cx: number, cy: number, h: number, best: Fossil | undefined, motion: boolean): void {
-    const rx = Math.min(230, this.layout.width / 2 - 70);
+    const rx = pitRadius(h, this.layout.width);
     const ry = h / 2;
     const r = seeded(23);
     const jitter = Array.from({ length: 28 }, () => 0.93 + r() * 0.12);
@@ -525,6 +535,24 @@ export class MenuScene extends MenuShell {
     this.tweens.add({ targets: this.playButton, scale: 1, alpha: 1, duration: 240, delay: 180, ease: 'Cubic.easeOut' });
   }
 
+  /** The live race: a brick slab with the two diggers at its ends, nodding at each other. */
+  private drawRace(cx: number, cy: number, h: number, motion: boolean): void {
+    const w = this.layout.width - 72;
+    this.raceAt = { x: Math.round(cx), y: Math.round(cy) };
+    this.raceButton = button(this, cx, cy, '', () => this.goTo(SCENES.versus), { width: w, height: h, color: PALETTE.coral }).setDepth(10);
+    const heads = ([-1, 1] as const).map((f) => this.add.image(f * (w / 2 - 66), -4, f < 0 ? 'racer-head-1' : 'racer-head-3').setScale(0.62).setFlipX(f > 0));
+    const room = w - 230;
+    this.raceButton.put([
+      ...heads,
+      fitText(label(this, 0, -23, this.t('versus.title'), { size: 40, color: 0xffffff, display: true }), room).setShadow(0, -2, 'rgba(60,16,6,0.8)', 0, false, true),
+      fitText(label(this, 0, 20, this.t('race.menu'), { size: 24, color: 0xffe2cf }), room),
+    ]);
+    if (!motion) return;
+    heads.forEach((o, i) => this.tweens.add({ targets: o, y: -14, angle: i ? -9 : 9, duration: 170, delay: 1500 + i * 420, yoyo: true, repeat: -1, repeatDelay: 1500, ease: 'Sine.easeOut' }));
+    this.raceButton.setAlpha(0).setY(cy + 26);
+    this.tweens.add({ targets: this.raceButton, alpha: 1, y: cy, duration: 240, delay: 230, ease: 'Cubic.easeOut' });
+  }
+
   /** A chalk slab that is a button: art on the left, its title beside it. */
   private drawer(x: number, y: number, w: number, h: number, title: string, onTap: () => void, motion: boolean, side: -1 | 1): Button {
     const btn = button(this, x, y, '', onTap, { width: w, height: h, color: PALETTE.paper });
@@ -630,6 +658,7 @@ export class MenuScene extends MenuShell {
       quests: () => this.openQuests(),
       skills: () => this.openSkills(),
       duel: () => this.openDuel(),
+      race: () => this.raceButton.fire(),
       dare: (p) => (p === false ? this.dare?.later : this.dare?.play)?.fire(),
     };
   }
@@ -644,7 +673,7 @@ export class MenuScene extends MenuShell {
       score: sim.score.total,
       rank: sim.rank,
       // where the buttons sit once the entrance settles (logical px), for real-touch tests
-      ui: { play: pos(this.playButton), museum: { x: this.museumX, y: Math.round(this.museumButton?.y ?? 0) }, ranks: { x: this.ranksX, y: Math.round(this.ranksButton?.y ?? 0) }, map: { ...this.mapAt }, privacy: { ...this.privacyAt }, quests: { ...this.questsAt }, skills: { ...this.skillsAt }, duel: { ...this.duelAt }, dare: this.dare ? { play: pos(this.dare.play), later: pos(this.dare.later) } : null },
+      ui: { play: pos(this.playButton), museum: { x: this.museumX, y: Math.round(this.museumButton?.y ?? 0) }, ranks: { x: this.ranksX, y: Math.round(this.ranksButton?.y ?? 0) }, map: { ...this.mapAt }, privacy: { ...this.privacyAt }, quests: { ...this.questsAt }, skills: { ...this.skillsAt }, duel: { ...this.duelAt }, race: { ...this.raceAt }, dare: this.dare ? { play: pos(this.dare.play), later: pos(this.dare.later) } : null },
       dare: this.dare ? { score: this.dare.score, seed: this.dare.seed } : null,
     };
   }

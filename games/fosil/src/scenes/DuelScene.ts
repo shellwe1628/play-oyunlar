@@ -15,8 +15,8 @@ import { textBoxes } from './boxes';
 import { SCENES } from './keys';
 import { fitText, fossilName, mult, oddsText, onPaper, outlined, whole } from './ui';
 
-const BLOCK_W = 490;
-const HEAD = 236;
+export const BLOCK_W = 490;
+export const HEAD = 236;
 const SHELF = 124;
 
 /** What the scene is opened with: a seed, and the score to beat when it came from a link. */
@@ -25,28 +25,38 @@ export interface DuelData {
   target?: number | null;
 }
 
+export type DuelPhase = 'card' | 'play' | 'wait' | 'result';
+export interface DuelButtons {
+  start?: Button;
+  share?: Button;
+  retry?: Button;
+  fresh?: Button;
+  menu?: Button;
+}
+
 /**
  * The challenge dig (sim/duel.ts): the rules, 60 seconds on one seed with the same kit for
  * everybody, then the result: beaten or how much was missing, own best, share, once more.
+ * The live race (RaceScene) is the same dig with another start, clock, header and end.
  * Test actions: start, tap, tapSpot, advance {s}, share, retry, menu.
  */
 export class DuelScene extends OyunScene {
   protected override autoPause = true;
-  private duel!: DuelSim;
-  private seed = 0;
+  protected duel!: DuelSim;
+  protected seed = 0;
   private target: number | null = null;
-  private phase: 'card' | 'play' | 'result' = 'card';
-  private site = { top: 0, bottom: 0 };
-  private blockY = 0;
-  private blockH = 0;
-  private block!: StratumBlock;
+  protected phase: DuelPhase = 'card';
+  protected site = { top: 0, bottom: 0 };
+  protected blockY = 0;
+  protected blockH = 0;
+  protected block!: StratumBlock;
   private scenery!: Scenery;
   private pick!: Pickaxe;
-  private fx!: Particles;
+  protected fx!: Particles;
   private rubble!: Particles;
-  private clockText!: Phaser.GameObjects.Text;
-  private clockBar!: ProgressBar;
-  private scoreText!: Phaser.GameObjects.Text;
+  protected clockText!: Phaser.GameObjects.Text;
+  protected clockBar!: ProgressBar;
+  protected scoreText!: Phaser.GameObjects.Text;
   private aimBar: ProgressBar | null = null;
   private aimText: Phaser.GameObjects.Text | null = null;
   private luckText!: Phaser.GameObjects.Text;
@@ -56,18 +66,18 @@ export class DuelScene extends OyunScene {
   private shelf: Phaser.GameObjects.Container[] = [];
   private shelfY = 0;
   private spot!: { box: Phaser.GameObjects.Container; ring: Phaser.GameObjects.Arc; mark: Phaser.GameObjects.Image; up: boolean };
-  private card: Phaser.GameObjects.Container | null = null;
-  private buttons: { start?: Button; share?: Button; retry?: Button; menu?: Button } = {};
-  private quit!: Button;
-  private second = 0;
+  protected card: Phaser.GameObjects.Container | null = null;
+  protected buttons: DuelButtons = {};
+  protected quit!: Button;
+  protected second = 0;
   private side = 1;
   private clock = 0;
   private passed = false;
-  private newBest = false;
+  protected newBest = false;
   private lastShare = '';
 
-  constructor() {
-    super(SCENES.duel);
+  constructor(key: string = SCENES.duel) {
+    super(key);
   }
 
   create(data?: Partial<DuelData>): void {
@@ -105,8 +115,9 @@ export class DuelScene extends OyunScene {
     this.pick.setRest(L.cx + BLOCK_W / 2 + 64, this.blockY + this.blockH / 2 - 10);
     this.buildSpot();
     this.buildHeader();
+    this.buildLuck();
     this.buildShelf();
-    this.quit = button(this, L.cx, L.bottom - 66, this.t('duel.quit'), () => this.leave(), { width: 300, height: 100, fontSize: 38, variant: 'secondary' }).setDepth(100);
+    this.quit = this.buildFoot();
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length === 0 && p.worldY > this.site.top && p.worldY < this.site.bottom) this.strike(p.worldX, p.worldY);
     });
@@ -117,12 +128,24 @@ export class DuelScene extends OyunScene {
 
   // ---------------------------------------------------------------- the page
 
-  private buildHeader(): void {
+  /** The bottom row: the way out. */
+  protected buildFoot(): Button {
+    const L = this.layout;
+    return button(this, L.cx, L.bottom - 66, this.t('duel.quit'), () => this.leave(), { width: 300, height: 100, fontSize: 38, variant: 'secondary' }).setDepth(100);
+  }
+
+  /** The rock the header is cut from. */
+  protected buildLintel(): void {
     const L = this.layout;
     const h = L.top + HEAD;
     this.add.graphics().setDepth(90).fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.5, 0.5, 0, 0).fillRect(0, h, L.width, 26);
-    const face = skinImage(this, L.cx, h / 2 - 20, L.width + 60, h + 40, 0x3a291d, 'face').setDepth(91);
-    face.setData('head', true);
+    skinImage(this, L.cx, h / 2 - 20, L.width + 60, h + 40, 0x3a291d, 'face').setDepth(91);
+  }
+
+  protected buildHeader(): void {
+    const L = this.layout;
+    const h = L.top + HEAD;
+    this.buildLintel();
     // the clock: big seconds, and a fuse that burns down across the page
     this.clockText = label(this, L.left + 34, L.top + 82, '', { size: 92, color: 0xffffff, display: true }).setOrigin(0, 0.5).setDepth(92);
     this.scoreText = label(this, L.right - 34, L.top + (this.target === null ? 82 : 66), '0', { size: 82, color: PALETTE.glint, display: true }).setOrigin(1, 0.5).setDepth(92);
@@ -132,7 +155,11 @@ export class DuelScene extends OyunScene {
       this.aimText = label(this, L.right - 34, L.top + 158, this.t('duel.target', { n: whole(this, this.target) }), { size: 26, color: PALETTE.mist }).setOrigin(1, 0.5).setDepth(92);
     } else label(this, L.right - 34, L.top + 146, this.t('duel.points'), { size: 26, color: PALETTE.mist }).setOrigin(1, 0.5).setDepth(92);
     this.clockBar = progressBar(this, L.cx, h - 26, L.right - L.left - 56, 20, { color: 0xff6a20, background: 0x120a06, value: 1 }).setDepth(92);
-    // luck and its streak: over the block, the only number of the kit that moves
+  }
+
+  /** Luck and its streak: over the block, the only number of the kit that moves. */
+  private buildLuck(): void {
+    const L = this.layout;
     const y = this.site.top + 52;
     this.add.existing(skinImage(this, L.cx, y, 430, 66, 0x2a1c13, 'face')).setDepth(60);
     this.add.image(L.cx - 184, y, 'ico-luck').setScale(0.95).setDepth(61);
@@ -226,6 +253,11 @@ export class DuelScene extends OyunScene {
     this.block.setAlpha(0.2).setY(o.y + 30).setScale(0.93);
     this.tweens.add({ targets: this.block, y: o.y, alpha: 1, scale: 1, duration: 130, ease: 'Back.easeOut' });
     this.fillShelf();
+    this.scored();
+  }
+
+  /** The score went up: past the friend's? */
+  protected scored(): void {
     if (this.target !== null && !this.passed && this.duel.score > this.target) {
       this.passed = true;
       this.oyun.audio.playPreset(SFX.fanfare, { pitch: 4 });
@@ -294,8 +326,13 @@ export class DuelScene extends OyunScene {
     }
   }
 
-  private run(dt: number): void {
-    const t = this.duel.tick(dt);
+  /** The clock moves the dig on: the first tap started it, frames add up. */
+  protected pass(dt: number): { missed: boolean; ended: boolean } {
+    return this.duel.tick(dt);
+  }
+
+  protected run(dt: number): void {
+    const t = this.pass(dt);
     if (t.missed) this.oyun.audio.playPreset(SFX.tick, { pitch: -9, volume: 0.5 });
     const s = Math.ceil(this.duel.left);
     if (s !== this.second) {
@@ -309,7 +346,8 @@ export class DuelScene extends OyunScene {
     if (t.ended) this.finish();
   }
 
-  private refresh(): void {
+  /** Clock and score. */
+  protected refreshHeader(): void {
     const d = this.duel;
     const s = Math.ceil(d.left);
     if (this.clockText.text !== String(s)) this.clockText.setText(String(s)).setColor(s <= 10 ? '#ff8a5a' : '#ffffff');
@@ -320,6 +358,11 @@ export class DuelScene extends OyunScene {
       if (d.score > 0 && !this.oyun.reducedMotion) this.juice.pop(this.scoreText, 1.1, 140);
     }
     if (this.target !== null) this.aimBar?.setValue(Math.min(1, d.score / Math.max(1, this.target)));
+  }
+
+  protected refresh(): void {
+    const d = this.duel;
+    this.refreshHeader();
     const key = `${d.streak}|${d.hp}|${d.damage}`;
     if (key === this.hpKey) return;
     this.hpKey = key;
@@ -345,7 +388,7 @@ export class DuelScene extends OyunScene {
 
   // ---------------------------------------------------------------- before and after
 
-  private newCard(h: number): Phaser.GameObjects.Container {
+  protected newCard(h: number): Phaser.GameObjects.Container {
     const L = this.layout;
     this.card?.destroy();
     const c = this.add.container(0, 0).setDepth(800);
@@ -363,7 +406,7 @@ export class DuelScene extends OyunScene {
     return plate;
   }
 
-  private showStart(): void {
+  protected showStart(): void {
     const best = session(this.oyun).sim.duel.best;
     const L = this.layout;
     const h = this.target === null ? 820 : 900;
@@ -415,7 +458,7 @@ export class DuelScene extends OyunScene {
     this.tweens.add({ targets: go, alpha: 0, delay: 1300, duration: 260, onComplete: () => go.destroy() });
   }
 
-  private finish(): void {
+  protected finish(): void {
     this.phase = 'result';
     const d = this.duel;
     this.newBest = session(this.oyun).sim.noteDuel(d.score);
@@ -442,7 +485,7 @@ export class DuelScene extends OyunScene {
     return { text: this.t('duel.lost', { n: whole(this, -d) }), color: 0xa3402c };
   }
 
-  private showResult(): void {
+  protected showResult(): void {
     const L = this.layout;
     const d = this.duel;
     const v = this.verdict();
@@ -465,15 +508,7 @@ export class DuelScene extends OyunScene {
     // what it was made of, and the best finds
     p.add(fitText(label(this, 0, y, this.t('duel.made', { a: d.blocks, b: d.finds.length }), { size: 26, color: PALETTE.inkSoft }), 580));
     y += 34;
-    d.best.forEach((f, i) => {
-      const x = (i - (d.best.length - 1) / 2) * 196;
-      p.add([
-        skinImage(this, x, y + 84, 186, 172, 0x3a291d, 'face'),
-        this.add.image(x, y + 48, fossilKey(f.fossil.id)).setScale(0.52),
-        fitText(label(this, x, y + 104, fossilName(this, f.fossil), { size: 22, color: 0xffffff }), 170),
-        label(this, x, y + 140, `+${whole(this, f.points)}`, { size: 32, color: PALETTE.glint, display: true }),
-      ]);
-    });
+    this.bestFinds(p, y);
     const by = L.cy + h / 2 - 184;
     this.buttons = {
       share: button(this, L.cx, by, this.t('duel.share'), () => void this.share(), { width: 590, height: 108, fontSize: 35 }),
@@ -493,6 +528,20 @@ export class DuelScene extends OyunScene {
     } else this.oyun.audio.playPreset(SFX.chime);
   }
 
+  /** The three best finds as specimens, their upper edge at `y`. */
+  protected bestFinds(p: Phaser.GameObjects.Container, y: number): void {
+    const { best } = this.duel;
+    best.forEach((f, i) => {
+      const x = (i - (best.length - 1) / 2) * 196;
+      p.add([
+        skinImage(this, x, y + 84, 186, 172, 0x3a291d, 'face'),
+        this.add.image(x, y + 48, fossilKey(f.fossil.id)).setScale(0.52),
+        fitText(label(this, x, y + 104, fossilName(this, f.fossil), { size: 22, color: 0xffffff }), 170),
+        label(this, x, y + 140, `+${whole(this, f.points)}`, { size: 32, color: PALETTE.glint, display: true }),
+      ]);
+    });
+  }
+
   private async share(): Promise<void> {
     const score = this.duel.score;
     const r = await shareChallenge({ game: 'fosil', mode: DUEL_MODE, seed: this.seed, score }, this.t('duel.shareText', { n: whole(this, score) }));
@@ -510,7 +559,7 @@ export class DuelScene extends OyunScene {
     this.goTo(SCENES.duel, { seed: this.seed, target: this.target });
   }
 
-  private leave(): void {
+  protected leave(): void {
     if (this.phase === 'play') this.oyun.platform.gameplayStop();
     this.goTo(SCENES.menu);
   }

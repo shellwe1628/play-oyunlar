@@ -206,6 +206,11 @@ export class RoomObject {
           this.room = null;
           void ctx.storage.deleteAlarm();
           void ctx.storage.deleteAll();
+          // (whoever connected and never said who they are goes too)
+          for (const l of lines.all()) if (l.info === null) {
+            put(l.ws, { t: 'err', code: 'none' });
+            shut(l.ws);
+          }
         },
     };
     return s.game === 'okcu' ? new Room(host, s, conns) : new RaceRoom(host, s as RaceRoomSave, conns);

@@ -8,7 +8,7 @@
  * URL switches (web builds only, see ../dev.ts): ?lang=, ?markers=0 (hide the world markers this
  * module draws: enemy health pills, "!" telegraph, reload ring), ?safe=top,bottom.
  */
-import { CORE_STRINGS, createAudio, createI18n, localDay, pickLanguage, reviewMoment, webStorage } from '@oyun/core/pure';
+import { challengeSeed, CORE_STRINGS, createAudio, createI18n, localDay, pickLanguage, reviewMoment, watchChallenges, webStorage } from '@oyun/core/pure';
 import { DRAG_DEAD } from '@okcu/scenes/keys';
 import { SFX } from '@okcu/sfx';
 import { PALETTE } from '@okcu/textures';
@@ -16,6 +16,7 @@ import { canUpgrade, type ChestKind } from '@sim/arsenal';
 import { bowTier } from '@sim/bow';
 import { CHAPTERS, stageOf, STAGES } from '@sim/chapters';
 import { openQueuedChest } from '@sim/chests';
+import { duelCanAim, finishDuel, nextRival, type DuelOutcome } from '@sim/duel';
 import { RUSH_BOSSES } from '@sim/modes';
 import { progressScore, rankOf } from '@sim/progress';
 import { boughtToday, peekOffers } from '@sim/shop';
@@ -25,7 +26,9 @@ import type { GameEvent, World } from '@sim/world';
 import type { Frame, Game, Module, Stage } from '../contract';
 import { DEV_LANG, DEV_MARKERS, DEV_SAFE, DEV_TEST_RUN } from '../dev';
 import { nextAngle } from '../view/angles';
+import { createChallengeUi } from './challenge';
 import { createChestScreen } from './chest';
+import { createDuelUi } from './duel';
 import { calmMotion, EASE, el, FACE, injectStyle, Label, rerenderLabels, roundButton, setLabelRes, Timers } from './dom';
 import { num } from './fmt';
 import { svgIcon } from './icons';
@@ -166,7 +169,7 @@ export function createHud(stage: Stage, game: Game): Module {
     floats.clear();
   }
 
-  const overlayUp = (): boolean => cards.open || route.open || result.shown || menus.pauseOpen;
+  const overlayUp = (): boolean => cards.open || route.open || result.shown || duelUi.resultShown || dareUi.resultShown || menus.pauseOpen;
 
   function showBanner(text: string, sub: string | null, red = false): void {
     // never over an overlay: no banner while the cards are up or the run is over
@@ -305,6 +308,8 @@ export function createHud(stage: Stage, game: Game): Module {
     },
     // a mode's ready screen: back to the menu on the Events tab, with a run of chapters behind it
     leaveMode: () => titleOn('events'),
+    // the duel's lobby, on the rival to beat next
+    duel: () => game.startRun({ duel: { kind: 'rival', rival: nextRival(game.save.data.arsenal.duel), lobby: true } }),
   });
   const shell = createShell(ui, shellGroup, {
     home: homePane,
@@ -319,6 +324,8 @@ export function createHud(stage: Stage, game: Game): Module {
     },
     // the Events tab's modes (Blitz, Boss Rush): a new world on the arena, ready for the first shot
     mode: (m) => game.startRun({ mode: m, quick: true }),
+    // a challenge for a friend: a new seed, which the link then carries
+    dare: () => game.startRun({ challenge: { seed: challengeSeed(Math.floor(Math.random() * 0xffffffff)), target: null }, quick: true }),
     toast: (head, sub) => queueToast(head, sub, PALETTE.gold),
     changed: () => syncBadges(),
     chest: (p) => chests.play(p),
@@ -408,6 +415,20 @@ export function createHud(stage: Stage, game: Game): Module {
       if (!menus.ceremonyOpen) titleOn('ranks');
     },
   });
+  const duelUi = createDuelUi(ui, { hud: hudGroup, menu: cardGroup, result: resultGroup }, {
+    open: (o) => game.startRun({ duel: o }),
+    home: () => titleOn('home'),
+    point: hudPoint,
+    float,
+  });
+  const dareUi = createChallengeUi(ui, { hud: hudGroup, card: menuGroup, result: resultGroup }, {
+    start: (run) => game.startRun({ challenge: run, quick: true }),
+    replay: () => game.restart(),
+    home: () => game.toTitle(),
+    notice,
+  });
+  // a friend's link (at launch, or while the app was in the background): its card waits for the title
+  watchChallenges('okcu', (c) => dareUi.offer(c));
   const menus = createMenus(ui, menuGroup, {
     resume: () => {
       menus.closePause();
@@ -419,14 +440,14 @@ export function createHud(stage: Stage, game: Game): Module {
     },
     restart: () => {
       tracker.bank(game.w);
-      game.startRun({ daily: game.daily, mode: game.mode, quick: true });
+      game.restart();
     },
   });
 
   function openPause(): void {
     if (menus.pauseOpen) return;
     const phase = game.w.phase;
-    if (phase === 'title' || phase === 'over') return;
+    if (phase === 'title' || phase === 'over' || game.w.duel?.stage === 'lobby') return;
     clearTransients();
     tracker.bank(game.w);
     cancelDrag();
@@ -470,6 +491,8 @@ export function createHud(stage: Stage, game: Game): Module {
     cards.close();
     route.close();
     result.hide();
+    duelUi.reset(w);
+    dareUi.reset();
     title.clear();
     // a new world: the shell comes back on Home (quietly after our own chapter switch)
     shell.hide(true);
@@ -487,7 +510,7 @@ export function createHud(stage: Stage, game: Game): Module {
     painter.snapHp(w);
     hudAlpha = w.phase === 'title' ? 0 : 1;
     if (w.phase === 'title') title.show(w);
-    else showBanner(waveLabel(w), null); // a run that begins mid-way (?wave=N) announces where it is
+    else if (!w.duel) showBanner(waveLabel(w), null); // a run that begins mid-way (?wave=N) announces where it is
   }
 
   /** delayed work that must not outlive the run it was scheduled in */
@@ -517,7 +540,7 @@ export function createHud(stage: Stage, game: Game): Module {
   }
 
   function flyCoins(x: number, y: number, amount: number): void {
-    if (amount <= 0) return;
+    if (amount <= 0 || game.challenge) return;
     const n = Math.min(12, Math.max(3, Math.round(amount / 2)));
     let left = amount;
     let i = 0;
@@ -578,7 +601,7 @@ export function createHud(stage: Stage, game: Game): Module {
       if (!intro) intro = text;
       else later(3.4, () => teach(`mod-${mod}`, text));
     }
-    const obj = e.objective ? objectiveText(e.objective, e.limit) : null;
+    const obj = e.objective && !game.challenge ? objectiveText(e.objective, e.limit) : null;
     // a grown field (hard widens it every chapter from the second): said at the first two
     // widenings of a run, after the banner
     // (not in a mode: its arena is the size it is)
@@ -624,6 +647,7 @@ export function createHud(stage: Stage, game: Game): Module {
   let eruptAt = -9;
   function handleEvents(w: World, events: readonly GameEvent[]): void {
     for (const e of events) {
+      if (w.duel) duelUi.event(w, e);
       switch (e.t) {
         case 'shot':
           audio.playPreset(SFX.snap, { pitch: e.power * 3 });
@@ -811,6 +835,7 @@ export function createHud(stage: Stage, game: Game): Module {
           });
           break;
         case 'objective':
+          if (game.challenge) break;
           goalLine = { text: e.ok ? t('obj.done', { n: e.coins }) : t('obj.fail'), coins: e.ok ? e.coins : 0 };
           coinsOwed += goalLine.coins;
           break;
@@ -827,7 +852,7 @@ export function createHud(stage: Stage, game: Game): Module {
         }
         case 'bonusEnd':
           if (e.grade !== 'none') audio.playPreset(SFX.fanfare);
-          showBanner(t(`bonus.${e.grade}`), t('bonus.hits', { n: e.hits, c: e.coins }));
+          showBanner(t(`bonus.${e.grade}`), game.challenge ? null : t('bonus.hits', { n: e.hits, c: e.coins }));
           if (e.grade !== 'none') flyCoins(CX, 560, Math.max(3, Math.round(e.coins / 3)));
           break;
         case 'cards':
@@ -876,6 +901,13 @@ export function createHud(stage: Stage, game: Game): Module {
   let ly = 0;
   const root = stage.root;
 
+  /** where the pull is, in the sim's px. A duel's camera moves: there the pull is measured on the screen itself. */
+  const pullAt = (e: PointerEvent): { x: number; y: number } => {
+    if (!game.w.duel) return stage.toLogical(e.clientX, e.clientY);
+    const c = local(e);
+    return { x: (c.x - painter.ox) / painter.k, y: (c.y - painter.oy) / painter.k };
+  };
+
   const local = (e: PointerEvent): { x: number; y: number } => {
     const r = root.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -896,10 +928,17 @@ export function createHud(stage: Stage, game: Game): Module {
     if (game.paused || menus.pauseOpen) return;
     const phase = game.w.phase;
     if (phase === 'cards' || phase === 'route' || phase === 'dying' || phase === 'over') return;
+    if (game.w.duel) {
+      // a tap goes past the versus intro and a round's banner; a pull can begin on the latter at once
+      const stage = game.w.duel.stage;
+      if (stage === 'lobby') return;
+      game.skipDuel();
+      if (stage === 'intro' || !duelCanAim(game.w)) return;
+    }
     dragId = e.pointerId;
     const c = local(e);
     pull = { x0: c.x, y0: c.y, x: c.x, y: c.y };
-    const p = stage.toLogical(e.clientX, e.clientY);
+    const p = pullAt(e);
     lx0 = lx = p.x;
     ly0 = ly = p.y;
     lastCreak = 0;
@@ -915,14 +954,14 @@ export function createHud(stage: Stage, game: Game): Module {
     const c = local(e);
     pull.x = c.x;
     pull.y = c.y;
-    const p = stage.toLogical(e.clientX, e.clientY);
+    const p = pullAt(e);
     lx = p.x;
     ly = p.y;
     game.dragMove(p.x, p.y);
   });
   root.addEventListener('pointerup', (e) => {
     if (e.pointerId !== dragId) return;
-    const p = stage.toLogical(e.clientX, e.clientY);
+    const p = pullAt(e);
     lx = p.x;
     ly = p.y;
     game.dragMove(p.x, p.y);
@@ -959,10 +998,22 @@ export function createHud(stage: Stage, game: Game): Module {
 
   // ---- frame
   function syncHud(w: World, real: number): void {
+    // a duel has its own plates (duel.ts): the run's coins, weapon, wave board and gauge stay away
+    for (const l of [bowText, focusText, objText, bonusText]) l.setVisible(!w.duel);
+    // (a challenge pays nothing: its own counter hangs in the purse's place, challenge.ts)
+    coinText.setVisible(!w.duel && !game.challenge);
+    if (game.challenge) bowText.setVisible(false);
+    if (w.duel) {
+      track.sync(w, '', false);
+      focusZone.style.display = 'none';
+      const op = hudAlpha.toFixed(2);
+      if (hudGroup.style.opacity !== op) hudGroup.style.opacity = op;
+      return;
+    }
     const showWave = w.phase !== 'title' && w.phase !== 'cards' && w.phase !== 'route' && w.phase !== 'bonus';
     const bannerUp = voice.busy;
     track.sync(w, showWave ? waveLabel(w) : '', showWave && w.phase !== 'over');
-    objText.setText(w.objective && showWave ? objectiveText(w.objective.kind, w.objective.limit) : '').setVisible(!bannerUp);
+    objText.setText(w.objective && showWave && !game.challenge ? objectiveText(w.objective.kind, w.objective.limit) : '').setVisible(!bannerUp);
     // it stays clear of the camera button on its left
     objText.setScale(Math.min(1, 270 / Math.max(1, objText.width)));
     // Blitz: the clock (whole seconds) and the score; the clock stays up under a banner
@@ -992,7 +1043,7 @@ export function createHud(stage: Stage, game: Game): Module {
     // a long weapon name shrinks rather than run onto the wave board
     bowText.setScale(Math.min(1, 204 / Math.max(1, bowText.width)));
     const b = w.bonus;
-    bonusText.setText(b && b.t >= 0 && b.grade === null ? t('bonus.hits', { n: b.hits, c: b.coins }) : '');
+    bonusText.setText(!game.challenge && b && b.t >= 0 && b.grade === null ? t('bonus.hits', { n: b.hits, c: b.coins }) : '');
     // coins count up as the flying coins land; with none in the air the counter is simply the truth
     const purse = w.run.coins - (w.phase === 'clear' ? coinsOwed : 0);
     if (coinsInFlight <= 0 && coinShown !== purse) {
@@ -1068,29 +1119,60 @@ export function createHud(stage: Stage, game: Game): Module {
       }
       // the corner: pause in play, nothing on the title, over the result or a menu
       const phase = w.phase;
-      pauseBtn.el.style.display = phase !== 'title' && phase !== 'over' && !menus.pauseOpen ? '' : 'none';
+      const inDuel = w.duel !== null;
+      pauseBtn.el.style.display = phase !== 'title' && phase !== 'over' && !menus.pauseOpen && (!inDuel || (w.duel!.stage !== 'lobby' && w.duel!.stage !== 'intro')) ? '' : 'none';
+      // (a duel has a plate for each archer up there: its pause button hangs lower)
+      const pauseTop = `${top - 48 + (inDuel ? 142 : 0)}px`;
+      if (pauseBtn.el.style.top !== pauseTop) pauseBtn.el.style.top = pauseTop;
       // the camera button keeps the pause button company
-      if (camBtn.el.style.display !== pauseBtn.el.style.display) {
-        camBtn.el.style.display = pauseBtn.el.style.display;
+      // (a duel has its own camera, ../view/duelcam.ts)
+      const cam = inDuel ? 'none' : pauseBtn.el.style.display;
+      if (camBtn.el.style.display !== cam) {
+        camBtn.el.style.display = cam;
         dropCamNote();
       }
       // the HUD fades in with the first shot and out under the result card
-      hudAlpha = w.phase === 'title' ? 0 : result.shown ? Math.max(0, hudAlpha - real / 0.2) : Math.min(1, hudAlpha + real / 0.3);
+      hudAlpha = w.phase === 'title' ? 0 : result.shown || duelUi.resultShown || dareUi.resultShown ? Math.max(0, hudAlpha - real / 0.2) : Math.min(1, hudAlpha + real / 0.3);
 
       painter.begin(real);
       if (showMarkers) painter.markers(w, w.time);
       painter.aim(w, frame.aim, pull);
       // the coin sits left of the counter, clear of it even while the number pops
       const coinX = HUD.coinTextRight - coinText.width * (1 + painter.coinPopValue * 0.35) - 30;
-      if (hudAlpha > 0) painter.hud(w, coinX, hudAlpha);
+      if (hudAlpha > 0 && w.duel) painter.duel(w, hudAlpha);
+      else if (hudAlpha > 0) painter.hud(w, game.challenge ? 0 : coinX, hudAlpha);
       if (w.phase === 'title' && !pull && title.ready) painter.thumbHint();
       painter.coins(real, coinX);
       syncHud(w, real);
+      duelUi.update(w, real);
+      dareUi.update(w, shell.shown && wantShell && !chests.shown && !menus.ceremonyOpen);
 
       cards.sync(w, offerKind);
       route.sync(w.phase === 'route' && w.route ? { stage: stageOf(w.wave + 1).stage, stops: w.route.offer } : null);
       // dead → the result card, a beat after the fall
-      if (w.phase === 'over' && !result.shown && !resultPending) {
+      if (w.duel) {
+        if (w.phase === 'over' && !resultPending) {
+          resultPending = true;
+          let out: DuelOutcome | null = null;
+          if (DEV_TEST_RUN) out = finishDuel(game.save.data, w, todayKey(), false);
+          else {
+            game.save.update((d) => {
+              out = finishDuel(d, w, todayKey());
+            });
+          }
+          clearTransients();
+          cancelDrag();
+          if (out) duelUi.finish(w, out);
+        }
+      } else if (game.challenge) {
+        if (w.phase === 'over' && !resultPending) {
+          resultPending = true;
+          clearTransients();
+          clearToasts();
+          tracker.finish(w);
+          later(0.35, (now) => dareUi.finish(now));
+        }
+      } else if (w.phase === 'over' && !result.shown && !resultPending) {
         resultPending = true;
         // (a mode that ended by its own rule keeps its closing call up until the card comes)
         const called = w.mode !== null && w.player.alive;

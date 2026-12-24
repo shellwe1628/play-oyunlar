@@ -4,6 +4,7 @@
  * taps and the focus button).
  */
 import { createRng, type Rng } from '@oyun/core/pure';
+import { driftAhead, duelArcher, other, solveDuel } from './duel';
 import { attemptForge, bowCost, type BowState } from './bow';
 import type { CardId } from './cards';
 import { CHAPTERS, ENDLESS_WAVE, stageOf } from './chapters';
@@ -609,4 +610,17 @@ export function career(seed: number, p: Profile, runs: number): CareerStep[] {
     out.push({ run: i + 1, reached: r.reached, chapter: r.chapter, bow: bow.level, coins: wallet.coins });
   }
   return out;
+}
+
+// ---------------------------------------------------------------- the duel
+
+/** A scripted duellist: the shooter's right shot (duel.ts `solveDuel`) with this profile's errors. */
+export function planDuelShot(w: World, rng: Rng, p: Profile): { angle: number; power: number } {
+  const d = w.duel!;
+  const e = duelArcher(w, other(d.side));
+  const q = aimPoint(e, p);
+  let s = solveDuel(w, d.side, q.x, q.y, p.wind, p.loft / 1.1);
+  // a moving island: a player who reads the field leads it
+  if (p.tactics) s = solveDuel(w, d.side, q.x, q.y + driftAhead(w, other(d.side), s.time), p.wind, p.loft / 1.1);
+  return { angle: s.angle + gauss(rng) * p.angleError, power: clamp(s.power * (1 + (rng.next() * 2 - 1) * p.powerError), 0, 1) };
 }

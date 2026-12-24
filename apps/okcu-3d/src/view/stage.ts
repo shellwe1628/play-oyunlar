@@ -32,6 +32,8 @@
  * remembered (localStorage, not the game save; ?angle=side|angled|low overrides it for a test).
  * A boss's entrance and a boss's knockout swing the eye from Low to Side under their zoom and end
  * on the player's angle: never while a shot is being aimed, never with reduced motion.
+ * A duel (sim/duel.ts) has its own director, duelcam.ts: which window to show, and during the versus
+ * intro two of them, one over the other. It is framed in the screen's true proportions.
  * The backdrop is authored for the Side eye with narrow margins, so it is sheared by the same
  * offset (backdropShear): it looks exactly as it does from the Side and never shows an edge.
  */
@@ -40,6 +42,7 @@ import { PLAYER_LEDGE } from '@sim/tuning';
 import type { Frame, Stage } from '../contract';
 import { DEV_ANGLE, DEV_CALM } from '../dev';
 import { FRAME_H, FRAME_W, LOGICAL_H, LOGICAL_W, PX_PER_M } from '../coords';
+import { DuelCam, type Shot } from './duelcam';
 import { ANGLE_GLIDE, ANGLES, backdropShear, CINE_ENTRANCE, CINE_KNOCKOUT, cineEye, lensShift, mixEye, parseAngle, type CameraAngle, type Eye, type Lens } from './angles';
 
 /** vertical field of view of the resting frame, degrees (gentle perspective) */
@@ -145,6 +148,8 @@ export function createStage(root: HTMLElement): Stage {
   let shearX = 0;
   let shearY = 0;
 
+  const duelCam = new DuelCam();
+
   // ---- camera state (logical px, like the 2D game's world layer)
   let zoom = 0;
   let punch = 0;
@@ -171,11 +176,11 @@ export function createStage(root: HTMLElement): Stage {
   let menuK = 0;
 
   /** Aim the frustum: the plane-z=0 window centred on logical (cx, cy), 1 / z of the frame in size. */
-  function frameCamera(cx: number, cy: number, z: number, roll: number, swayX: number, swayY: number): void {
+  function frameCamera(cx: number, cy: number, z: number, roll: number, swayX: number, swayY: number, tall = FRAME_H / FRAME_W): void {
     const wx = (cx - LOGICAL_W / 2) / PX_PER_M;
     const wy = (LOGICAL_H / 2 - cy) / PX_PER_M;
     const hw = FRAME_W / 2 / z;
-    const hh = FRAME_H / 2 / z;
+    const hh = hw * tall;
     const d = dist0 / z;
     // the angle's offset grows with the distance: the same direction at every zoom
     const ex = wx + swayX + eye.x / z;
@@ -212,6 +217,7 @@ export function createStage(root: HTMLElement): Stage {
       eye.x = baseEye.x;
       eye.y = baseEye.y;
     }
+    if (frame.w.duel) eye.x = eye.y = 0; // both sides are seen alike
     // the backdrop: adopt it once the arena has made it, then lean it against the eye
     if (!backdropIn) {
       const root = scene.children.find((o) => o.name === BACKDROP_NAME);
@@ -253,6 +259,7 @@ export function createStage(root: HTMLElement): Stage {
   const dir = new THREE.Vector3();
 
   function readEvents(frame: Frame): void {
+    if (frame.w.duel) return; // (its own camera: duelcam.ts)
     for (const e of frame.events) {
       switch (e.t) {
         case 'shot': {
@@ -446,7 +453,32 @@ export function createStage(root: HTMLElement): Stage {
         my += (py - (MENU_AT.y - LOGICAL_H / 2) / zm - cy) * e;
         mz += (zm - mz) * e;
       }
-      frameCamera(mx, my, mz, roll, swayX, swayY);
+      if (frame.w.duel) {
+        const tall = cssH / cssW;
+        const view = duelCam.update(frame.w, real, tall, CALM);
+        const show = (s: Shot, t: number): void => frameCamera(s.x + (offX * s.w) / LOGICAL_W, s.y + (offY * s.w) / LOGICAL_W, LOGICAL_W / s.w, roll, swayX, swayY, t);
+        if (view.split) {
+          // the versus intro: the right archer in the upper half, the left one in the lower
+          const half = Math.round(cssH / 2);
+          renderer.setScissorTest(true);
+          view.split.forEach((s, i) => {
+            const y = i === 0 ? cssH - half : 0;
+            const h = i === 0 ? half : cssH - half;
+            renderer.setViewport(0, y, cssW, h);
+            renderer.setScissor(0, y, cssW, h);
+            show(s, h / cssW);
+            renderer.shadowMap.autoUpdate = i === 0;
+            renderer.render(scene, camera);
+          });
+          renderer.shadowMap.autoUpdate = true;
+          renderer.setScissorTest(false);
+          renderer.setViewport(0, 0, cssW, cssH);
+          // (points on the plane are asked for in the full frame meanwhile)
+          show(view.main, tall);
+          return;
+        }
+        show(view.main, tall);
+      } else frameCamera(mx, my, mz, roll, swayX, swayY);
 
       renderer.render(scene, camera);
     },

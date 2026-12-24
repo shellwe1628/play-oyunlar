@@ -14,9 +14,10 @@
  * games: VITE_OYUN_PLATFORM at build time (the Play / App Store builds pass "capacitor": AdMob
  * rewarded ads), else the native shell, else (web builds only) ?platform=, else web (?test=1 always web).
  */
-import { capacitorBridge, checkForUpdate, createAdPacing, createPlatform, createRng, createVibration, detectPlatform, hashSeed, pacePlatform, pageAddress, pickLanguage, startPlayClock, startReviewClock, STORE_BUILD, webStorage, type HapticKind } from '@oyun/core/pure';
-import { botStop, CAREFUL, planShot } from '@sim/aimbot';
+import { capacitorBridge, challengeSeed, checkForUpdate, createAdPacing, createPlatform, createRng, createVibration, detectPlatform, hashSeed, pacePlatform, pageAddress, pickLanguage, startPlayClock, startReviewClock, STORE_BUILD, webStorage, type HapticKind } from '@oyun/core/pure';
+import { botStop, CAREFUL, planDuelShot, planShot, STARTER } from '@sim/aimbot';
 import { BOW_MAX } from '@sim/bow';
+import { beginDuel, duelArcher, duelCanShoot, skipDuel, type DuelOptions } from '@sim/duel';
 import { bowEquivalent, levelForBow, WEAPON_IDS } from '@sim/weapons';
 import { metaOf3d, newBank, NO_META, UPGRADES } from '@sim/meta';
 import { allowedMode, MODES, type Mode } from '@sim/modes';
@@ -35,6 +36,7 @@ import {
   revive,
   rushJump,
   shoot,
+  slack,
   takeEvents,
   unleash,
   type GameEvent,
@@ -42,7 +44,7 @@ import {
 } from '@sim/world';
 import { DRAG_DEAD, DRAG_FULL } from '@okcu/scenes/keys';
 import { loadAssets } from './assets';
-import type { AimState, ArchersView, Frame, FxView, Game, Module, RunOptions } from './contract';
+import type { AimState, ArchersView, ChallengeRun, Frame, FxView, Game, Module, RunOptions } from './contract';
 import {
   DEV_ARMOR,
   DEV_AUTO,
@@ -51,6 +53,7 @@ import {
   DEV_CELESTIAL,
   DEV_CHAPTER,
   DEV_CLASSIC,
+  DEV_DUEL,
   DEV_LANG,
   DEV_MODE,
   DEV_OFF,
@@ -101,15 +104,18 @@ const platform = pacePlatform(rawPlatform, ads, vibration);
 void platform.init().catch(() => undefined);
 /** the platform is paused (an ad is on screen, or the app is hidden): the world does not advance */
 let held = platform.paused;
+/** a tool stopped the clock (the dev hook's `freeze`) */
+let frozen = false;
 platform.onLifecycle(() => {
   held = platform.paused;
 });
 let adShowing = false;
 // only a run being played counts toward the next interstitial (not the title, the result or a menu)
-startPlayClock(ads, platform, { active: () => !paused && world.phase !== 'title' && world.phase !== 'over' });
+startPlayClock(ads, platform, { active: () => !paused && world.phase !== 'title' && world.phase !== 'over' && world.duel?.stage !== 'lobby' });
 /** the run just ended and the player moves on: an interstitial if one is due (the world waits under it) */
 function runEndBreak(): void {
-  if (DEV_TEST_RUN || world.phase !== 'over' || adShowing || !ads.due()) return;
+  // (never after a duel: it is over in a minute or two, and two people share the phone)
+  if (DEV_TEST_RUN || world.duel || world.phase !== 'over' || adShowing || !ads.due()) return;
   adShowing = true;
   aim = null;
   buffered = null;
@@ -145,10 +151,16 @@ let mode: { daily: boolean; quick: boolean } = { daily: false, quick: false };
 let chapterPick = 0;
 /** the mode being played (the Events tab's Blitz or Boss Rush; ?mode= opens one), null for a run of chapters */
 let play: Mode | null = MODES.find((id) => id === DEV_MODE) ?? null;
+/** a duel instead of a run (sim/duel.ts; ?duel=0 … 4 | two opens one), and a friend's challenge */
+let duel: DuelOptions | null = DEV_DUEL === null ? null : DEV_DUEL === 'two' ? { kind: 'two' } : { kind: 'rival', rival: Number(DEV_DUEL) || 0 };
+let challenge: ChallengeRun | null = null;
 
 /** GameScene.create: the daily run is the same for everyone, so upgrades and the bow do not apply. */
 function newWorld(seed: number): World {
   const d = save.data;
+  // a duel, and a challenge from a link: the same kit for everybody, and nothing banked (a code can be forged)
+  if (duel) return createWorld({ seed, meta: { ...NO_META }, difficulty, duel });
+  if (challenge) return createWorld({ seed: challengeSeed(challenge.seed), meta: { ...NO_META }, difficulty });
   const daily = mode.daily;
   const key = todayKey();
   const meta = daily ? { ...NO_META } : metaOf3d(d);
@@ -189,12 +201,12 @@ function release(angle: number, power: number): boolean {
   if (paused) return false;
   if (!canShoot(world)) {
     // let go a moment early: fire as soon as the arrow is nocked
-    if (world.reload > 0 && world.reload < 0.3 && world.player.alive) buffered = { angle, power };
-    world.player.draw = 0;
+    if (!world.duel && world.reload > 0 && world.reload < 0.3 && world.player.alive) buffered = { angle, power };
+    slack(world);
     return false;
   }
   const ok = shoot(world, angle, power);
-  if (!ok) world.player.draw = 0;
+  if (!ok) slack(world);
   return ok;
 }
 
@@ -223,6 +235,9 @@ const game: Game = {
   get mode() {
     return play;
   },
+  get challenge() {
+    return challenge;
+  },
   platform,
   vibration,
   get adShowing() {
@@ -234,7 +249,7 @@ const game: Game = {
     // no half-drawn string under the ad
     aim = null;
     buffered = null;
-    world.player.draw = 0;
+    slack(world);
     try {
       return await platform.showRewarded(placement);
     } catch {
@@ -252,15 +267,18 @@ const game: Game = {
     // no half-drawn string under the menu, no shot fired on resume
     aim = null;
     buffered = null;
-    world.player.draw = 0;
+    slack(world);
   },
   startRun(opts: RunOptions = {}) {
     // a mode is its own kind of run: never the daily; one still locked on this save is refused
     // (a run of chapters starts instead)
     // leaving a finished run (replay, home, the shop or the weapons from the result) is the break
     runEndBreak();
-    play = allowedMode(save.data, opts.mode, DEV_TEST_RUN);
-    mode = { daily: play ? false : (opts.daily ?? false), quick: opts.quick ?? false };
+    duel = opts.duel ?? null;
+    challenge = duel ? null : (opts.challenge ?? null);
+    const special = duel !== null || challenge !== null;
+    play = special ? null : allowedMode(save.data, opts.mode, DEV_TEST_RUN);
+    mode = { daily: play || special ? false : (opts.daily ?? false), quick: opts.quick ?? false };
     if (opts.chapter !== undefined) chapterPick = opts.chapter;
     paused = false;
     aim = null;
@@ -286,11 +304,11 @@ const game: Game = {
     const shot = dragShot(aim);
     aim = null;
     if (shot) release(shot.angle, shot.power);
-    else world.player.draw = 0;
+    else slack(world);
   },
   dragCancel() {
     aim = null;
-    world.player.draw = 0;
+    slack(world);
   },
   pickCard(index) {
     pickCard(world, index);
@@ -302,14 +320,14 @@ const game: Game = {
     reroll(world);
   },
   extraCard() {
-    return addExtraCard(world);
+    return !challenge && addExtraCard(world);
   },
   get canRevive() {
     // (a mode run ends for good)
-    return world.phase === 'over' && !world.revived && !world.mode;
+    return world.phase === 'over' && !world.revived && !world.mode && !world.duel && !challenge;
   },
   revive() {
-    if (!revive(world)) return false;
+    if (!game.canRevive || !revive(world)) return false;
     paused = false;
     aim = null;
     buffered = null;
@@ -318,8 +336,14 @@ const game: Game = {
   unleash() {
     unleash(world);
   },
+  beginDuel() {
+    return beginDuel(world);
+  },
+  skipDuel() {
+    return skipDuel(world);
+  },
   restart(seed) {
-    game.startRun({ daily: mode.daily, mode: play, quick: true, ...(seed !== undefined ? { seed } : {}) });
+    game.startRun({ daily: mode.daily, mode: play, duel: duel ? { ...duel, lobby: false } : null, challenge, quick: true, ...(seed !== undefined ? { seed } : {}) });
   },
 };
 
@@ -329,7 +353,7 @@ document.addEventListener('visibilitychange', () => {
   // an ad's own activity may hide the page: that is not the player leaving (no pause menu after it)
   if (adShowing) return;
   const phase = world.phase;
-  if (phase !== 'title' && phase !== 'over') game.setPaused(true);
+  if (phase !== 'title' && phase !== 'over' && world.duel?.stage !== 'lobby') game.setPaused(true);
 });
 
 const failures = new Map<string, string>();
@@ -395,6 +419,16 @@ async function start(): Promise<void> {
           takeEvents(world);
         }
       },
+      /** the shot that would hit the other duellist's chest right now (for tools that drag it by touch) */
+      duelShot() {
+        return world.duel ? planDuelShot(world, botRng, { ...CAREFUL, angleError: 0, powerError: 0 }) : null;
+      },
+      /** stop the clock on this frame for a picture (the views keep drawing it), or let it run again */
+      freeze(on: boolean) {
+        frozen = on;
+      },
+      /** the archer of a side of the duel */
+      duelArcher: (side: 0 | 1) => duelArcher(world, side),
       /** turn the aim bot on or off (as ?auto=1), for tools that first tap their way somewhere (a mode) */
       bot(on: boolean) {
         auto = on;
@@ -404,9 +438,10 @@ async function start(): Promise<void> {
   }
 
   function tick(now: number): void {
-    const real = Math.min(0.2, (now - last) / 1000);
+    // (the first frame's timestamp can lie before `last`: a negative step left the archers without a face and stopped the game)
+    const real = Math.max(0, Math.min(0.2, (now - last) / 1000));
     last = now;
-    if (paused || held || adShowing) {
+    if (paused || held || frozen || adShowing) {
       // nothing advances; the view modules redraw a frozen frame, the UI keeps its own clock (menus animate)
       const still: Frame = { w: world, dt: 0, real: 0, time, events: [], aim: null };
       run('arena', arena, still);
@@ -425,7 +460,7 @@ async function start(): Promise<void> {
     if (aim) {
       aim.shot = dragShot(aim);
       if (aim.shot) aimAt(world, aim.shot.angle, aim.shot.power);
-      else world.player.draw = 0;
+      else slack(world);
     }
     if (buffered && canShoot(world)) {
       const b = buffered;
@@ -448,6 +483,12 @@ async function start(): Promise<void> {
         if (botWait <= -3) {
           game.restart();
           botWait = 1.2;
+        }
+      } else if (world.duel) {
+        if (botWait <= 0 && duelCanShoot(world)) {
+          const plan = planDuelShot(world, botRng, STARTER);
+          release(plan.angle, plan.power);
+          botWait = 1.4;
         }
       } else if (botWait <= 0 && canShoot(world)) {
         const plan = planShot(world, botRng, CAREFUL);

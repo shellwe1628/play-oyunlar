@@ -17,6 +17,7 @@ import type { ArchersView, BowHandle, Frame, Game, Stage } from '../contract';
 import { Gear, recoil } from './archers/gear';
 import { buildBody, buildFace, lookFor, type Look } from './archers/looks';
 import { Outfit } from './archers/outfit';
+import { duelLook } from './archers/rivals';
 import { uprightView } from './archers/upright';
 import { ArcherRig } from './rig';
 import { celestialTime } from './weapons';
@@ -68,6 +69,13 @@ function animKind(t: Archer['type']): Kind {
     default:
       return t;
   }
+}
+
+/** A duel: whoever's turn it is has an arrow on the string (both have, before the first turn). */
+function duelReady(w: World, a: Archer): boolean {
+  const d = w.duel!;
+  if (d.stage === 'lobby' || d.stage === 'intro' || d.stage === 'round') return true;
+  return (d.stage === 'turn' || d.stage === 'aim') && (d.side === 0) === (a === w.player);
 }
 
 /** before a puppet is dressed */
@@ -158,7 +166,8 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
       p.rig.group.visible = true;
       p.outfit.group.visible = true;
       p.handle.grip.visible = true;
-      const look = lookFor(a, a.type === 'player' ? w.meta.hp : 0);
+      // a duel: the rival's costume, or red against blue (rivals.ts); the hero wears the armour the save has
+      const look = w.duel ? duelLook(w, a === w.player ? 0 : 1, game.save.data.upgrades.hp) : lookFor(a, a.type === 'player' ? w.meta.hp : 0);
       p.look = look;
       p.eyes = p.mouth = '';
       p.held = 0;
@@ -228,6 +237,14 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
     inp.hp = a.maxHp > 0 ? a.hp / a.maxHp : 1;
     inp.title = w.phase === 'title' && a.type === 'player';
     inp.mood = 0;
+    const d = w.duel;
+    if (d) {
+      const side = a === w.player ? 0 : 1;
+      // a duel's archers are both 'player': the belly laugh after a hit is the enemies' own
+      if (inp.sinceTaunt < 1.2 && a.alive) inp.kind = 'archer';
+      inp.title = d.stage === 'lobby';
+      if (a.alive && d.roundWinner === side && (d.stage === 'won' || w.phase === 'over' || (d.stage === 'down' && inp.sinceCheer > 1.1))) inp.mood = 1;
+    }
     animate(inp, p.out);
     // the player's weapon (enemies always shoot bows)
     const weapon: WeaponId = a.type === 'player' ? w.stats.weapon : 'bow';
@@ -249,8 +266,8 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
     express(p, a, frame.real);
 
     // a boomerang is in the hand only once the last one is back
-    const ready = a.type === 'player' ? w.reload <= 0 && (weapon !== 'boomerang' || !w.arrows.some((x) => x.active && x.owner === 'player' && x.kind === 'boomerang')) : a.brain === 'draw' && a.type !== 'bomber';
-    p.gear.update({ facing: a.facing, scale: a.scale, gx: rig.hand.x, gy: rig.hand.y, gz: rig.hand.z, angle: rig.hand.angle, draw: nocked ? draw : 0, nocked, nx: rig.pinch.x, ny: rig.pinch.y, arrow: a.alive && ready && (nocked || a.type === 'player'), visible: !castsSpells(a.type) && !hidden, weapon, since: inp.sinceRelease, celestial: a.type === 'player' && game.celestial });
+    const ready = d ? duelReady(w, a) : a.type === 'player' ? w.reload <= 0 && (weapon !== 'boomerang' || !w.arrows.some((x) => x.active && x.owner === 'player' && x.kind === 'boomerang')) : a.brain === 'draw' && a.type !== 'bomber';
+    p.gear.update({ facing: a.facing, scale: a.scale, gx: rig.hand.x, gy: rig.hand.y, gz: rig.hand.z, angle: rig.hand.angle, draw: nocked ? draw : 0, nocked, nx: rig.pinch.x, ny: rig.pinch.y, arrow: a.alive && ready && (nocked || a.type === 'player'), visible: !castsSpells(a.type) && !hidden, weapon, since: inp.sinceRelease, celestial: a.type === 'player' && !d && game.celestial });
     const f = a.facing >= 0 ? 1 : -1;
     // the glow rides the weapon in hand (the bow, or the selected weapon's model)
     p.handle.meshes[0] = p.gear.glowMesh();
@@ -283,6 +300,8 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
       lastWorld = w;
     }
     for (const e of events) {
+      if (w.duel && e.t === 'hit' && !e.ko) mark(e.id === w.player.id ? w.enemies[0]!.id : w.player.id, 'taunt');
+      if (e.t === 'duelDown') mark(e.winner === 0 ? w.player.id : w.enemies[0]!.id, 'cheer');
       if (e.t === 'shot') mark(w.player.id, 'release');
       else if (e.t === 'enemyShot') mark(e.id, 'release');
       else if (e.t === 'playerHit' && e.by >= 0) mark(e.by, 'taunt');

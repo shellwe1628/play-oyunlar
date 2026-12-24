@@ -27,7 +27,7 @@ import { dayName, num, upTo } from './fmt';
 import { type Gfx } from './gfx';
 import { svgIcon } from './icons';
 import { centreIn, countTo, growBar, hang, hangAll, knock, pop, popIn, shineLoop, tag } from './juice';
-import { injectKit, ropes, targetSvg } from './kit';
+import { arrowSvg, injectKit, ropes, targetSvg } from './kit';
 import { todayKey } from './save';
 import type { Ui } from './screens';
 import { clock, drawChestIcon, msToMidnight } from './shop';
@@ -39,6 +39,8 @@ export interface EventsHooks {
   daily: () => void;
   /** start a mode (Blitz, Boss Rush): a new world, ready for the first shot */
   mode: (mode: Mode) => void;
+  /** "Challenge": a run that sets a score for a friend (challenge.ts) */
+  dare: () => void;
   /** a quest claim changed the save (coins, a chest): the shell's badges and counters again */
   changed?: (from?: HTMLElement) => void;
   /** good news at the top */
@@ -95,9 +97,13 @@ const STYLE = `
 .ok-ev-mode.locked .pl{filter:saturate(.4) brightness(.7)}
 .ok-ev-foot{display:flex;align-items:stretch;gap:14px;flex:none}
 .ok-ev-chests{display:flex;align-items:center;justify-content:center;gap:8px;font-size:24px;line-height:1.05;color:${CREAM};flex:none;margin:-6px 0 -4px;${CARVED}}
-.ok-ev-qrow{flex:1;display:flex;align-items:center;gap:14px;height:72px;padding:0 20px 2px 12px;border-radius:14px;pointer-events:auto;cursor:pointer;touch-action:none}
+.ok-ev-qrow{flex:1;min-width:0;display:flex;align-items:center;gap:14px;height:72px;padding:0 20px 2px 12px;border-radius:14px;pointer-events:auto;cursor:pointer;touch-action:none}
 .ok-ev-qrow>b{flex:1;min-width:0;font-weight:inherit;font-size:33px;line-height:1;white-space:nowrap}
 .ok-ev-qrow>span{font-size:27px;line-height:1;white-space:nowrap}
+.ok-ev-dare{flex:none;width:272px;display:flex;align-items:center;justify-content:center;gap:12px;height:72px;padding:0 14px 3px 10px;border-radius:14px;pointer-events:auto;cursor:pointer;touch-action:none}
+.ok-ev-dare>i{position:relative;flex:none}
+.ok-ev-dare .ar{position:absolute;left:27px;top:27px;transform-origin:0 50%;transform:translateY(-50%) rotate(-38deg)}
+.ok-ev-dare>b{font-weight:inherit;line-height:1;white-space:nowrap}
 .ok-ev-qrow>.ok-seal{margin-right:-34px;margin-top:-36px}
 .ok-ev-qm{position:absolute;left:0;top:0;width:720px;height:1280px}
 .ok-ev-qb{position:absolute;left:30px;width:660px;border-radius:18px;padding:32px 28px 30px;display:flex;flex-direction:column;gap:15px;pointer-events:auto}
@@ -248,11 +254,12 @@ export function createEventsPane(ui: Ui, pane: HTMLElement, top: number, bot: nu
       refreshQuests(s, key);
     });
     const qs = ui.game.save.data.quests;
-    const qrow = el('div', 'ok-face ok-ev-qrow', el('div', 'ok-ev-foot', wrap));
+    const foot = el('div', 'ok-ev-foot', wrap);
+    const qrow = el('div', 'ok-face ok-ev-qrow', foot);
     qrow.dataset.testid = 'events-quests';
     iconCanvas(qrow, 60, 52, (g) => drawChestIcon(g, QUEST_RULES.bonusChest, 30, 28, 0.55));
-    fitText(el('b', '', qrow), t('quests.title'), 33, 320);
-    el('span', '', qrow).textContent = t('quests.row', { n: qs.slots.filter((x) => x.claimed).length, m: qs.slots.length });
+    fitText(el('b', '', qrow), t('quests.title'), 32, 212);
+    el('span', '', qrow).textContent = `${qs.slots.filter((x) => x.claimed).length} / ${qs.slots.length}`;
     const ready = claimableQuests(qs);
     if (ready > 0) {
       const badge = el('em', 'ok-seal', qrow);
@@ -265,8 +272,20 @@ export function createEventsPane(ui: Ui, pane: HTMLElement, top: number, bot: nu
       openQuests();
     });
 
+    // ---- a friend's challenge: set a score, send the link (challenge.ts)
+    const dare = el('div', 'ok-face red ok-ev-dare', foot);
+    dare.dataset.testid = 'events-dare';
+    const stuck = el('i', '', dare);
+    stuck.innerHTML = targetSvg(54);
+    el('i', 'ar', stuck).innerHTML = arrowSvg(46, '#3f74e8');
+    fitText(el('b', '', dare), t('dare.name'), 33, 176);
+    pressable(dare, () => true, ui.unlock, () => {
+      ui.audio.play('tap');
+      hooks.dare();
+    });
+
     if (animate && !calm) {
-      hangAll([...cards, qrow], 20, 45);
+      hangAll([...cards, qrow, dare], 20, 45);
       // a personal best counts up as its card lands, then pops
       for (const b of bests) {
         b.e.textContent = b.text(0);

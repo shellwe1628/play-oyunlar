@@ -75,7 +75,7 @@ const shade = (hex: number, k: number): number => new THREE.Color(hex).multiplyS
 const cloth = (dye: number, dye2 = shade(dye, 0.5)): Paint => ({ dye, dye2 });
 
 /** The hero: tunic and feathered cap; every level of Tough Noodle is one more piece of plate. */
-function heroLook(armour: number): Look {
+export function heroLook(armour: number): Look {
   const parts = ['blush', 'freckles', 'quiver', 'scarf', 'scarftail'];
   parts.push(...(armour >= 7 ? ['helm', 'crest'] : ['hair', 'hat_hero']));
   if (armour >= 1) parts.push(...pair('bracer'));

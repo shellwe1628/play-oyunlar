@@ -27,6 +27,7 @@ import { type Arrow, ROCKET } from '@sim/world';
 import { type Game, type Module, type Stage } from '../contract';
 import { m, PX_PER_M, sx, sy } from '../coords';
 import { LEDGE_DEPTH } from './arena/ledges';
+import { SIDE } from './archers/rivals';
 import { themeOf } from './arena/themes';
 import { hueColor, TILE } from './fx/atlas';
 import { SpriteBatch } from './fx/batch';
@@ -266,6 +267,7 @@ export function createArrows(stage: Stage, game: Game): Module {
     shaftFocus: new THREE.Color(0xffe9a0),
     fletchMine: new THREE.Color(PALETTE.fletch),
     fletchMulti: new THREE.Color(PALETTE.sky2),
+    fletchSide: SIDE.map((s) => new THREE.Color(s.cloth)),
     fletchFoe: new THREE.Color(PALETTE.enemyFletch),
     fletchFocus: new THREE.Color(PALETTE.focus),
     headHeavy: new THREE.Color(0xf4f6ff),
@@ -320,7 +322,8 @@ export function createArrows(stage: Stage, game: Game): Module {
       const glow = bowGlow(w.meta.bow);
       const glowCol = glow.cycle ? hueColor((skyT * 0.25) % 1) : glow.color;
 
-      const cel = game.celestial;
+      const duel = w.duel !== null;
+      const cel = game.celestial && !duel;
       celOn.value = cel ? 1 : 0;
       const n = Math.min(CAP, w.arrows.length);
       for (let i = 0; i < n; i++) {
@@ -348,7 +351,9 @@ export function createArrows(stage: Stage, game: Game): Module {
           wasState[i] = a.state;
         }
         const flying = a.state === 0;
-        const mine = a.owner === 'player';
+        // (a duel: both archers are players, each with the arrows of its side)
+        const mine = a.owner === 'player' || duel;
+        const side = a.owner === 'player' ? 0 : 1;
         const ax = a.kind === 'orb' ? 0 : w.wind * a.windMul;
         const ay = a.kind === 'orb' ? 0 : TUNING.gravity * a.gravityMul;
         if (flying) {
@@ -580,7 +585,7 @@ export function createArrows(stage: Stage, game: Game): Module {
           mtx2.compose(pos, quat, scl.set(lenK, fat, fat));
           put(starry ? shaftsC : shafts, mine ? (heavy ? C.shaftHeavy : focus ? C.shaftFocus : C.shaftMine) : C.shaftFoe, alpha);
           mtx2.compose(pos, quat, scl.set(lenK, 1, 1));
-          put(starry ? fletchC : fletch, mine ? (focus ? C.fletchFocus : multi ? C.fletchMulti : C.fletchMine) : C.fletchFoe, alpha);
+          put(starry ? fletchC : fletch, mine ? (duel ? C.fletchSide[side]! : focus ? C.fletchFocus : multi ? C.fletchMulti : C.fletchMine) : C.fletchFoe, alpha);
           const hk = heavy ? 1.35 : 1;
           mtx.compose(pos, quat, scl.set(hk, hk, hk));
           mtx2.copy(mtx);
@@ -604,7 +609,13 @@ export function createArrows(stage: Stage, game: Game): Module {
           color = CELESTIAL;
           add = 0.5;
         }
-        if (mine && a.fire) {
+        if (duel) {
+          // the golden arrow leaves gold behind it, the others their side's colour
+          color = a.focus ? PALETTE.focus : SIDE[side].light;
+          width = a.focus ? 12 : 9;
+          ta = 0.8;
+          add = 0.4;
+        } else if (mine && a.fire) {
           color = PALETTE.fire;
           width = 8;
           ta = 0.7;

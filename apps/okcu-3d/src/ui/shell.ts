@@ -60,6 +60,8 @@ export interface ShellHooks {
   daily: () => void;
   /** start a mode (the Events tab's Blitz or Boss Rush): a new world, ready for its first shot */
   mode: (mode: Mode) => void;
+  /** the Events tab's "Challenge": a run that sets a score for a friend */
+  dare: () => void;
   /** a small piece of good news at the top (the HUD's toast) */
   toast: (head: string, sub: string) => void;
   /** the shell changed the save (a free chest claimed, a weapon levelled, a buy): the badges again */
@@ -697,7 +699,7 @@ export function createShell(ui: Ui, parent: HTMLElement, hooks: ShellHooks): She
       if (!shopPane) shopPane = createShopPane(ui, shop, paneTop, paneBot, shopHooks, !animate);
       else shopPane.refresh();
     }
-    if (next === 'events' && events && !eventsPane) eventsPane = createEventsPane(ui, events, paneTop, paneBot, { daily: () => hooks.daily(), mode: (m) => hooks.mode(m), changed: eventsChanged, toast: (h, sub) => hooks.toast(h, sub), buzz: () => ui.game.platform.haptic('success') }, !animate);
+    if (next === 'events' && events && !eventsPane) eventsPane = createEventsPane(ui, events, paneTop, paneBot, { daily: () => hooks.daily(), mode: (m) => hooks.mode(m), dare: () => hooks.dare(), changed: eventsChanged, toast: (h, sub) => hooks.toast(h, sub), buzz: () => ui.game.platform.haptic('success') }, !animate);
     if (next === 'ranks' && ranks) {
       ranksPane?.destroy();
       ranksPane = createRanksPane(ui, ranks, paneTop, paneBot, !animate);

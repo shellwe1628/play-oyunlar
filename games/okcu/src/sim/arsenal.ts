@@ -61,6 +61,22 @@ export interface Arsenal {
   unseen: WeaponId[];
   /** the Events tab's modes (sim/modes.ts): personal bests and the day's run chests */
   modes: ModeSave;
+  /** the duel (sim/duel.ts): wins against each rival, and the day's paid wins */
+  duel: DuelSave;
+}
+
+/** Rivals the save has room for (duel.ts RIVALS, in their order). */
+export const DUEL_RIVALS = 5;
+
+/** What the duel keeps: wins against each computer rival, and the wins that paid coins on `day`. */
+export interface DuelSave {
+  wins: number[];
+  day: string;
+  paid: number;
+}
+
+export function freshDuelSave(): DuelSave {
+  return { wins: Array<number>(DUEL_RIVALS).fill(0), day: '', paid: 0 };
 }
 
 /**
@@ -87,7 +103,7 @@ export const DAY_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
 export function freshArsenal(): Arsenal {
   const weapons = {} as Record<WeaponId, WeaponState>;
   for (const id of WEAPON_IDS) weapons[id] = { owned: id === 'bow', level: 1, shards: 0 };
-  return { selected: 'bow', weapons, chests: [], runChest: -1, welcome: false, freeChestAt: 0, adCoinsDay: '', adCoinsUsed: 0, shopDay: '', shopBought: [], shopOffers: [], boughtLooks: [], rankFloor: 0, migrated: true, chestsOpened: 0, celestial: false, reveals: [], unseen: [], modes: freshModeSave() };
+  return { selected: 'bow', weapons, chests: [], runChest: -1, welcome: false, freeChestAt: 0, adCoinsDay: '', adCoinsUsed: 0, shopDay: '', shopBought: [], shopOffers: [], boughtLooks: [], rankFloor: 0, migrated: true, chestsOpened: 0, celestial: false, reveals: [], unseen: [], modes: freshModeSave(), duel: freshDuelSave() };
 }
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -104,6 +120,25 @@ export function repairModeSave(v: unknown): ModeSave {
   const t = typeof o.rushTime === 'number' && Number.isFinite(o.rushTime) && o.rushTime > 0 ? Math.round(o.rushTime * 10) / 10 : 0;
   const chestDay = dayStr(o.chestDay);
   return { blitz: nat(o.blitz), rush, rushTime: rush > 0 ? t : 0, chestDay, chestsUsed: chestDay ? nat(o.chestsUsed) : 0 };
+}
+
+/**
+ * Any stored value → a valid duel save: one whole count per rival, and nobody beaten before the
+ * rival in front of them (a gap ends the row: they are met in order); the paid count only with a
+ * real day key. A save from before the duel starts fresh.
+ */
+export function repairDuelSave(v: unknown): DuelSave {
+  const o = obj(v);
+  const list: unknown[] = Array.isArray(o.wins) ? o.wins : [];
+  const base = freshDuelSave();
+  for (let i = 0; i < DUEL_RIVALS; i++) {
+    const n = Math.min(1e6, nat(list[i]));
+    if (n === 0) break;
+    base.wins[i] = n;
+  }
+  base.day = dayStr(o.day);
+  base.paid = base.day ? Math.min(1000, nat(o.paid)) : 0;
+  return base;
 }
 
 /**
@@ -149,6 +184,7 @@ export function repairArsenal(v: unknown): Arsenal {
   const unseen: unknown[] = Array.isArray(a.unseen) ? a.unseen : [];
   base.unseen = [...new Set(unseen.filter((id): id is WeaponId => WEAPON_IDS.includes(id as WeaponId) && id !== 'bow' && base.weapons[id as WeaponId].owned))];
   base.modes = repairModeSave(a.modes);
+  base.duel = repairDuelSave(a.duel);
   return base;
 }
 

@@ -246,9 +246,10 @@ export function createCards(ui: Ui, parent: HTMLElement, onOpen: () => void, onS
     });
     const by = Math.min(1200, startY + n * (ch + gap) + 40);
     // GameScene.buildCardFaces: reroll on the left, the rewarded +1 card (▶ AD) on the right
+    const dare = ui.game.challenge !== null;
     const reroll: ButtonHandle = button(
       faces,
-      CX - 165,
+      dare ? CX : CX - 165,
       by,
       t('cards.reroll', { n: w.rerollsLeft }),
       () => ui.unlock(),
@@ -261,6 +262,8 @@ export function createCards(ui: Ui, parent: HTMLElement, onOpen: () => void, onS
     );
     reroll.setEnabled(w.rerollsLeft > 0);
     reroll.el.dataset.testid = 'cards-reroll';
+    // (a friend's challenge offers both the same: no extra card for an ad)
+    if (dare) return;
     extraBtn = button(faces, CX + 165, by, t('cards.extra'), () => ui.unlock(), () => void extra(), { width: 300, height: 100, fontSize: 38, ad: t('core.ad') });
     extraBtn.setEnabled(!w.offerExtra && !adPending);
     extraBtn.el.dataset.testid = 'cards-extra';

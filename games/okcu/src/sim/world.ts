@@ -19,6 +19,7 @@ import { addVelocity, createBody, stepBody, translateBody, type Body, type Ledge
 import { draftPick, drawOffer, FINISHER_HP, HARVEST_HEAD, statsFor, type CardId, type PlayerStats } from './cards';
 import { FOCUS } from './focus';
 import { AFFIX, bonusAfter, bossBase, CHAPTERS, chapterStart, eliteAffixes, ENDLESS_WAVE, fieldSpan, fieldTop, growLayout, levelOf, objectiveFor, ORBIT_SQUASH, RECOMMENDED_POWER, STAGES, stageDef, stageEnemies, stageOf, type BonusKind, type BossKind, type EliteAffix, type LedgeDef, type ObjectiveKind, type PropDef, type StageMod } from './chapters';
+import { duelAim, duelAngle, duelArrowHits, duelCanAim, duelCanShoot, duelKnockOut, duelOrigin, duelShoot, newDuel, shooter, spawnDuel, tickDuel, type DuelOptions, type DuelState, type GroundId, type Side } from './duel';
 import { armourShare, ENEMY_DAMAGE, resolveHit, SHELL, shellBlocks, type EnemyType, type HitPart } from './combat';
 import { clamp, solveLaunchAngle, sweepAabb } from './geom';
 import { NO_META, type MetaLevels, type RunBank } from './meta';
@@ -352,6 +353,18 @@ export type GameEvent =
   | { t: 'land'; id: number; x: number; y: number }
   /** a mode run ended by its own rule (Blitz: the clock; Boss Rush: the last boss); a rush lost to a knockout ends with 'dead' */
   | { t: 'modeEnd'; mode: Mode; score: number }
+  /** a duel's round begins (duel.ts): its ground, and who shoots first */
+  | { t: 'duelRound'; round: number; ground: GroundId; first: Side }
+  /** the string is handed over: `side`'s `shot`-th shot of the round */
+  | { t: 'duelTurn'; side: Side; golden: boolean; shot: number }
+  /** the golden arrow begins: any hit is a knockout, the islands close in */
+  | { t: 'duelGolden'; side: Side }
+  /** the shot was not loosed in time */
+  | { t: 'duelLate'; side: Side }
+  /** an arrow just missed `side`'s head (at x, y) */
+  | { t: 'duelNear'; side: Side; x: number; y: number }
+  /** a round is over (and with it the match) */
+  | { t: 'duelDown'; winner: Side; cause: KoCause | 'points'; match: boolean }
   | { t: 'dying' }
   | { t: 'dead' };
 
@@ -478,6 +491,8 @@ export interface World {
   rush: RushState | null;
   /** the adventure map (routes.ts), null in a world without it */
   route: RouteState | null;
+  /** a duel (duel.ts), null in every other world */
+  duel: DuelState | null;
 }
 
 export interface BlitzState {
@@ -604,7 +619,7 @@ export function playerX(w: World): number {
   return PLAYER_X + w.baseX;
 }
 
-function makeArcher(w: World, type: ArcherType, x: number, ledgeTop: number, facing: number, ledge: number): Archer {
+export function makeArcher(w: World, type: ArcherType, x: number, ledgeTop: number, facing: number, ledge: number): Archer {
   const scale = type === 'player' ? PLAYER_SCALE : enemyScale(type);
   const ay = ledgeTop - LEG_HEIGHT * scale;
   const body = createRagdoll(x, ay, facing, scale);
@@ -704,6 +719,8 @@ export interface WorldOptions {
   mode?: Mode | null;
   /** the adventure map's forks (routes.ts; the 3D build's normal runs). A mode or a daily modifier has none. */
   routes?: boolean;
+  /** a duel (duel.ts) instead of a run: no waves, upgrades, cards or weapons */
+  duel?: DuelOptions | null;
 }
 
 /** Cards in a hand drafted for a chapter-select start: five per chapter skipped. */
@@ -811,6 +828,7 @@ export function createWorld(opts: WorldOptions): World {
     blitz: mode === 'blitz' ? { left: BLITZ.time, t: 0, score: 0, heads: 0, hits: 0 } : null,
     rush: mode === 'bossrush' ? { boss: 0, beaten: 0, times: [] } : null,
     route: opts.routes && !mode && !opts.mod ? newRoute(rng.fork('routes')) : null,
+    duel: opts.duel ? newDuel(opts.duel, opts.seed) : null,
   } as unknown as World;
   w.layoutRot = w.waveRng.int(0, 2);
   if (w.stats.starterCard) {
@@ -829,7 +847,8 @@ export function createWorld(opts: WorldOptions): World {
   w.rerollsLeft = w.stats.rerolls;
   w.player = makeArcher(w, 'player', PLAYER_X, PLAYER_LEDGE.y, 1, 0);
   w.player.hp = w.player.maxHp = w.stats.maxHp;
-  if (w.blitz) spawnBlitz(w);
+  if (w.duel) spawnDuel(w);
+  else if (w.blitz) spawnBlitz(w);
   else if (w.rush) spawnRush(w, true);
   else spawnWave(w, chapterStart(w.startChapter), true);
   return w;
@@ -1339,6 +1358,7 @@ function endMode(w: World): void {
 
 /** Aim pose while the string is drawn (power 0..1); no rules change. */
 export function aimAt(w: World, angle: number, power: number): void {
+  if (w.duel) return duelAim(w, angle, power);
   const p = w.player;
   if (!p.alive) return;
   p.aim = clamp(angle, -Math.PI * 0.62, Math.PI * 0.3);
@@ -1354,8 +1374,15 @@ export function twitch(w: World): void {
   p.body.muscle = Math.min(p.body.muscle, 0.5);
 }
 
+/** The string goes slack: a pull let go without a shot. */
+export function slack(w: World): void {
+  if (!w.duel) w.player.draw = 0;
+  else if (duelCanAim(w)) shooter(w).draw = 0;
+}
+
 /** The angle actually fired for an intended angle (arm hits make the aim wobble). */
 export function effectiveAngle(w: World, angle: number): number {
+  if (w.duel) return duelAngle(w, angle);
   const p = w.player;
   if (p.wobble <= 0) return angle;
   return angle + Math.sin(w.time * 9) * 0.07 * Math.min(1, p.wobble);
@@ -1366,10 +1393,12 @@ export function arrowSpeed(power: number): number {
 }
 
 export function playerOrigin(w: World, angle: number): { x: number; y: number } {
+  if (w.duel) return duelOrigin(w, angle);
   return bowOrigin(playerX(w), playerPelvisY(), angle, PLAYER_SCALE);
 }
 
 export function canShoot(w: World): boolean {
+  if (w.duel) return duelCanShoot(w);
   return (w.phase === 'title' || w.phase === 'play' || w.phase === 'clear' || w.phase === 'bonus') && w.player.alive && w.reload <= 0;
 }
 
@@ -1378,6 +1407,7 @@ export const OVERDRAW_POWER = 0.92;
 
 /** Release the string. In the title this fires and starts the first wave. */
 export function shoot(w: World, angle: number, power: number): boolean {
+  if (w.duel) return duelShoot(w, angle, power);
   if (!canShoot(w)) return false;
   if (w.phase === 'title') startRun(w);
   const a = effectiveAngle(w, clamp(angle, -Math.PI * 0.62, Math.PI * 0.3));
@@ -1433,7 +1463,7 @@ function fireVolley(w: World, angle: number, power: number, first: boolean): voi
   }
 }
 
-function spawnArrow(w: World, owner: 'player' | 'enemy', kind: Arrow['kind'], x: number, y: number, vx: number, vy: number): Arrow | null {
+export function spawnArrow(w: World, owner: 'player' | 'enemy', kind: Arrow['kind'], x: number, y: number, vx: number, vy: number): Arrow | null {
   let pick: Arrow | null = null;
   for (const a of w.arrows) {
     if (!a.active) {
@@ -1659,6 +1689,7 @@ export function takeEvents(w: World): GameEvent[] {
 function tick(w: World): void {
   w.time += DT;
   w.phaseT += DT;
+  if (w.duel) return tickDuel(w);
   if (w.reload > 0) w.reload = Math.max(0, w.reload - DT);
   if (w.focusT > 0) {
     w.focusT -= DT;
@@ -2020,7 +2051,7 @@ function poseArcher(a: Archer, time: number): void {
   }
 }
 
-function setFeetPinned(a: Archer, on: boolean): void {
+export function setFeetPinned(a: Archer, on: boolean): void {
   a.body.pin[PT.footF] = on ? 1 : 0;
   a.body.pin[PT.footB] = on ? 1 : 0;
 }
@@ -2029,7 +2060,7 @@ function enemyLedge(w: World, a: Archer): Ledge | undefined {
   return w.ledges[a.ledge];
 }
 
-function updateArcher(w: World, a: Archer): void {
+export function updateArcher(w: World, a: Archer): void {
   if (a.gone) return;
   const b = a.body;
   a.hurt += DT;
@@ -2144,7 +2175,7 @@ function poof(w: World, a: Archer): void {
   w.events.push({ t: 'poof', id: a.id, x: a.body.x[PT.pelvis]!, y: a.body.y[PT.pelvis]! - 20 * a.scale, enemy: a.type === 'player' ? 'archer' : a.type });
 }
 
-function knockOut(w: World, a: Archer, cause: KoCause): void {
+export function knockOut(w: World, a: Archer, cause: KoCause): void {
   if (!a.alive) return;
   // Blitz: the player cannot be knocked out (a hit costs time, damagePlayer)
   if (a.type === 'player' && w.blitz) {
@@ -2160,6 +2191,7 @@ function knockOut(w: World, a: Archer, cause: KoCause): void {
   setFeetPinned(a, false);
   a.mayDangle = w.rng.chance(a.type === 'boss' ? 0.3 : 0.7);
   if (a.shield && a.shieldOn) dropShield(w, a, a.facing * 120);
+  if (w.duel) return duelKnockOut(w, a, cause);
   if (a.type === 'player') {
     w.phase = 'dying';
     w.phaseT = 0;
@@ -2871,7 +2903,7 @@ function release(w: World, a: Archer): void {
 
 // ---------------------------------------------------------------- arrows
 
-function stickTo(a: Arrow, host: Archer, body: Body, part: Part, hx: number, hy: number, state: 2 | 3): void {
+export function stickTo(a: Arrow, host: Archer, body: Body, part: Part, hx: number, hy: number, state: 2 | 3): void {
   const ra = part.a;
   const rb = part.a === part.b || part.u !== undefined ? (part.a === PT.head ? PT.neck : part.b) : part.b;
   const ax = body.x[ra]!;
@@ -2915,7 +2947,7 @@ function archerById(w: World, id: number): Archer | undefined {
   return undefined;
 }
 
-function pushBody(body: Body, hx: number, hy: number, vx: number, vy: number, k: number, radius: number): void {
+export function pushBody(body: Body, hx: number, hy: number, vx: number, vy: number, k: number, radius: number): void {
   for (let i = 0; i < body.n; i++) {
     const dx = body.x[i]! - hx;
     const dy = body.y[i]! - hy;
@@ -2925,7 +2957,7 @@ function pushBody(body: Body, hx: number, hy: number, vx: number, vy: number, k:
   }
 }
 
-function trimStuck(w: World, hostId: number): void {
+export function trimStuck(w: World, hostId: number): void {
   let count = 0;
   let oldest: Arrow | null = null;
   for (const a of w.arrows) {
@@ -2988,7 +3020,7 @@ function homeOrb(w: World, a: Arrow, dt: number): void {
 /** A sling pebble keeps 70% of its normal speed off ledges, walls and shields. */
 export const PEBBLE_REST = 0.7;
 
-function updateArrows(w: World): void {
+export function updateArrows(w: World): void {
   for (const a of w.arrows) {
     if (!a.active) continue;
     a.age += DT;
@@ -3040,7 +3072,8 @@ function updateArrows(w: World): void {
       a.active = false;
       continue;
     }
-    if (a.owner === 'player') playerArrowHits(w, a, x0, y0);
+    if (w.duel) duelArrowHits(w, a, x0, y0);
+    else if (a.owner === 'player') playerArrowHits(w, a, x0, y0);
     else enemyArrowHits(w, a, x0, y0);
   }
 }
@@ -3115,7 +3148,7 @@ export function rocketRadius(w: World): number {
 const boomReturning = (a: Arrow): boolean => a.kind === 'boomerang' && a.age >= a.turnT;
 
 /** Ledge (or wall) test for a flying arrow from (x0,y0) to its current tip; returns true if it stopped. */
-function ledgeHit(w: World, a: Arrow, x0: number, y0: number): boolean {
+export function ledgeHit(w: World, a: Arrow, x0: number, y0: number): boolean {
   let best: { t: number; nx: number; ny: number } | null = null;
   let bestIdx = -1;
   for (let i = 0; i < w.ledges.length; i++) {

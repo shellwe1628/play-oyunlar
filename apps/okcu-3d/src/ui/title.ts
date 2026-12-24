@@ -30,6 +30,7 @@ import { dayName, num } from './fmt';
 import type { Gfx } from './gfx';
 import { svgIcon } from './icons';
 import { cloudSweep, shineLoop, sway, unfurl } from './juice';
+import { duelEmblem } from './duel';
 import { arrowSvg, injectKit, ropes, targetSvg } from './kit';
 import { PRIVACY_URL } from './online';
 import { todayKey } from './save';
@@ -60,6 +61,8 @@ export interface TitleHooks {
   chapter: (dir: 1 | -1) => void;
   /** the menu button on a mode's ready screen: leave the mode (the menu comes back on the Events tab) */
   leaveMode: () => void;
+  /** the duel's lobby (duel.ts) */
+  duel: () => void;
 }
 
 /** One colour per world (chapter theme order), for the chapter picker's island and rim. */
@@ -89,7 +92,9 @@ const STYLE = `
 .ok-m-mid .c2{font-size:44px;line-height:1.05;white-space:nowrap;color:${CREAM};${CARVED}}
 .ok-m-rec{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:26px;line-height:1;white-space:nowrap;${CARVED}}
 .ok-m-rec>i{font-style:normal;padding:3px 10px 5px;border-radius:7px;background:${SLOT_BG};box-shadow:${SLOT_SHADOW}}
-.ok-m-play{position:absolute;left:-230px;top:-66px;width:460px;height:128px;border-radius:22px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 24px 5px 10px;font-size:76px;line-height:1;pointer-events:auto;cursor:pointer;touch-action:none;white-space:nowrap}
+.ok-m-play{position:absolute;left:-242px;top:-66px;width:366px;height:128px;border-radius:22px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 24px 5px 10px;font-size:76px;line-height:1;pointer-events:auto;cursor:pointer;touch-action:none;white-space:nowrap}
+.ok-m-duel{position:absolute;left:140px;top:-66px;width:208px;height:128px;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding-bottom:6px;line-height:1;pointer-events:auto;cursor:pointer;touch-action:none;white-space:nowrap}
+.ok-m-priv.two{top:-30px;height:58px;gap:1px;font-size:20px}
 .ok-m-facts{position:absolute;left:-300px;width:600px;display:flex;justify-content:center;gap:8px}
 .ok-m-facts>span{padding:7px 12px 9px;border-radius:9px;background:${WALNUT_BG};box-shadow:${boardShadow(4)};font-size:24px;line-height:1;color:${CREAM};white-space:nowrap;${CARVED}}
 .ok-m-daily{flex-direction:column;justify-content:center;gap:8px}
@@ -219,7 +224,8 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     if (calm) root.classList.add('ok-calm');
     const chapter = Math.min(CHAPTERS, game.chapter);
     const played = game.mode;
-    const where = played ? t('mode.where', { m: t(`mode.${played}`), a: t('mode.arena') }) : daily ? t('title.dailyOn', { d: dayName(todayKey()) }) : chapter >= CHAPTERS ? t(`chapter.${CHAPTERS}`) : t('title.where', { n: chapter + 1, c: t(`chapter.${chapter}`) });
+    const dare = game.challenge;
+    const where = dare ? t('dare.name') : played ? t('mode.where', { m: t(`mode.${played}`), a: t('mode.arena') }) : daily ? t('title.dailyOn', { d: dayName(todayKey()) }) : chapter >= CHAPTERS ? t(`chapter.${CHAPTERS}`) : t('title.where', { n: chapter + 1, c: t(`chapter.${chapter}`) });
 
     // ---- the banner: the first word small, the name big in gold leaf, its first O a target
     const lang = document.documentElement.lang || 'tr';
@@ -357,19 +363,19 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     // ---- the privacy policy (App Store 5.1.1, Play user data policy): a plain link the native
     // app hands to the system browser (@oyun/core link.ts); a press on it never draws the bow
     const rateUrl = storeReviewUrl();
-    const prP = part(menuG, 58, playY, 'translateX(-140px)', 200);
-    const priv = externalLink(el('a', 'ok-m-priv', prP), PRIVACY_URL);
-    priv.innerHTML = svgIcon('lock', 34);
+    const prP = part(menuG, 58, rateUrl ? playY + 34 : playY, 'translateX(-140px)', 200);
+    const priv = externalLink(el('a', `ok-m-priv${rateUrl ? ' two' : ''}`, prP), PRIVACY_URL);
+    priv.innerHTML = svgIcon('lock', rateUrl ? 26 : 34);
     fitText(el('span', '', priv), t('core.privacy'), 22, 88);
     priv.dataset.testid = 'title-privacy';
     priv.dataset.ui = '1';
     for (const type of ['pointerdown', 'pointerup'] as const) priv.addEventListener(type, (ev) => ev.stopPropagation());
     priv.addEventListener('pointerdown', () => ui.unlock());
-    // iOS store build: "Rate" (the App Store review page) at the other edge
+    // iOS store build: "Rate" (the App Store review page) on a plate over it
     if (rateUrl) {
-      const rP = part(menuG, 662, playY, 'translateX(140px)', 200);
-      const rate = externalLink(el('a', 'ok-m-priv', rP), rateUrl);
-      rate.innerHTML = svgIcon('star', 34);
+      const rP = part(menuG, 58, playY - 36, 'translateX(-140px)', 200);
+      const rate = externalLink(el('a', 'ok-m-priv two', rP), rateUrl);
+      rate.innerHTML = svgIcon('star', 26);
       fitText(el('span', '', rate), t('core.rate'), 22, 88);
       rate.dataset.ui = '1';
       for (const type of ['pointerdown', 'pointerup'] as const) rate.addEventListener(type, (ev) => ev.stopPropagation());
@@ -378,6 +384,7 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     // ---- PLAY: the one big action, sitting on the tab bar
     const pP = part(menuG, CX, playY, 'translateY(420px)', 120);
     ropes(pP, -250, 500, -52, 60);
+    ropes(pP, 130, 230, -52, 60);
     const play = el('div', 'ok-face gold ok-m-play', pP);
     shineLoop(play, 4200, 1400);
     play.dataset.testid = 'title-play';
@@ -387,7 +394,7 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     iconCanvas(target, 104, 104, (g) => drawTarget(g, 52, 52, 46));
     const dart = iconCanvas(target, 104, 104, (g) => drawDart(g, 52, 52));
     dart.style.cssText += ';position:absolute;left:0;top:0';
-    fitText(label, t('core.play'), 76, 280);
+    fitText(label, t('core.play'), 72, 216);
     playFace = play;
     const thunk = (): void => {
       if (mode !== 'menu') return;
@@ -395,6 +402,12 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
       target.animate([{ transform: 'none' }, { transform: 'none', offset: 0.6 }, { transform: 'scale(0.9)', offset: 0.68 }, { transform: 'none' }], { duration: 760 });
     };
     if (!calm) intervals.push(window.setInterval(thunk, 3600));
+    // ---- the duel beside it: one against one, the computer or a friend on the same phone
+    const duel = el('div', 'ok-face red ok-m-duel', pP);
+    duel.dataset.testid = 'title-duel';
+    duel.innerHTML = duelEmblem(74);
+    fitText(el('span', '', duel), t('duel.title'), 42, 180);
+    pressable(duel, on('menu'), ui.unlock, tap(hooks.duel));
     pressable(play, on('menu'), ui.unlock, () => {
       ui.audio.playPreset(SFX.whistle, { volume: 0.8 });
       setMode('ready');
@@ -407,17 +420,17 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     menuBtn.dataset.testid = 'title-menu';
     menuBtn.setAttribute('aria-label', t('core.menu'));
     for (const y of [25, 41, 57]) el('div', 'ok-m-burger', menuBtn).style.top = `${y}px`;
-    pressable(menuBtn, on('ready'), ui.unlock, tap(() => (played ? hooks.leaveMode() : setMode('menu'))));
+    pressable(menuBtn, on('ready'), ui.unlock, tap(() => (played || dare ? hooks.leaveMode() : setMode('menu'))));
     const hintY = Math.min(Math.max(top + 300, 250), 440);
     const hP = part(readyG, CX, hintY, 'scale(0.4)', 0);
     hint = L(new Label(hP, 0, 0, t('title.drag'), { size: 56, color: PALETTE.white, wrap: 640, stroke: 15 }));
     const sP = part(readyG, CX, hintY + hint.height / 2 + 30, 'translateY(-30px)', 120);
-    const sub = L(new Label(sP, 0, 0, where, { size: 34, color: played || daily ? PALETTE.gold : (WORLD_TINT[chapter] ?? PALETTE.cream), stroke: 10 }));
+    const sub = L(new Label(sP, 0, 0, where, { size: 34, color: played || dare || daily ? PALETTE.gold : (WORLD_TINT[chapter] ?? PALETTE.cream), stroke: 10 }));
     if (sub.width > 640) sub.setScale(640 / sub.width);
-    if (played) {
+    if (played || dare) {
       // a mode's rule in one line, under its name
       const rP = part(readyG, CX, hintY + hint.height / 2 + 30 + sub.height / 2 + 34, 'translateY(-30px)', 200);
-      const rule = L(new Label(rP, 0, 0, t(`mode.tip.${played}`), { size: 28, color: PALETTE.cream, stroke: 8 }));
+      const rule = L(new Label(rP, 0, 0, dare ? (dare.target === null ? t('dare.make') : t('dare.goal', { n: num(dare.target) })) : t(`mode.tip.${played}`), { size: 28, color: PALETTE.cream, stroke: 8 }));
       if (rule.width > 640) rule.setScale(640 / rule.width);
     }
     // in the menu state the sound button is the shell's (its top bar)
@@ -461,7 +474,7 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     drop();
     world = w;
     // (a mode world has no menu state: it is entered from the Events tab, ready to shoot)
-    if (ui.game.mode) mode = 'ready';
+    if (ui.game.mode || ui.game.challenge) mode = 'ready';
     else if (!keepMode) mode = ui.game.quick ? 'ready' : 'menu';
     soft = quiet;
     build(w);

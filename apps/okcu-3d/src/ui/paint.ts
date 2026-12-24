@@ -7,7 +7,7 @@
  * HUD shapes are drawn in logical px exactly as the 2D game draws them; world-anchored shapes get
  * their position from `stage.toScreen` so they sit on the 3D scene.
  */
-import { DRAG_DEAD } from '@okcu/scenes/keys';
+import { DRAG_DEAD, DRAG_FULL } from '@okcu/scenes/keys';
 import { drawHeart } from '@okcu/scenes/icons';
 import { drawWind } from '@okcu/scenes/props';
 import { PALETTE, TEXTURES } from '@okcu/textures';
@@ -17,7 +17,8 @@ import { TUNING } from '@sim/tuning';
 import { WEAPONS } from '@sim/weapons';
 import { arrowSpeed, BOOM, canShoot, effectiveAngle, OVERDRAW_POWER, PEBBLE_REST, playerOrigin, ROCKET, rocketRadius, type World } from '@sim/world';
 import type { AimState, Stage } from '../contract';
-import { el, H, W } from './dom';
+import { SIDE } from '../view/archers/rivals';
+import { calmMotion, el, H, W } from './dom';
 import { css, Gfx } from './gfx';
 import { CANVAS } from './theme';
 
@@ -66,6 +67,8 @@ export interface Painter {
   aim(w: World, aim: AimState | null, pull: PullState | null): void;
   markers(w: World, time: number): void;
   hud(w: World, coinIconX: number, alpha: number): void;
+  /** a duel's drawn pieces: the wind sock and the pennon over whoever shoots */
+  duel(w: World, alpha: number): void;
   thumbHint(): void;
   coins(real: number, tx: number): void;
   flyCoins(x: number, y: number, n: number, onEach: () => void): void;
@@ -201,6 +204,16 @@ export function createPainter(stage: Stage): Painter {
       const wpn = WEAPONS[w.stats.weapon];
       const speed = arrowSpeed(shot.power) * w.stats.speedMul;
       const o = playerOrigin(w, ang);
+      // a duel: where this side's last pull ended, to correct from
+      const last = w.duel?.last[w.duel.side];
+      if (last) {
+        const len = DRAG_DEAD + last.power * (DRAG_FULL - DRAG_DEAD);
+        around(pull.x0, pull.y0);
+        ctx.setLineDash([7, 6]);
+        g.lineStyle(7, PALETTE.ink, 0.4).strokeCircle(-Math.cos(last.angle) * len, -Math.sin(last.angle) * len, 17);
+        g.lineStyle(3.5, PALETTE.cream, 0.95).strokeCircle(-Math.cos(last.angle) * len, -Math.sin(last.angle) * len, 17);
+        ctx.setLineDash([]);
+      }
       let vx = Math.cos(ang) * speed;
       let vy = Math.sin(ang) * speed;
       const steps = Math.round(15 * w.stats.previewMul);
@@ -322,7 +335,7 @@ export function createPainter(stage: Stage): Painter {
 
     /** Health pills and "!" telegraphs over enemies, the reload ring at the bow hand (art.ts drawArcher, GameScene.render). */
     markers(w, time) {
-      if (w.phase === 'cards' || w.phase === 'route' || w.phase === 'over') return;
+      if (w.phase === 'cards' || w.phase === 'route' || w.phase === 'over' || w.duel) return;
       for (const a of w.enemies) {
         if (a.gone || !a.alive) continue;
         const s = a.scale;
@@ -357,6 +370,24 @@ export function createPainter(stage: Stage): Painter {
         g.lineStyle(8, PALETTE.ink, 0.6).beginPath().arc(0, 0, 30, -Math.PI / 2, end, false).strokePath();
         g.lineStyle(4, w.focusT > 0 ? PALETTE.focus : PALETTE.white, 1).beginPath().arc(0, 0, 30, -Math.PI / 2, end, false).strokePath();
       }
+    },
+
+    duel(w, alpha) {
+      const d = w.duel;
+      if (!d || d.stage === 'lobby' || d.stage === 'intro') return;
+      hudSpace();
+      ctx.globalAlpha = alpha;
+      if (w.wind !== 0 && d.stage !== 'won') drawWind(g.phaser, W / 2, 198, w.wind, skyT);
+      const a = d.side === 0 ? w.player : w.enemies[0]!;
+      if ((d.stage === 'turn' || d.stage === 'aim') && a.draw < 0.15) {
+        const p = stage.toScreen(a.body.x[PT.head]!, a.body.y[PT.head]!);
+        around(p.x, p.y);
+        const y = -74 - (calmMotion() ? 0 : Math.abs(Math.sin(skyT * 4.2)) * 14);
+        g.fillStyle(PALETTE.ink, 1).fillTriangle(-29, y - 38, 29, y - 38, 0, y + 6);
+        g.fillStyle(SIDE[d.side].cloth, 1).fillTriangle(-21, y - 33, 21, y - 33, 0, y - 3);
+        g.fillStyle(PALETTE.white, 0.35).fillTriangle(-21, y - 33, 0, y - 33, -4, y - 10);
+      }
+      ctx.globalAlpha = 1;
     },
 
     hud(w, coinIconX, alpha) {
@@ -407,8 +438,10 @@ export function createPainter(stage: Stage): Painter {
         g.fillStyle(0x1c0e06, 1).fillRoundedRect(HUD.bonusX - 2, HUD.bonusY - 10, 404, 20, 6);
         g.fillStyle(PALETTE.gold, 1).fillRoundedRect(HUD.bonusX, HUD.bonusY - 8, 400 * (left / b.dur), 16, 5);
       }
-      const cs = 1.15 + coinPop * 0.3;
-      drawCoin(coinIconX, top, cs, cs);
+      if (coinIconX > 0) {
+        const cs = 1.15 + coinPop * 0.3;
+        drawCoin(coinIconX, top, cs, cs);
+      }
 
       // the focus meter: a gauge in the bottom-right corner
       const live = w.phase !== 'cards' && w.phase !== 'route' && p.alive;

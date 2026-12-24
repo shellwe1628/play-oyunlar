@@ -59,6 +59,7 @@ The 2D game is the reference for how everything should look and move:
 | `src/coords.ts` | simulation px ↔ scene metres. Always convert through it |
 | `src/assets.ts` | loads the archers' parts from `public/assets/archer.glb` |
 | `src/view/stage.ts` | renderer, camera, lights, shadows, shake, screen mapping, camera angles |
+| `src/view/duelcam.ts` | the duel's camera |
 | `src/view/angles.ts` | the camera angles' eye offsets, glide and cinematic swing, the lens-shift maths (pure) |
 | `src/view/arena.ts` | sky and backdrop per theme, ledges, walls, movers and ropes, props, plates, targets, apples |
 | `src/view/arena/themes.ts` | the arena themes: the game's six worlds and the modes' Sunset Canyon |
@@ -105,6 +106,19 @@ Only the chapters' runs have forks (`createWorld({ routes })` in `main.ts`), nev
 **Weekly gifts** (`ui/week.ts`; rules in `games/okcu/src/sim/weekly.ts`): `createWeek(ui, parent,
 { gifts, view, claim })` draws the seven days in the Events tab from plain data; `events.ts` gives it
 the save.
+
+**Duel** (rules: `games/okcu/src/sim/duel.ts`; title button, open from the start): `ui/duel.ts` draws the
+lobby (rivals, or two players on one phone), the versus intro, the plates with round pips and clock, the
+turn's pennon and the result; `view/duelcam.ts` is its camera (frames both, eases to the shooter, follows the
+arrow, lands on the hit; the intro renders the two halves with a scissor); `view/archers/rivals.ts` dresses
+the rivals and the red and blue pair from the existing parts. `Game.startRun({ duel })`,
+`Game.beginDuel()`, `Game.skipDuel()`. A pull in a duel is measured on the screen, not in the moving
+picture (`pullAt` in `ui/hud.ts`). `?duel=0 … 4|two` opens one as a test run. `window.__okcu3d` has
+`duelShot()` (the shot that would hit now), `duelArcher(side)` and `freeze(on)` (stops the clock for a picture).
+
+**Challenge a friend** (`ui/challenge.ts`; links and codes: `packages/core/src/challenge.ts`): the Events
+tab's red button starts a run on a new seed, a link (`?k=CODE` in the browser) shows its card once the title is
+free. `Game.startRun({ challenge: { seed, target } })`; such a run has no bank (`main.ts`).
 
 ## Conventions
 

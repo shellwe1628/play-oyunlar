@@ -10,6 +10,7 @@
  */
 import type * as THREE from 'three';
 import type { Platform, RewardedResult, SaveStore, Vibration } from '@oyun/core/pure';
+import type { DuelOptions } from '@sim/duel';
 import type { SaveData } from '@sim/meta';
 import type { Mode } from '@sim/modes';
 import type { GameEvent, World } from '@sim/world';
@@ -94,6 +95,14 @@ export interface FxView extends Module {
   timeScale(): number;
 }
 
+/** A friend's challenge (@oyun/core challenge.ts): everybody plays the link's seed with the same plain kit. */
+export interface ChallengeRun {
+  /** the link's seed */
+  seed: number;
+  /** the knockouts to beat; null for a run that sets the score for somebody else */
+  target: number | null;
+}
+
 /** How a run is set up (the 2D GameScene's `GameData`). */
 export interface RunOptions {
   /** the daily run: today's seed and modifier, no upgrades, no bow */
@@ -105,6 +114,10 @@ export interface RunOptions {
   seed?: number;
   /** a mode (the Events tab's Blitz or Boss Rush) instead of a run of chapters; never the daily */
   mode?: Mode | null;
+  /** a duel (sim/duel.ts) instead of a run; it banks nothing by itself */
+  duel?: DuelOptions | null;
+  /** a friend's challenge instead of a run; it banks nothing at all */
+  challenge?: ChallengeRun | null;
 }
 
 /** The only way UI code acts on the game. */
@@ -124,6 +137,8 @@ export interface Game {
   readonly quick: boolean;
   /** the mode the current world plays (sim/modes.ts), null for a run of chapters */
   readonly mode: Mode | null;
+  /** the friend's challenge the current world plays, null for every other run */
+  readonly challenge: ChallengeRun | null;
   /** the distribution platform (main.ts detects it like core's createGame: VITE_OYUN_PLATFORM, native shell, (web builds) ?platform=) */
   readonly platform: Platform;
   /** the player's vibration switch (the pause menu's phone button); `platform.haptic` honours it */
@@ -159,6 +174,10 @@ export interface Game {
   /** rewarded: continue the ended run from the same wave with half health; false when not possible */
   revive(): boolean;
   unleash(): void;
+  /** a duel waiting in the lobby starts with its versus intro; false when there is none */
+  beginDuel(): boolean;
+  /** a tap in a duel: past the versus intro or a round's banner; false when there is nothing to skip */
+  skipDuel(): boolean;
   /** a fresh run of the same kind (new seed unless given), at the quick title */
   restart(seed?: number): void;
 }

@@ -38,6 +38,7 @@ import { Particles } from './fx/particles';
 import { Ribbons } from './fx/ribbons';
 import { TextFx } from './fx/text';
 import { voice } from '../ui/voice';
+import { SIDE } from './archers/rivals';
 
 const ENEMY_TINT: Record<EnemyType, number> = {
   archer: PALETTE.archer,
@@ -57,6 +58,8 @@ const ENEMY_TINT: Record<EnemyType, number> = {
   splitter: 0x8fd05a,
   turtle: 0x5aa87a,
 };
+/** the colour an archer sheds when hit: its kind's, or its side's in a duel */
+const tintOf = (w: World, type: EnemyType, id: number): number => (w.duel ? SIDE[id === w.player.id ? 0 : 1].cloth : ENEMY_TINT[type]);
 
 const BEAMS = 8;
 const BEAM_LIFE = 0.45;
@@ -275,7 +278,7 @@ export function createFx(stage: Stage): FxView {
       }
       case 'hit': {
         const dir = Math.atan2(e.vy, e.vx);
-        const tint = ENEMY_TINT[e.enemy];
+        const tint = tintOf(w, e.enemy, e.id);
         if (e.extra && !e.ko) {
           // a barrage's extra arrow: a small flash and its number, no ring, words, shake or freeze
           // (a dozen of them a shot hid the archer behind white and shook the screen non-stop)
@@ -349,8 +352,8 @@ export function createFx(stage: Stage): FxView {
         text.word(-1, e.x, e.y + 60, t('hud.blocked'), PALETTE.bubble, 44);
         break;
       case 'ko': {
-        fx.feathers(e.x, e.y, ENEMY_TINT[e.enemy], e.enemy === 'boss' ? 10 : 4);
-        if (e.enemy !== 'boss' && (w.phase === 'play' || w.phase === 'clear') && w.enemies.every((x) => !x.alive)) {
+        fx.feathers(e.x, e.y, tintOf(w, e.enemy, e.id), e.enemy === 'boss' ? 10 : w.duel ? 12 : 4);
+        if (e.enemy !== 'boss' && (w.phase === 'play' || w.phase === 'clear') && (w.duel || w.enemies.every((x) => !x.alive))) {
           // the wave's last knockout: time sags and eases back, a gold burst, a call
           finishT = FINISH_T;
           hitStop(80);
@@ -360,7 +363,8 @@ export function createFx(stage: Stage): FxView {
           fx.flash(e.x, e.y, PALETTE.gold, 260, 0.35, 0.6);
           fx.sparks(e.x, e.y, 16, PALETTE.gold, 420);
           fx.streaks(e.x, e.y, 0, 6.28, 10, PALETTE.fireCore, 820);
-          callout(t('hud.lastKo'), PALETTE.gold, 66);
+          // (a duel's round is announced by its own board, ui/duel.ts)
+          if (!w.duel) callout(t('hud.lastKo'), PALETTE.gold, 66);
         }
         const word = e.cause === 'fall' ? t('hud.fell') : e.cause === 'burn' ? t('hud.burned') : e.cause === 'crush' ? t('hud.crushed') : e.cause === 'head' ? null : t('hud.ko');
         if (word) text.word(e.id, e.x, e.y, word, PALETTE.cream, 60);

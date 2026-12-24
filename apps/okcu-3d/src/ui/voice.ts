@@ -22,10 +22,14 @@ export interface Banner {
   sub?: string | null;
   /** red cloth: a boss or an elite */
   red?: boolean;
+  /** a little lower (a duel) */
+  low?: boolean;
 }
 
 /** The lane's centre line, logical px: under the wave board, over the islands. */
 const LANE = 272;
+/** a duel hangs its pause button under the plates: its banners clear it */
+const LANE_LOW = 304;
 /** seconds a praise holds the lane when another waits, and when none does */
 const BEAT = 0.44;
 const PRAISE = 0.95;
@@ -70,10 +74,10 @@ function drop(fade: boolean): void {
   c.root.animate([{ transform: 'none', opacity: 1 }, { transform: calmMotion() ? 'none' : 'translateY(-34px)', opacity: 0 }], { duration: 170, easing: EASE.cubicIn, fill: 'forwards' }).onfinish = gone;
 }
 
-function lane(): HTMLElement {
+function lane(low = false): HTMLElement {
   const c = el('div', 'ok-anchor', host!);
   c.style.left = '360px';
-  c.style.top = `${LANE}px`;
+  c.style.top = `${low ? LANE_LOW : LANE}px`;
   return c;
 }
 
@@ -102,7 +106,7 @@ function sayPraise(p: Praise): void {
 
 function sayBanner(b: Banner): void {
   drop(false);
-  const root = lane();
+  const root = lane(b.low);
   const red = b.red ? ' red' : '';
   const size = b.text.length > 18 ? 44 : b.text.length > 12 ? 54 : 64;
   const fit = Math.min(1, 530 / Math.max(1, textWidth(b.text, size)));

@@ -1,4 +1,5 @@
 import { defineStrings } from '@oyun/core/pure';
+import { GIANT_TEXT } from './strings.giants';
 
 /**
  * Every player-visible text. English is the source; Turkish must have the same keys
@@ -7,6 +8,7 @@ import { defineStrings } from '@oyun/core/pure';
  */
 export const STRINGS = defineStrings({
   en: {
+    ...GIANT_TEXT.en,
     'menu.title': 'Fossil Odds',
     'menu.tagline': 'Every fossil shows its true odds.',
     'menu.rarest': 'Rarest find: {name}, {odds}',
@@ -578,6 +580,7 @@ export const STRINGS = defineStrings({
     'rush.away': 'Ended early: you were away for more than a minute.',
   },
   tr: {
+    ...GIANT_TEXT.tr,
     'menu.title': 'Fosil Şansı',
     'menu.tagline': 'Her fosil gerçek şansını gösterir.',
     'menu.rarest': 'En nadir bulgu: {name}, {odds}',

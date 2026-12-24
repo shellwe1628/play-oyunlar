@@ -144,8 +144,8 @@ describe('saves', () => {
   it('v3 → v4 keeps the last claim and goes on from the streak', () => {
     const storage = memoryStorage({ 'oyun:fosil:save': JSON.stringify({ v: 3, data: { ...defaultSave(), week: undefined, daily: { day: 20_000, streak: 4 } } }) });
     const sim = new DigSim(1, createSaveStore(saveOptions(storage, 'fosil')).data);
-    expect(SAVE_VERSION).toBe(4);
-    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3']);
+    expect(SAVE_VERSION).toBe(5);
+    expect(Object.keys(MIGRATIONS)).toEqual(['1', '2', '3', '4']);
     expect(sim.claimDaily(20_000)).toBeNull();
     expect(sim.claimDaily(20_001)!.index).toBe(4);
   });

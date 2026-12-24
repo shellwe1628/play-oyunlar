@@ -4,6 +4,8 @@ import meta from '../oyun.config.json';
 import { DigScene } from './scenes/DigScene';
 import { digSkin } from './art/skin';
 import { SCENES } from './scenes/keys';
+import { DuelScene } from './scenes/DuelScene';
+import { HallScene } from './scenes/HallScene';
 import { MapScene } from './scenes/MapScene';
 import { MenuScene } from './scenes/MenuScene';
 import { MuseumScene } from './scenes/MuseumScene';
@@ -19,7 +21,7 @@ void createGame({
   orientation: meta.orientation === 'landscape' ? 'landscape' : 'portrait',
   strings: STRINGS,
   textures: TEXTURES,
-  scenes: [MenuScene, DigScene, MuseumScene, RanksScene, MapScene, QuestsScene, SkillsScene],
+  scenes: [MenuScene, DigScene, MuseumScene, RanksScene, MapScene, QuestsScene, SkillsScene, HallScene, DuelScene],
   start: SCENES.menu,
   menu: SCENES.menu,
   theme: {

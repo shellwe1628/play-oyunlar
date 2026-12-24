@@ -15,6 +15,7 @@ import { lithKey } from '../art/lithology';
 import { shade } from '../art/fossils';
 import { addCardLife } from '../fx/CardLife';
 import { Helper } from '../fx/Helper';
+import { BoneFinds } from '../fx/BoneFind';
 import { rushClock, rushHaptic, sharpPips, travelDir, waitParts, weakRing } from '../fx/model';
 import { calmShake, countTo, edgeFlash, Motes } from '../fx/Motion';
 import { initSeen } from '../fx/seen';
@@ -28,7 +29,7 @@ import { WEEK_GRID, weekGrid } from './WeekCard';
 import { BAKED, bedTexture, ensureRelief } from '../art/skin';
 import { SCENES } from './keys';
 import { CARD_AT, Reveal } from './Reveal';
-import { big, capital, counted, fitText, fossilName, FrameBand, hitZone, luckLine, mult, oddsText, onPaper, outlined, slab } from './ui';
+import { big, capital, counted, fitText, fossilName, FrameBand, hitZone, luckLine, mult, newTag, oddsText, onPaper, outlined, slab } from './ui';
 
 const BLOCK_W = 460;
 /** `?fx=0` switches the presentation layer off (for on/off comparisons; web builds only, never a store build); gameplay is identical. */
@@ -98,6 +99,8 @@ export class DigScene extends OyunScene {
   private drawer!: Drawer;
   private pauseButton!: IconButton;
   private museumButton!: Button;
+  private boneFinds!: BoneFinds;
+  private boneTag: Phaser.GameObjects.Container | null = null;
   private upgradesButton!: Button;
   private boostButton!: Button;
   private scenery!: Scenery;
@@ -299,6 +302,20 @@ export class DigScene extends OyunScene {
       landed: (f) => this.onLanded(f),
       setSlowMo: (f) => (this.slowmo = f),
     });
+
+    this.boneFinds = new BoneFinds({
+      scene: this,
+      origin: () => ({ x: this.block.x, y: this.blockY }),
+      tray: () => ({ x: L.cx, bottom: this.drawer.open ? this.site.top + 24 : this.strip.y + 47 }),
+      target: () => ({ x: this.museumButton.x, y: this.museumButton.y }),
+      busy: () => this.reveal.busy !== null || this.ceremony !== null || this.tip !== null || this.popup !== null || this.rushCard !== null,
+      landed: () => {
+        this.markBones(true);
+        this.showTip('bone', this.t('tip.bone'));
+      },
+    });
+    this.boneTag = null;
+    this.markBones();
 
     if (this.sim.stats.taps === 0) {
       this.hint = outlined(this, L.cx, this.blockY, this.t('dig.hint'), 44, PALETTE.gold, 8).setDepth(50);
@@ -740,6 +757,11 @@ export class DigScene extends OyunScene {
           this.oyun.platform.track('goal_reached', { id: e.id });
           break;
         }
+        case 'bone':
+          this.boneFinds.show(e.bone);
+          this.ses.markDirty();
+          this.oyun.platform.track('bone_found', { skeleton: e.bone.skeleton, n: e.bone.found });
+          break;
         case 'rank':
           // after any goal notes from the same moment have had their say
           // shown at the next quiet moment, after any goal notes from the same moment
@@ -1157,7 +1179,8 @@ export class DigScene extends OyunScene {
     if (s.rushActive || !s.rushOpen || this.rushCard || this.rushAsk) return;
     if (this.reveal.blocking || this.popup || this.ceremony || this.dailyBox || this.travelling) return;
     if (!s.rushReady) {
-      this.note(this.t('rush.cool', { t: this.waitText(s.rushWait) }), { duration: 2200 });
+      const t = this.waitText(s.rushWait);
+      this.note(s.rushEvery === RUSH.cooldown ? this.t('rush.cool', { t }) : this.t('rush.coolGiant', { t, h: mult(this, s.rushEvery / 3600) }), { duration: 2200 });
       return;
     }
     // never on one stray tap: the card says what a rush is and what rests, then one tap starts it
@@ -1179,7 +1202,7 @@ export class DigScene extends OyunScene {
     const rushTaps = Math.max(1, Math.ceil(s.rushHp / s.digPower));
     const lines: [string, number, number][] = [
       [this.t('rush.ask.title'), 54, PALETTE.ink],
-      [this.t('rush.ask.time', { s: RUSH.seconds }), 32, PALETTE.ink],
+      [this.t('rush.ask.time', { s: this.sim.rushSeconds }), 32, PALETTE.ink],
       [this.t('rush.ask.luck', { n: mult(this, s.luck) }), 30, PALETTE.luckInk],
       [this.t('rush.ask.taps', { a: counted(this, 'n.taps', normalTaps), b: counted(this, 'n.taps', rushTaps) }), 28, PALETTE.inkSoft],
       [this.t('rush.ask.rest'), 26, PALETTE.inkSoft],
@@ -1272,7 +1295,7 @@ export class DigScene extends OyunScene {
       tierPattern(this, ['medium', 'heavy']);
       const title = outlined(this, L.cx, top + 86, this.t('rush.title'), 64, 0xf2bd45, 12).setDepth(332);
       fitText(title, L.width - 60);
-      const sub = outlined(this, L.cx, top + 142, this.t('rush.sub', { s: RUSH.seconds }), 28, 0xffffff, 6).setDepth(332);
+      const sub = outlined(this, L.cx, top + 142, this.t('rush.sub', { s: this.sim.rushSeconds }), 28, 0xffffff, 6).setDepth(332);
       fitText(sub, BLOCK_W - 10);
       this.juice.pop(title, 0.3, 360);
       this.tweens.add({ targets: [title, sub], alpha: 0, delay: 1200, duration: 400, onComplete: () => {
@@ -1288,7 +1311,7 @@ export class DigScene extends OyunScene {
     const s = this.sim;
     const b = this.rushButton;
     const active = s.rushActive;
-    const clock = rushClock(s.rushLeft);
+    const clock = rushClock(s.rushLeft, s.rushSeconds);
     const wait = active || !s.rushOpen || s.rushReady ? '' : this.waitText(s.rushWait);
     const key = `${s.rushOpen}|${active}|${s.rushReady}|${clock.seconds}|${wait}`;
     if (key !== b.key) {
@@ -1784,6 +1807,17 @@ export class DigScene extends OyunScene {
     this.setUnseen(found.filter((id) => !seen.has(id)).length);
   }
 
+  /** "New bone" on the Museum button as long as a found bone waits for its place in the hall. */
+  private markBones(pop = false): void {
+    const waits = this.sim.looseBones > 0;
+    if (!waits) return;
+    if (!this.boneTag) {
+      this.boneTag = newTag(this, -78, -56, this.t('hall.newBone'));
+      this.museumButton.add(this.boneTag);
+    }
+    if (pop && !this.oyun.reducedMotion) this.juice.pop(this.museumButton, 1.08, 240);
+  }
+
   private setUnseen(n: number): void {
     const grew = n > this.unseen;
     this.unseen = n;
@@ -2171,6 +2205,7 @@ export class DigScene extends OyunScene {
     this.updateWeak();
     this.checkChallenges();
     this.refreshRush(real);
+    this.boneFinds.update();
     if (this.tip && this.time.now > this.tip.until) this.closeTip();
     const b = this.sim.block;
     this.block.animate(real, b.kind === 'unstable' && b.timer > 0 ? 1 - b.timer / 6 : 0, this.sim.combo);
@@ -2519,6 +2554,10 @@ export class DigScene extends OyunScene {
       week: { ...s.week },
       cores: s.cores,
       skills: { ...s.skills },
+      looseBones: s.looseBones,
+      boneTag: this.boneTag !== null,
+      boneShowing: this.boneFinds.showing,
+      trace: s.boneTrace(s.layer).state,
       ceremony2: this.ceremony ? 'rank' : this.dailyBox ? 'daily' : null,
       /** Anything covering the dig that a tap would close or that swallows taps. */
       overlay: this.ceremony ? 'rank' : this.dailyBox ? 'daily' : this.popup ? 'offline' : this.rushCard ? 'rush' : this.rushAsk ? 'rushAsk' : this.reveal.blocking ? 'grand' : null,

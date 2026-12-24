@@ -1,4 +1,4 @@
-import { cssColor, label, platePoints, shade, touchHitSize, type OyunScene } from '@oyun/core';
+import { cssColor, label, platePoints, shade, skinImage, touchHitSize, type OyunScene } from '@oyun/core';
 import Phaser from 'phaser';
 import { TIERS, type Fossil, at } from '../sim/data';
 import type { FindSource } from '../sim/dig';
@@ -16,6 +16,11 @@ export function big(scene: OyunScene, n: number): string {
 }
 
 /** "1 in 250" / "250'de 1". */
+/** A whole number in full, grouped the language's way: 1.240 / 1,240 (scores people compare). */
+export function whole(scene: OyunScene, n: number): string {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, lang(scene) === 'tr' ? '.' : ',');
+}
+
 export function oddsText(scene: OyunScene, odds: number): string {
   return scene.t('odds.line', { n: formatOddsNumber(odds, lang(scene)) });
 }
@@ -253,4 +258,12 @@ export function luckLine(scene: OyunScene, source: FindSource, luck: number): st
 /** "1 tap" / "3 taps" (Turkish has one form): a counted noun with its number. */
 export function counted(scene: OyunScene, base: string, n: number): string {
   return scene.t(countKey(base, n), { n: big(scene, n) });
+}
+
+/** A small red label stuck on the edge of a button ("New bone"), nodding now and then. */
+export function newTag(scene: OyunScene, x: number, y: number, text: string): Phaser.GameObjects.Container {
+  const t = label(scene, 0, -1, text, { size: 23, color: 0xffffff });
+  const c = scene.add.container(x, y, [skinImage(scene, 0, 0, Math.round(t.width) + 26, 36, PALETTE.coral), t]).setAngle(1.5);
+  if (!scene.oyun.reducedMotion) scene.tweens.add({ targets: c, angle: -1.5, scale: 1.04, duration: 520, yoyo: true, repeat: -1, repeatDelay: 900, ease: 'Sine.easeInOut' });
+  return c;
 }

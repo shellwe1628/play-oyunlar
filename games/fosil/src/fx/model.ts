@@ -103,9 +103,9 @@ export function sharpPips(streak: number): number {
 }
 
 /** The rush clock: whole seconds shown, the share of the ring left, and the last-10-seconds pulse. */
-export function rushClock(left: number): { seconds: number; share: number; last: boolean } {
+export function rushClock(left: number, total: number = RUSH.seconds): { seconds: number; share: number; last: boolean } {
   const l = Math.max(0, left);
-  return { seconds: Math.ceil(l), share: Math.min(1, l / RUSH.seconds), last: l > 0 && l <= 10 };
+  return { seconds: Math.ceil(l), share: Math.min(1, l / total), last: l > 0 && l <= 10 };
 }
 
 /** A wait as hours / minutes / seconds, the largest unit that is not zero first (rounded up). */

@@ -1,7 +1,8 @@
 import type { OyunContext } from '@oyun/core';
-import type { PauseReason } from '@oyun/core/pure';
+import { watchChallenges, type Challenge, type PauseReason } from '@oyun/core/pure';
 import { gameSave } from './save';
 import { awayCredit } from './sim/clock';
+import { DUEL_MODE } from './sim/duel';
 import { DigSim, type Find, type OfflineHaul, type SimEvent } from './sim/dig';
 
 /** Write at most this often while digging (ms); important events write immediately. */
@@ -53,6 +54,8 @@ export class Session {
   pendingQuiet = 0;
   /** Sim events (goals, rank-ups, relics…) that happened off the dig screen, replayed there. */
   pendingEvents: SimEvent[] = [];
+  /** A challenge link the app was opened with, waiting for the menu (never shown over a dig). */
+  pendingChallenge: Challenge | null = null;
   private bootClaimed = false;
   /** Times the menu has been shown this app start (the first one never gets an interstitial). */
   menuVisits = 0;
@@ -62,6 +65,10 @@ export class Session {
     this.sim = new DigSim(oyun.rng.int(1, 2 ** 31 - 1), store.data);
     // weak spots only come and go while the dig screen shows (it says so itself, see DigScene)
     this.sim.setWatching(false);
+    // (a mode this version does not know cannot be played: leave it)
+    watchChallenges('fosil', (c) => {
+      if (c.mode === DUEL_MODE) this.pendingChallenge = c;
+    });
     // Closing the tab or the app must lose nothing.
     const bye = (): void => void this.flush();
     window.addEventListener('pagehide', bye);
@@ -125,7 +132,7 @@ export class Session {
   /** A find made off the dig screen: save it now and queue its reveal. */
   queueEvents(events: readonly SimEvent[]): void {
     // only what deserves a moment on the dig screen; transient ones (fever, chain) are dropped
-    for (const e of events) if (e.kind === 'quest' || e.kind === 'rank' || e.kind === 'relic') this.pendingEvents.push(e);
+    for (const e of events) if (e.kind === 'quest' || e.kind === 'rank' || e.kind === 'relic' || e.kind === 'bone') this.pendingEvents.push(e);
   }
 
   queueFind(f: Find): void {

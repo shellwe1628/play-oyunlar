@@ -82,7 +82,7 @@ export function ensureRelief(scene: Phaser.Scene): string {
   return RELIEF_KEY;
 }
 
-function rough(ctx: Ctx, w: number, h: number, alpha: number, shift = 0): void {
+export function rough(ctx: Ctx, w: number, h: number, alpha: number, shift = 0): void {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(-shift, -shift * 0.7);
@@ -104,7 +104,7 @@ function outline(ctx: Ctx, x: number, y: number, w: number, h: number, r: number
   ctx.closePath();
 }
 
-function vertical(ctx: Ctx, y0: number, y1: number, stops: readonly (readonly [number, string])[]): CanvasGradient {
+export function vertical(ctx: Ctx, y0: number, y1: number, stops: readonly (readonly [number, string])[]): CanvasGradient {
   const g = ctx.createLinearGradient(0, y0, 0, y1);
   for (const [t, c] of stops) g.addColorStop(t, c);
   return g;

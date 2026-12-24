@@ -46,6 +46,7 @@ import {
 import { claimBonus, claimSlot, CHALLENGE_RULES, defaultChallenges, refreshChallenges, sanitizeChallenges, trackChallenges, challengeMetrics, type ChallengePeriod, type ChallengeSave } from './challenges';
 import { cooldown } from './clock';
 import { effectiveLuck, layerFossils, LUCKY_TIER, rollFossil, rollRare } from './loot';
+import { BONES, bonesLoose, bonesMissing, defaultBones, giantBonus, placeBone, rollBone, sanitizeBones, SKELETONS, skeletonDone, skeletonOf, TRACE_FULL, traceIn, type BoneFind, type BoneId, type BoneSave, type SkeletonId } from './skeletons';
 import { coresEarned, coresSpent, sanitizeSkills, skillCost, skillLevel, skillOpen, SKILLS, skillStep, type SkillId, type SkillLevels } from './skills';
 
 /** A weak spot on the block face (0..1 of its width and height) and the seconds it stays. */
@@ -196,6 +197,10 @@ export interface DigSave {
   rush: RushState;
   /** Daily and weekly challenges (sim/challenges.ts). */
   challenges: ChallengeSave;
+  /** Bones of the giants: found, placed, and the time since the last one (sim/skeletons.ts). */
+  bones: BoneSave;
+  /** The 60 second challenge dig (sim/duel.ts): own best and digs played. Nothing else of it counts here. */
+  duel: { best: number; plays: number };
 }
 
 export type BlockKind = 'normal' | 'vein' | 'unstable' | 'twin' | 'golden' | 'cavein' | 'boss' | 'pressure' | 'meteor' | 'echo';
@@ -261,6 +266,8 @@ export function defaultSave(): DigSave {
     weak: { in: -1, gap: WEAK.minGap, spot: null, cell: -1, streak: 0, hits: 0, rng: 0 },
     rush: { left: 0, blocks: 0, dust: 0, rolls: 0, found: {}, fresh: [], held: null, best: 0, count: 0, readyAt: 0, seen: 0, rng: 0 },
     challenges: defaultChallenges(),
+    bones: defaultBones(),
+    duel: { best: 0, plays: 0 },
   };
 }
 
@@ -285,7 +292,8 @@ export type SimEvent =
   | { kind: 'settled' }
   | { kind: 'pity' }
   | { kind: 'quest'; id: string; dust: number }
-  | { kind: 'rank'; rank: number };
+  | { kind: 'rank'; rank: number }
+  | { kind: 'bone'; bone: BoneFind };
 
 export interface Find {
   fossil: Fossil;
@@ -491,6 +499,8 @@ export function sanitizeSave(raw: Partial<DigSave> | undefined): DigSave {
   d.drill.fuel = Math.min(d.drill.fuel, drillFuelMax(d.skills));
   d.drill.ext = Math.min(d.drill.ext, drillExtMax(d.skills));
   d.challenges = sanitizeChallenges(raw.challenges);
+  d.bones = sanitizeBones(raw.bones);
+  d.duel = { best: int(raw.duel?.best, 0, 0xfffff), plays: int(raw.duel?.plays) };
   // a meteor block shows its star core, never a weak spot (as when one is drawn in play)
   if (d.block.kind === 'meteor' && d.weak.spot) {
     d.weak.spot = null;
@@ -561,6 +571,17 @@ export function migrateV3(old: unknown): unknown {
   return { ...rest, week: sanitizeWeek({ last: daily?.day, claimed: daily?.streak }) };
 }
 
+/**
+ * Save v4 → v5: the giants. Everything is kept, and a dig that has already begun starts with a bone
+ * trace in the ground, so its first bone comes within the first blocks.
+ */
+export function migrateV4(old: unknown): unknown {
+  if (!old || typeof old !== 'object') return old;
+  const o = old as Partial<DigSave>;
+  const begun = num(o.stats?.taps) > 0 || num(o.stats?.rolls) > 0;
+  return { ...o, bones: { ...defaultBones(), ...(begun ? { since: TRACE_FULL } : {}) } };
+}
+
 const drillFuelMax = (l: SkillLevels): number => DRILL.fuel + skillStep(l, 'drill-fuel');
 const drillExtMax = (l: SkillLevels): number => DRILL.extMax + skillStep(l, 'drill-heat');
 
@@ -600,6 +621,8 @@ export class DigSim {
    */
   private readonly weakRng: Rng;
   private readonly rushRng: Rng;
+  /** Bones too: whether and which, and nothing else, ever draws from it. */
+  private readonly boneRng: Rng;
   /** The result of a rush that just ended, until the scene takes it. */
   private rushDone: RushResult | null = null;
   /** True while a hit is applied to the block set aside by a rush (the assistant, time away). */
@@ -619,9 +642,11 @@ export class DigSim {
     this.rng = createRng(seed);
     this.weakRng = this.rng.fork('weak');
     this.rushRng = this.rng.fork('rush');
+    this.boneRng = this.rng.fork('bones');
     if (this.s.rng !== 0) this.rng.setState(this.s.rng);
     if (this.s.weak.rng !== 0) this.weakRng.setState(this.s.weak.rng);
     if (this.s.rush.rng !== 0) this.rushRng.setState(this.s.rush.rng);
+    if (this.s.bones.rng !== 0) this.boneRng.setState(this.s.bones.rng);
     // A brand-new dig shows its first glint early so players meet it; later ones come every 20-40 s.
     const fresh = this.s.stats.rolls === 0 && this.s.stats.taps === 0;
     if (this.s.glintIn < 0 && !this.s.glint) this.s.glintIn = fresh ? GLINT.first : this.nextGlintGap();
@@ -636,9 +661,17 @@ export class DigSim {
   get weakSpot(): Readonly<WeakSpot> | null {
     return this.s.weak.spot;
   }
-  /** Damage multiplier a precise hit deals right now (×4, +0.5 per precise hit in a row, up to ×6). */
+  /** Damage multiplier a precise hit deals right now (×4, +0.5 per precise hit in a row, up to ×6; a finished long-neck adds 1). */
   get weakMult(): number {
-    return Math.min(WEAK.maxMult, WEAK.mult + WEAK.step * this.s.weak.streak);
+    return Math.min(WEAK.maxMult, WEAK.mult + WEAK.step * this.s.weak.streak) + giantBonus(this.s.bones, 'sharp');
+  }
+  /** Seconds from one rush to the next. */
+  get rushEvery(): number {
+    return RUSH.cooldown - giantBonus(this.s.bones, 'again');
+  }
+  /** What the first precise hit of a row deals. */
+  get weakStart(): number {
+    return WEAK.mult + giantBonus(this.s.bones, 'sharp');
   }
   /** Precise hits in a row (no spot left to expire between them). */
   get sharpEye(): number {
@@ -660,6 +693,10 @@ export class DigSim {
   }
   get rushActive(): boolean {
     return this.s.rush.left > 0;
+  }
+  /** Seconds a rush lasts for this player. */
+  get rushSeconds(): number {
+    return RUSH.seconds + giantBonus(this.s.bones, 'rush');
   }
   /** Seconds left of the rush in progress. */
   get rushLeft(): number {
@@ -704,6 +741,50 @@ export class DigSim {
   /** Hits on rush blocks, as opposed to hits on the block a rush has set aside. */
   private get rushing(): boolean {
     return this.s.rush.left > 0 && !this.onAside;
+  }
+
+  // ---------------------------------------------------------------- bones of the giants
+
+  get bones(): Readonly<BoneSave> {
+    return this.s.bones;
+  }
+  /** Found bones waiting to be put in place, all skeletons together. */
+  get looseBones(): number {
+    return SKELETONS.reduce((n, s) => n + bonesLoose(this.s.bones, s.id).length, 0);
+  }
+  /**
+   * The ground of `layer` right now: `done` = all its bones are found, `trace` = every broken block
+   * has a 1 in BONES.odds chance of a bone, else `wait` = seconds of play until the next trace.
+   */
+  boneTrace(layer = this.s.layer): { state: 'done' | 'trace' | 'wait'; wait: number; odds: number } {
+    const s = skeletonOf(layer);
+    const b = this.s.bones;
+    if (bonesMissing(b, s.id).length === 0) return { state: 'done', wait: 0, odds: BONES.odds };
+    return traceIn(b, layer) ? { state: 'trace', wait: 0, odds: BONES.odds } : { state: 'wait', wait: s.gap - b.since, odds: BONES.odds };
+  }
+  /** Put a found bone in place. A finished skeleton gives its bonus from this moment on. */
+  placeBone(id: SkeletonId, bone: BoneId): { done: boolean } | null {
+    const r = placeBone(this.s.bones, id, bone);
+    return r && { done: r.done };
+  }
+  /** Its coming alive has been shown (or skipped). */
+  wake(id: SkeletonId): void {
+    const g = this.s.bones.giants[id];
+    if (g && skeletonDone(this.s.bones, id)) g.awake = true;
+  }
+
+  // ---------------------------------------------------------------- the 60 second challenge
+
+  get duel(): Readonly<DigSave['duel']> {
+    return this.s.duel;
+  }
+  /** Keep the score of a finished challenge dig. True when it is a new best. */
+  noteDuel(score: number): boolean {
+    this.s.duel.plays += 1;
+    const best = int(score, 0, 0xfffff);
+    if (best <= this.s.duel.best) return false;
+    this.s.duel.best = best;
+    return true;
   }
 
   // ---------------------------------------------------------------- new systems (read)
@@ -989,13 +1070,13 @@ export class DigSim {
     return (1 + this.collectionPower) * this.pickMult;
   }
 
-  /** Luck before combo: upgrade × set bonuses × skill tree × rewarded boost. */
+  /** Luck before combo: upgrade × set bonuses × skill tree × finished skeletons × rewarded boost. */
   get baseLuck(): number {
     return this.luckNoBoost * (this.s.boost > 0 ? LUCK_BOOST.mult : 1);
   }
 
   private get luckNoBoost(): number {
-    return UPGRADES.luck.effect(this.s.levels.luck) * this.bonus('luck') * (1 + skillStep(this.s.skills, 'luck-base'));
+    return UPGRADES.luck.effect(this.s.levels.luck) * this.bonus('luck') * giantBonus(this.s.bones, 'luck') * (1 + skillStep(this.s.skills, 'luck-base'));
   }
 
   get comboMult(): number {
@@ -1035,14 +1116,14 @@ export class DigSim {
     return this.offlineCapWith(UPGRADES.offline.effect(this.s.levels.offline));
   }
 
-  /** Offline cap for a given upgrade base (seconds), with set bonuses and the 2 h hard cap. */
+  /** Offline cap for a given upgrade base (seconds), with set bonuses and the 2 h hard cap (a finished plesiosaur counts on top of it). */
   offlineCapWith(base: number): number {
-    return Math.min(OFFLINE.maxCap, base + this.bonus('offlineCap') + skillStep(this.s.skills, 'helper-cap'));
+    return Math.min(OFFLINE.maxCap, base + this.bonus('offlineCap') + skillStep(this.s.skills, 'helper-cap')) + giantBonus(this.s.bones, 'cap');
   }
 
   /** Share of its active rate the assistant keeps while you are away. */
   get offlineEfficiency(): number {
-    return OFFLINE.efficiency + skillStep(this.s.skills, 'helper-away');
+    return OFFLINE.efficiency + skillStep(this.s.skills, 'helper-away') + giantBonus(this.s.bones, 'away');
   }
 
   /** Set-bonus multiplier on the assistant's speed. */
@@ -1224,6 +1305,7 @@ export class DigSim {
     // during a rush the glint timer holds; the assistant works on the block that was set aside
     const rushing = this.s.rush.left > 0;
     this.s.stats.playSeconds += dt;
+    this.s.bones.since = Math.min(TRACE_FULL, this.s.bones.since + dt);
     // fever: when it ends the combo drops back
     if (this.s.fever > 0) {
       this.s.fever = Math.max(0, this.s.fever - dt);
@@ -1315,7 +1397,7 @@ export class DigSim {
         out.finds.push(...r.extra);
         if (aside) {
           // the block on screen did not break, and what the next set-aside block is stays unannounced
-          for (const e of r.events) if (e.kind === 'quest' || e.kind === 'rank' || e.kind === 'pity' || e.kind === 'fragment' || e.kind === 'relic') out.events.push(e);
+          for (const e of r.events) if (e.kind === 'quest' || e.kind === 'rank' || e.kind === 'pity' || e.kind === 'fragment' || e.kind === 'relic' || e.kind === 'bone') out.events.push(e);
           if (both) {
             const h = this.hit('assistant', this.baseLuck);
             if (h.find) out.finds.push(h.find);
@@ -1518,6 +1600,11 @@ export class DigSim {
     this.s.dust += dust;
     out.dust = dust;
     if (rushing) this.s.rush.dust += dust;
+    // the bones of the giants: every block that breaks while you play, rubble and rush blocks too
+    if (source !== 'offline') {
+      const bone = rollBone(this.s.bones, layer, this.boneRng);
+      if (bone) out.events.push({ kind: 'bone', bone });
+    }
     if (b.kind === 'cavein') {
       // rubble: no fossil, just dust
       this.newBlock(out.events);
@@ -1642,20 +1729,20 @@ export class DigSim {
   // ---------------------------------------------------------------- Dig Rush
 
   /**
-   * Start a rush on the current layer: RUSH.seconds of blocks at RUSH.hp of the normal health.
+   * Start a rush on the current layer: `rushSeconds` of blocks at RUSH.hp of the normal health.
    * The block being dug is set aside and comes back afterwards. False when it is not ready.
    */
   startRush(): boolean {
     if (!this.rushReady) return false;
     const r = this.s.rush;
     r.held = { block: { ...this.s.block }, damage: this.s.damage };
-    r.left = RUSH.seconds;
+    r.left = this.rushSeconds;
     r.blocks = 0;
     r.dust = 0;
     r.rolls = 0;
     r.found = {};
     r.fresh = [];
-    r.readyAt = r.seen + RUSH.cooldown * 1000;
+    r.readyAt = r.seen + this.rushEvery * 1000;
     this.rushDone = null;
     this.s.damage = 0;
     this.newBlock();
@@ -1768,7 +1855,7 @@ export class DigSim {
 
   /**
    * Expedition: once the deepest layer is open, restart from Topsoil. Kept: the museum, set
-   * bonuses, relics, records, achievements, the skill tree and the calendar. Gained: +60% dig power and dust, forever.
+   * bonuses, relics, records, achievements, the giants and their bones, the skill tree and the calendar. Gained: +60% dig power and dust, forever.
    */
   expedition(): boolean {
     if (!this.canExpedition) return false;
@@ -1877,6 +1964,7 @@ export class DigSim {
     this.s.rng = this.rng.getState();
     this.s.weak.rng = this.weakRng.getState();
     this.s.rush.rng = this.rushRng.getState();
+    this.s.bones.rng = this.boneRng.getState();
   }
 }
 

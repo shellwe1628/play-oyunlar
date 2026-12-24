@@ -12,9 +12,10 @@ import type { PauseReason } from '@oyun/core/pure';
 import { addCardLife } from '../fx/CardLife';
 import { calmShake, countTo, fillBar, Motes } from '../fx/Motion';
 import { Particles } from '../fx/Particles';
+import { boneTexture } from '../fx/Skeleton';
 import { initSeen, markSeen } from '../fx/seen';
 import { SCENES } from './keys';
-import { big, fitText, fossilName, hitZone, mult, oddsText, onPaper, page, rarityCard, slab } from './ui';
+import { big, fitText, fossilName, hitZone, mult, oddsText, onPaper, page, newTag, rarityCard, slab } from './ui';
 
 
 const CARD_W = 322;
@@ -33,7 +34,7 @@ const FX_KEY = 'oyun:fosil:fx-sets';
 /**
  * The museum: one grid per layer with silhouettes for undiscovered fossils, the printed odds,
  * copies found, grade, and set progress with its bonus. Test actions: tab {layer}, open {index},
- * close, back.
+ * close, back, hall.
  */
 export class MuseumScene extends OyunScene {
   private confetti!: Particles;
@@ -47,6 +48,8 @@ export class MuseumScene extends OyunScene {
   private bonusText!: Phaser.GameObjects.Text;
   private detail: Phaser.GameObjects.Container | null = null;
   private backButton!: Button;
+  private hallButton!: Button;
+  private boneTag: Phaser.GameObjects.Container | null = null;
   private hall!: ReturnType<typeof page>;
   private gridKey = '';
   private motes!: Motes;
@@ -104,12 +107,23 @@ export class MuseumScene extends OyunScene {
     this.bonusText = label(this, L.cx, L.top + SET_Y + 42, '', { size: 28, color: PALETTE.mist, wrap: L.width - 80 });
 
     this.grid = this.add.container(0, 0);
-    this.backButton = button(this, L.cx, L.bottom - 70, this.t('museum.back'), () => this.goTo(SCENES.dig), { width: 380, height: 104, fontSize: 44 });
+    this.hallButton = button(this, L.cx - 172, L.bottom - 70, this.t('hall.enter'), () => this.goTo(SCENES.hall), { width: 316, height: 104, fontSize: 42, variant: 'secondary', icon: boneTexture(this, 'rex', 'skull').key, iconSize: 84 });
+    this.backButton = button(this, L.cx + 172, L.bottom - 70, this.t('museum.back'), () => this.goTo(SCENES.dig), { width: 316, height: 104, fontSize: 44 });
+    this.boneTag = null;
+    this.markBones();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => ses.flush());
     this.drawTabs();
     this.drawGrid(true);
     // dust in the daylight, drifting up past the cases
     this.motes = new Motes(this, { x: L.left + 10, y: L.top + 130, w: L.right - L.left - 20, h: L.bottom - L.top - 260, count: 14, colors: [PALETTE.sand, 0xffffff], alpha: 0.5, scale: [0.2, 0.5], rise: -12, depth: 5 });
+  }
+
+  /** Bones waiting to be put in place: a tag on the way to the Hall of Giants. */
+  private markBones(): void {
+    const n = this.sim.looseBones;
+    if ((n > 0) === (this.boneTag !== null)) return;
+    this.boneTag?.destroy();
+    this.boneTag = n > 0 ? newTag(this, this.hallButton.x + 60, this.hallButton.y - 57, this.t('hall.newBone')).setDepth(120) : null;
   }
 
   /** Set completion gets its own celebration the first time you see the finished shelf. */
@@ -166,6 +180,7 @@ export class MuseumScene extends OyunScene {
       if (r.finds.some((f) => f.isNew)) this.drawTabs(false);
     }
     ses.queueEvents(r.events);
+    if (r.events.length) this.markBones();
     ses.autosave();
   }
 
@@ -454,6 +469,7 @@ export class MuseumScene extends OyunScene {
       ui: {
         cards: this.grid.list.filter((o): o is Phaser.GameObjects.Container => o instanceof Phaser.GameObjects.Container).map((c) => ({ x: Math.round(c.x), y: Math.round(c.y) })),
         back: { x: Math.round(this.backButton.x), y: Math.round(this.backButton.y) },
+        hall: { x: Math.round(this.hallButton.x), y: Math.round(this.hallButton.y) },
       },
     };
   }
@@ -466,6 +482,7 @@ export class MuseumScene extends OyunScene {
       open: (p: unknown) => this.openDetail(at(layerFossils(this.tab), typeof p === 'number' ? p : 0)),
       close: () => this.closeDetail(),
       back: () => this.backButton.fire(),
+      hall: () => this.hallButton.fire(),
     };
   }
 }

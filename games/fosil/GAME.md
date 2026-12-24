@@ -602,3 +602,60 @@ the luck used.
 **Weekly gifts** (`weekly.ts` in core, `WEEK_GIFTS`): once per calendar day, 20 / 30 / 40 / 60 / 75 / 90 /
 120 blocks of dust, with 1, 1 and 5 cores on days 3, 5 and 7, and ×2 luck. A missed day does not reset
 the week; setting the clock back gives nothing.
+
+## Built: giants and challenge round (1.2)
+
+**Hall of Giants** (`sim/skeletons.ts` pure, `art/giants.ts` + `art/carve.ts` + `art/shape.ts` drawing,
+`fx/Skeleton.ts` rig, `scenes/HallScene.ts`; entry: Museum → "Devler"). Six skeletons, 46 named bones, every
+layer belongs to exactly one:
+| skeleton | layers | bones | wait to the next trace | bonus for good |
+|---|---|---|---|---|
+| Mammoth | Topsoil, Ice Age | 7 | 150 s | assistant works at +10 points while you are away (50 → 60 %) |
+| T. rex | Cretaceous | 8 | 240 s | Dig Rush +10 s |
+| Plesiosaur | Deep Sea, First Seas, Abyssal Trench | 7 | 360 s | +20 min of time away counts (on top of the cap) |
+| Brachiosaurus | Coal Swamp, Amber Forest | 8 | 420 s | weak-spot hits start at ×5, not ×4 (top ×7) |
+| Pteranodon | Salt Caves, Crystal Geode, Magma Vents | 7 | 480 s | a Dig Rush every 2.5 h, not 3 |
+| Rift Serpent | Star Crater, Time Rift | 9 | 600 s | luck ×1.1 (through `baseLuck`, so the chip stays true) |
+
+*Honesty.* While a bone trace is in the ground every block that breaks while you play (finger, assistant,
+rush, rubble) has a flat **1 in 12** chance of a bone; luck does not change it, and the text says so. Only
+missing bones can come up, each equally likely, so there are no duplicates and no dead rolls. After a bone the
+next trace needs its wait in seconds of *play*; the hall shows the countdown. Time away finds no bones and the
+offer is never sold. Own rng stream (`rng.fork('bones')`): loot, seeds and the stream tests did not move.
+Bones, skeletons and bonuses survive expeditions.
+
+*Pacing* (scripted players, `tests/unit/skeletons-pacing.test.ts`, targets copied from `pacing.test.ts`): first
+bone at 1.6 min (median), for a save from before 1.2 a trace waits at once. A player who goes back for
+bones finishes the Mammoth after 0.3 h, T. rex 0.8, Plesiosaur 1.5, Brachiosaurus 2.5, Pteranodon 3.4-4.5 and the
+Serpent around the first expedition (11-12 h casual). First expedition with skeletons 4.5-5.3 h fast, 10.1-11.9 h
+casual (windows 4-6.5 and 10-13.5). Bonuses on power, dust, assistant speed, early luck and glint
+time were tried and dropped: each pushed the casual player with the skill tree under 10 h. The scripted players
+do not aim at weak spots and start no rushes, so those three bonuses are not in these numbers.
+
+*Assembly.* Found bones lie on the shelf; dragged near their chalk outline (150 px) or simply tapped they lock
+in with weight, dust, a clack and a haptic knock; dropped elsewhere they slide back. The last bone starts the
+coming alive (about 9 s, a tap skips it): rattle, sink, wires snap, stand up, shake off the dust, call, a walk (swim,
+flight) out of the hall and back in; the serpent stays and its amber heart flares. Afterwards it breathes on
+its plinth and answers a tap. `awake` is saved when it begins, so it plays once. Reduced motion: no scene, just the
+light and the title. Bones are painted within a few ms per frame, the bay in view first.
+
+*Finding one* (`fx/BoneFind.ts`): the bone leaps out of the block, lies for 1.7 s on a paper tag at the last-find
+strip (whose, which, 1 in 12) and flies into the Museum button, which keeps a "Yeni kemik" tag until every bone is
+placed (also on the menu's Museum drawer and on "Devler"). Nothing blocks the dig; it waits while a rare find
+has the strip. There is no progress hint on the dig screen: at 360x640 there is no free room.
+
+**Challenge a friend** (`sim/duel.ts` pure, `scenes/DuelScene.ts`, core `challenge.ts`, mode 0). 60 seconds on the
+link's seed with one kit for everybody; nothing of the save goes in, only the own best comes out (no dust,
+fossils or records, because a code can be forged). The seed fixes the layer, every block, golden blocks (1 in 12,
+three fossils), where weak spots come and the draw waiting in each block; the draw becomes a fossil at the luck
+you have when you break it, on the layer's own table. 10 points a block, a fossil 3 × √odds (1 in 100: 30,
+1 in 10,000: 300). A hit on the mark deals ×6 and adds ×0.25 luck up to ×4; a missed mark starts that over.
+The clock starts with the first tap. Medians of scripted players: 717 (slow, careless), 991 (quick), 1,001 (sharp),
+1,317 (both). A friend's link shows a card at the menu only (`Session.pendingChallenge`); the result says beaten by
+n, level, or n short. Text uses full numbers here ("1.240"), never "1,24B".
+
+**Save v5** (`migrateV4`): adds `bones {since, giants, rng}` and `duel {best, plays}`; nothing else changes.
+Test hooks: museum `act('hall')`; hall `pick/place/skip/poke/dig/back`; menu `act('duel')`, `act('dare')`; duel
+`start/tap/tapSpot/advance/share/retry/menu`. `tests/e2e/devler.spec.ts` drags and taps bones by real touch, wakes
+a skeleton, plays a challenge from `?k=CODE` and checks at 390x844 and 360x640 in both languages that no text
+covers another. Bundle 513/550 KB gz.

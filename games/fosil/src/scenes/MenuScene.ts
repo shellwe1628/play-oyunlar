@@ -1,5 +1,5 @@
 import { badge, type Button, button, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, skinImage, STORE_BUILD, vibrateButton } from '@oyun/core';
-import { storeReviewUrl, type PauseReason } from '@oyun/core/pure';
+import { challengeSeed, storeReviewUrl, type Challenge, type PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { badgeKey } from '../art/badges';
 import { addCardLife, amberLife } from '../fx/CardLife';
@@ -14,9 +14,10 @@ import { at, FOSSIL_BY_ID, FOSSILS, LAYERS, RANKS, TIERS, type Fossil } from '..
 import { LITH } from '../art/lithology';
 import { BAKED, CARVED_PAD, carvedText, cloudTexture, skyTexture, strataTexture } from '../art/skin';
 import { fossilKey, FRAME, PALETTE } from '../textures';
+import { SFX } from '../sfx';
 import { SCENES } from './keys';
 import { today } from './progress';
-import { big, fitText, fossilName, hitZone, oddsText, onPaper, outlined, engraved } from './ui';
+import { big, fitText, fossilName, hitZone, newTag, oddsText, onPaper, outlined, engraved, whole } from './ui';
 
 /** Linear mix of two 0xRRGGBB colours. */
 function mix(a: number, b: number, t: number): number {
@@ -50,7 +51,7 @@ interface Cloud {
  * grid, holds your rarest find under a work light with a brass museum plaque; then one big
  * golden Play slab and two specimen drawers: Museum and Ranks; under them a small Privacy link
  * (the policy page in the system browser, App Store 5.1.1 / Play user data policy).
- * Test actions: play, museum, ranks.
+ * Test actions: play, museum, ranks, map, quests, skills, duel, dare {false = not now}.
  */
 export class MenuScene extends MenuShell {
   protected readonly playScene = SCENES.dig;
@@ -67,6 +68,8 @@ export class MenuScene extends MenuShell {
   private privacyAt = { x: 0, y: 0 };
   private questsAt = { x: 0, y: 0 };
   private skillsAt = { x: 0, y: 0 };
+  private duelAt = { x: 0, y: 0 };
+  private dare: { score: number; seed: number; play: Button; later: Button } | null = null;
 
   constructor() {
     super(SCENES.menu);
@@ -81,6 +84,7 @@ export class MenuScene extends MenuShell {
     this.beat = 0;
     this.clouds = [];
     this.motes = [];
+    this.dare = null;
     // the museum's "New!" ribbons start counting from here (see fx/seen.ts)
     initSeen(this.oyun, FOSSILS.filter((f) => sim.discovered(f.id)).map((f) => f.id));
 
@@ -124,6 +128,8 @@ export class MenuScene extends MenuShell {
     this.ranksX = Math.round(rightX);
     this.museumButton = this.drawer(leftX, cardsY, cardW, cardH, this.t('museum.title'), () => this.goTo(SCENES.museum), motion, -1);
     this.fillMuseum(this.museumButton, cardW, found, sim.layer);
+    // a bone waits for its place in the Hall of Giants
+    if (sim.looseBones > 0) this.museumButton.put([newTag(this, cardW / 2 - 82, -cardH / 2 + 2, this.t('hall.newBone'))]);
     this.ranksButton = this.drawer(rightX, cardsY, cardW, cardH, this.t('menu.ranks'), () => this.goTo(SCENES.ranks), motion, 1);
     this.fillRanks(this.ranksButton, cardW, sim.rank, sim.score.total);
 
@@ -140,6 +146,7 @@ export class MenuScene extends MenuShell {
     // daily and weekly quests, in the sky under the map (clear of the title and its tag line)
     this.drawQuestsButton(L.left + 68, L.top + 290);
     this.drawSkillsButton(L.left + 184, L.top + 290);
+    this.drawDuelButton(L.right - 192, L.top + 290);
     vibrateButton(this, L.right - 76, L.top + 290, 88).setDepth(50);
     // back on the menu after digging: a natural break (an interstitial only every ~15-20 min of play)
     // (not on the first menu after the app starts)
@@ -185,6 +192,47 @@ export class MenuScene extends MenuShell {
     const sim = session(this.oyun).sim;
     this.skillsAt = { x, y };
     this.skyButton(x, y, this.add.image(0, 0, 'ico-core').setScale(1.3), 'sk.menu', sim.canLearnAny ? '!' : '', () => this.openSkills());
+  }
+
+  /** The 60 second dig to dare a friend with: two crossed picks. */
+  private drawDuelButton(x: number, y: number): void {
+    this.duelAt = { x, y };
+    const art = this.add.container(0, -4, [-1, 1].map((k) => this.add.image(k * 9, 2, 'pick-3').setScale(k * 0.38, 0.38).setAngle(k * -8)));
+    this.skyButton(x, y, art, 'duel.menuButton', '', () => this.openDuel());
+  }
+
+  private openDuel(): void {
+    this.goTo(SCENES.duel, { seed: challengeSeed(this.oyun.rng.int(0, 2 ** 31 - 1)) });
+  }
+
+  /** The app was opened with a friend's link: the score to beat, play or not now. */
+  private showDare(c: Challenge): void {
+    const L = this.layout;
+    const h = 560;
+    const box = this.add.container(0, 0).setDepth(900);
+    const dim = this.add.rectangle(L.cx, L.height / 2, L.width + 60, L.height + 60, 0x0a0502, 0.74).setInteractive();
+    const p = this.add.container(L.cx, L.cy);
+    const score = label(this, 0, 6, whole(this, c.score), { size: 104, color: PALETTE.glint, display: true });
+    p.add([
+      skinImage(this, 0, 0, 620, h, PALETTE.paper),
+      fitText(label(this, 0, -h / 2 + 68, this.t('duel.link.title'), { size: 44, color: PALETTE.ink, display: true }), 560),
+      fitText(label(this, 0, -h / 2 + 128, this.t('duel.link.text'), { size: 29, color: PALETTE.inkSoft }), 560),
+      skinImage(this, 0, 4, 540, 156, 0x3a291d, 'face'),
+      fitText(score, 500),
+      label(this, 0, 116, this.t('duel.link.ask'), { size: 32, color: PALETTE.ink }),
+    ]);
+    const by = L.cy + h / 2 - 76;
+    const close = (): void => {
+      this.dare = null;
+      box.destroy();
+    };
+    const later = button(this, L.cx - 146, by, this.t('duel.link.later'), close, { width: 278, height: 104, fontSize: 34, variant: 'secondary' });
+    const play = button(this, L.cx + 146, by, this.t('duel.link.play'), () => this.goTo(SCENES.duel, { seed: c.seed, target: c.score }), { width: 278, height: 104, fontSize: 44 });
+    box.add([dim, p, later, play]);
+    this.dare = { score: c.score, seed: c.seed, play, later };
+    this.oyun.audio.playPreset(SFX.gong, { pitch: 5, volume: 0.6 });
+    this.oyun.platform.haptic('medium');
+    if (!this.oyun.reducedMotion) this.juice.pop(p, 0.84, 280);
   }
 
   private openSkills(): void {
@@ -290,13 +338,14 @@ export class MenuScene extends MenuShell {
     g.fillStyle(0x7a4b2a, 1).fillEllipse(376, surfaceY + 2, 110, 40);
     g.fillStyle(0x9b6a3f, 1).fillEllipse(370, surfaceY - 4, 76, 24);
     // survey stake with a flag
-    const sx = 486;
+    // (it flies to the left: the Challenge button hangs in the sky on the right)
+    const sx = 440;
     g.fillStyle(0x8a5a35, 1).fillRect(sx - 4, surfaceY - 110, 8, 116);
     g.fillStyle(PALETTE.shadow, 0.4).fillEllipse(sx, surfaceY + 6, 34, 10);
     const flag = this.add.graphics().setDepth(-14);
-    flag.fillStyle(PALETTE.coral, 1).fillTriangle(0, 0, 0, 40, 58, 20);
-    flag.fillStyle(0xffffff, 0.25).fillTriangle(0, 0, 0, 14, 26, 9);
-    flag.setPosition(sx + 4, surfaceY - 108);
+    flag.fillStyle(PALETTE.coral, 1).fillTriangle(0, 0, 0, 40, -58, 20);
+    flag.fillStyle(0xffffff, 0.25).fillTriangle(0, 0, 0, 14, -26, 9);
+    flag.setPosition(sx - 4, surfaceY - 108);
     if (motion) this.tweens.add({ targets: flag, scaleX: 0.78, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // the assistant, digging on the menu at its own rhythm
     this.helper = new Helper(this, 300, surfaceY + 4, 1, this.chips, { x: 356, y: surfaceY - 4 }, 20);
@@ -543,6 +592,12 @@ export class MenuScene extends MenuShell {
       if (cl.c.x > width + 120) cl.c.x = -120;
     }
     for (const m of this.motes) m.update(dt);
+    const ses = session(this.oyun);
+    if (ses.pendingChallenge && !this.dare) {
+      const c = ses.pendingChallenge;
+      ses.pendingChallenge = null;
+      this.showDare(c);
+    }
     if (!this.helper || !this.chips) return;
     this.beat += dt;
     if (this.beat > 0.9) {
@@ -574,6 +629,8 @@ export class MenuScene extends MenuShell {
       map: () => this.openMap(),
       quests: () => this.openQuests(),
       skills: () => this.openSkills(),
+      duel: () => this.openDuel(),
+      dare: (p) => (p === false ? this.dare?.later : this.dare?.play)?.fire(),
     };
   }
 
@@ -587,7 +644,8 @@ export class MenuScene extends MenuShell {
       score: sim.score.total,
       rank: sim.rank,
       // where the buttons sit once the entrance settles (logical px), for real-touch tests
-      ui: { play: pos(this.playButton), museum: { x: this.museumX, y: Math.round(this.museumButton?.y ?? 0) }, ranks: { x: this.ranksX, y: Math.round(this.ranksButton?.y ?? 0) }, map: { ...this.mapAt }, privacy: { ...this.privacyAt }, quests: { ...this.questsAt }, skills: { ...this.skillsAt } },
+      ui: { play: pos(this.playButton), museum: { x: this.museumX, y: Math.round(this.museumButton?.y ?? 0) }, ranks: { x: this.ranksX, y: Math.round(this.ranksButton?.y ?? 0) }, map: { ...this.mapAt }, privacy: { ...this.privacyAt }, quests: { ...this.questsAt }, skills: { ...this.skillsAt }, duel: { ...this.duelAt }, dare: this.dare ? { play: pos(this.dare.play), later: pos(this.dare.later) } : null },
+      dare: this.dare ? { score: this.dare.score, seed: this.dare.seed } : null,
     };
   }
 }

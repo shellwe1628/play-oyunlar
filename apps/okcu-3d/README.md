@@ -116,6 +116,13 @@ the rivals and the red and blue pair from the existing parts. `Game.startRun({ d
 picture (`pullAt` in `ui/hud.ts`). `?duel=0 … 4|two` opens one as a test run. `window.__okcu3d` has
 `duelShot()` (the shot that would hit now), `duelArcher(side)` and `freeze(on)` (stops the clock for a picture).
 
+**Arena** (rules: `games/okcu/src/sim/arena.ts`; the duel page's third tab): `ui/arena/index.ts` is the lobby and
+the match's hooks, `ui/arena/field.ts` the sideways field (aiming, power-ups, plates, result), `view/arenacam.ts` its
+camera, `match/match.ts` a match against the computer or over the line. The app stays upright: `stage.landscape(true)`
+turns the page by CSS and the player turns the phone. `?arena=0 … 3` starts one against the computer,
+`?server=ws://127.0.0.1:8787` uses a server on this machine (`apps/online`). `window.__okcu3d.arenaPlan(skill)`
+is the shot a computer of that skill would take now.
+
 **Challenge a friend** (`ui/challenge.ts`; links and codes: `packages/core/src/challenge.ts`): the Events
 tab's red button starts a run on a new seed, a link (`?k=CODE` in the browser) shows its card once the title is
 free. `Game.startRun({ challenge: { seed, target } })`; such a run has no bank (`main.ts`).

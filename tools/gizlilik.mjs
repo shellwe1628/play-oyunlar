@@ -14,13 +14,16 @@
 //   verify), the age question on Android only (online.ts asksAge: Play Games is not started before
 //   a 13+ answer, tools/aab/playgames.mjs removes its launch-time init provider), Game Center
 //   without an age question, the developer's name, the support page.
+// 2026-12-25 (1.3): live matches over the match server (apps/online): a random key per match, a name
+//   from fixed word lists, moves and scores; rooms deleted after the match, addresses only for the
+//   rate limit, no log.
 // When a build changes what it collects or which services it talks to, change TEXT below, re-run,
 // and update the Play Data safety form and the App Store Connect App Privacy answers.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from './template.mjs';
 
-const EFFECTIVE = { tr: '24 Aralık 2026', en: '24 December 2026' };
+const EFFECTIVE = { tr: '25 Aralık 2026', en: '25 December 2026' };
 /** Developer contact e-mail shown on every page (the App Store support URL needs a way to reach the developer). */
 const CONTACT = 'emirhancin28@gmail.com';
 /** Who makes the games (App Store 1.5 / Play developer information). */
@@ -42,10 +45,10 @@ const TEXT = {
     effective: `Yürürlük tarihi: ${EFFECTIVE.tr}`,
     adsSummary: ' Ödüllü düğmeler yalnızca siz dokunduğunuzda, herkes için çocuklara yönelik ve kişiselleştirilmemiş ayarlarla bir Google AdMob reklamı gösterir; reklam kimliği kullanılmaz.',
     summary:
-      'Kısaca: oyunun kendisi hesap açtırmaz ve kişisel veri toplamaz; ilerlemeniz yalnızca cihazınızda kalır. İsteğe bağlı online sıralama Android\'de Google Play Games üzerinden, yalnızca yaş sorusuna 13 yaş ve üstü cevabından sonra; iPhone\'da Apple\'ın Game Center hizmeti üzerinden çalışır. O zaman en iyi skorlarınız Google\'a ya da Apple\'a gönderilir.',
+      'Kısaca: oyunun kendisi hesap açtırmaz ve kişisel veri toplamaz; ilerlemeniz yalnızca cihazınızda kalır. İsteğe bağlı online sıralama Android\'de Google Play Games üzerinden, yalnızca yaş sorusuna 13 yaş ve üstü cevabından sonra; iPhone\'da Apple\'ın Game Center hizmeti üzerinden çalışır. O zaman en iyi skorlarınız Google\'a ya da Apple\'a gönderilir. İsteğe bağlı canlı maçlarda hesap, gerçek ad ya da yazışma yoktur; maç bitince maçın bilgileri silinir.',
     sections: (n, id, ads) => [
       ['Kapsam ve geliştirici', `Bu politika <b>${n}</b> oyununun Google Play'deki Android uygulaması ve App Store'daki iPhone uygulaması için geçerlidir (ikisinin de kimliği <code>${id}</code>). Geliştirici: <b>${DEVELOPER}</b> (${listOf(names('tr'), 've')} oyunlarının geliştiricisi). İletişim: ${mail}.`],
-      ['Toplanan bilgiler', 'Oyunun kendi hesabı ya da kaydı yoktur. Oyun adınızı, e-posta adresinizi, konumunuzu, kişilerinizi, fotoğraflarınızı ya da reklam kimliğinizi (Android reklam kimliği, iOS reklam tanımlayıcısı) istemez ve okumaz. İstisnalar aşağıdaki isteğe bağlı online sıralama' + (ads ? ' ve ödüllü reklamlardır.' : 'dır.')],
+      ['Toplanan bilgiler', 'Oyunun kendi hesabı ya da kaydı yoktur. Oyun adınızı, e-posta adresinizi, konumunuzu, kişilerinizi, fotoğraflarınızı ya da reklam kimliğinizi (Android reklam kimliği, iOS reklam tanımlayıcısı) istemez ve okumaz. İsteğe bağlı online sıralama, canlı maçlar' + (ads ? ' ve ödüllü reklamlar' : '') + ' aşağıda ayrıca anlatılır.'],
       [
         'Online sıralama: Android\'de yaş sorusu',
         'Rütbeler ekranındaki küre düğmesi isteğe bağlı online sıralamayı açar. Android\'de ilk açılışta, internete bir şey gitmeden önce doğum yılınız bir kez sorulur. Doğum yılı saklanmaz; cihazda yalnızca cevabın kategorisi (13 yaş ve üstü ya da değil) tutulur. Google Play Games, uygulama açılırken değil, ancak 13 yaş ve üstü cevabından sonra başlatılır. <b>13 yaşından küçükler için</b> online sıralama o kurulumda kalıcı olarak kapanır ve ekranda "Online sıralama 13 yaş ve üstü oyuncular içindir." yazar: Google Play Games hiç başlatılmaz, giriş yapılmaz ve hiçbir skor gönderilmez. Online sıralamayı hiç açmazsanız da hiçbir şey gönderilmez.',
@@ -59,14 +62,18 @@ const TEXT = {
         `iPhone uygulamasında online sıralama Apple'ın Game Center hizmetini kullanır ve ayrı bir yaş sorusu yoktur: Game Center Apple'ın kendi hizmetidir ve çocuklarınki dahil bütün Game Center hesaplarını Apple'ın kurallarına göre yönetir (örneğin ebeveynler Ekran Süresi ile Game Center'ı kısıtlayabilir). Oyun Game Center'ı yalnızca online sıralama panelinde Giriş yap'a dokunduğunuzda başlatır (bir kez giriş yaptıktan sonra sonraki açılışlarda da); cihazda Game Center'a giriş yaptıysanız Apple sizi tanır, yapmadıysanız Apple'ın kendi giriş ekranı açılır. Giriş yapıldığında oyun, ${n} sıralama tablolarına en iyi skorlarınızı (yukarıdaki oyun sayıları) gönderir. Apple bunları Game Center hesabınız ve takma adınızla birlikte saklar ve Game Center ayarlarınıza göre diğer oyunculara sıralama tablolarında gösterir. Oyun Apple'dan yalnızca takma adınızı ve kendi sıra ve skorunuzu alır. Bu işlem Apple'ın gizlilik politikasına tabidir; Game Center'ı iPhone'un Ayarlar &rarr; Game Center bölümünden yönetebilir ya da kapatabilirsiniz. Skorlar reklam için kullanılmaz.`,
       ],
       [
+        'Canlı maçlar (1.3 sürümünden itibaren)',
+        'İnternetteki bir rakiple ya da oda koduyla bir arkadaşınızla oynamak isteğe bağlıdır; bilgisayara karşı oynarken internete bir şey gitmez. Canlı maçta oyun, geliştiricinin <b>Cloudflare</b> üzerinde çalışan maç sunucusuna bağlanır ve yalnızca şunları gönderir: o maç için üretilen rastgele bir anahtar, oyundaki hazır kelime listelerinden seçilen takma ad (örneğin "Uçan Tilki") ve kıyafet, maçtaki hamleleriniz ya da puanınız ve hazır kısa sözlerden seçtikleriniz. Rakibiniz bunlardan yalnızca takma adı, kıyafeti, hamleleri ve hazır sözleri görür. <b>Hesap yoktur, kendi adınızı yazamazsınız, serbest yazışma yoktur.</b> Sunucu maçın bilgilerini yalnızca maç sürerken tutar ve maç bitince siler; aynı anda ne kadar bağlantı açıldığını sınırlamak için IP adresinizi anlık olarak kullanır, saklamaz ve bir kaydını tutmaz. Cloudflare, bağlantıyı taşımak ve korumak için IP adresini kendi gizlilik politikasına göre işler. Bağlantı şifrelidir. Takma adınız ve galibiyet sayınız yalnızca cihazınızda durur.',
+      ],
+      [
         'Cihazınızda saklananlar',
         `Oyun ilerlemeniz ve ses ayarınız, uygulamanın kendi yerel depolamasında (WebView "local storage") <b>yalnızca cihazınızda</b> tutulur; uygulama bunları hiçbir sunucuya göndermez. Android'de uygulama, bulut yedeklemesini ve cihazdan cihaza aktarımı kendi verileri için kapatır, yani Google Drive yedeğine de yeni telefona aktarıma da girmez. iPhone'da bu veriler, açıksa cihazın kendi yedeğine (iCloud Yedekleme ya da bilgisayar yedeği) öteki uygulama verileriyle birlikte girebilir; bu yedek sizin Apple hesabınızda ya da bilgisayarınızdadır ve geliştirici ona erişemez. Uygulamayı kaldırmak hepsini siler; Android'de Ayarlar &rarr; Uygulamalar &rarr; ${n} &rarr; Depolama &rarr; Verileri temizle de siler.`,
       ],
       [
         'İnternet ve izinler',
-        'Oyunun bütün dosyaları uygulamanın içindedir ve oyun çevrimdışı çalışır; oyunun kendisi internete istek göndermez. İnternete yalnızca Google Play Games ya da Game Center (online sıralamayı kullanırsanız)' +
-          (ads ? ' ve Google AdMob (ödüllü bir reklam açtığınızda)' : '') +
-          ' bağlanır. ' +
+        'Oyunun bütün dosyaları uygulamanın içindedir ve oyun çevrimdışı çalışır. İnternete yalnızca şunlar bağlanır: Google Play Games ya da Game Center (online sıralamayı kullanırsanız), maç sunucusu (canlı maç açarsanız)' +
+          (ads ? ', Google AdMob (ödüllü bir reklam açtığınızda)' : '') +
+          '; iPhone\'da oyun ayrıca yeni bir sürüm çıkıp çıkmadığını App Store\'a sorar. ' +
           (ads
             ? 'Android uygulamasının bildirdiği izinlerin tamamı şunlardır: INTERNET ve ACCESS_NETWORK_STATE (internete bağlanmak ve bağlantı olup olmadığını görmek), WAKE_LOCK ve FOREGROUND_SERVICE (Google\'ın reklam kütüphanesinin kullandığı WorkManager bileşeninin eklediği teknik izinler), <code>com.android.vending.CHECK_LICENSE</code> (Google Play\'in uygulamanın Play\'den kurulduğunu denetlemesi) ve yalnızca uygulamanın kendisinin kullanabildiği iç izin <code>DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</code>. Bunların hiçbiri sizden onay istemez; oyunun kendine ait bir arka plan hizmeti ya da bildirimi yoktur. Reklam kimliği izni (AD_ID) ve Privacy Sandbox reklam izinleri kaldırılmıştır. '
             : 'Android uygulaması INTERNET iznini (ve online sıralama için ağ durumunu görme iznini) bildirir; bunun dışında yalnızca uygulamanın kendisinin kullanabildiği bir iç izin vardır. Bunların hiçbiri sizden onay istemez. ') +
@@ -78,7 +85,7 @@ const TEXT = {
             'Oyundaki ödüllü düğmeler (köşesinde <b>▶ REKLAM</b> yazar) yalnızca siz dokunduğunuzda Google AdMob’dan bir reklam gösterir; reklamı sonuna kadar izlerseniz ödülü alırsınız, kapatırsanız almazsınız. Oyunun başka hiçbir yerinde reklam yoktur. Uygulama, <b>bütün oyuncular için</b> reklam isteklerini çocuklara yönelik olarak işaretler (çocuklara yönelik işlem etiketi, rıza yaşının altında etiketi, en fazla "G" içerik düzeyi). Bu yüzden reklamlar herkes için kişiselleştirilmemiştir ve yeniden hedefleme yapılmaz. Uygulama Android reklam kimliğini (AD_ID izni kaldırılmıştır) ve iOS reklam tanımlayıcısını (IDFA) kullanmaz, izleme izni istemez ve sizi başka uygulama ya da sitelerde izlemez. Android\'de Google\'ın reklam kütüphanesi, yalnızca aynı geliştiricinin uygulamalarıyla sınırlı bir tanımlayıcı olan <b>uygulama seti kimliğini</b> (app set ID) analiz ve sahtekârlığı önleme için kullanır. Reklamı göstermek için Google ayrıca cihaz bilgisi (model, işletim sistemi sürümü, dil), IP adresi (yaklaşık konum çıkarılabilir), uygulama bilgisi ve reklamla etkileşim (gösterim, dokunma) ile tanılama bilgilerini reklamı sunmak, ölçmek, sahtekârlığı önlemek ve hataları ayıklamak için işler; bu bilgiler aktarım sırasında şifrelenir. Bu işlem Google’ın gizlilik politikasına ve çocuklara yönelik reklam isteklerine ilişkin kurallarına tabidir. Geliştirici AdMob’da yalnızca toplu reklam istatistiklerini görür. Uygulamada ayrı bir analitik yazılımı yoktur.',
           ]
         : ['Analitik ve reklam', 'Uygulamada analitik, reklam ya da izleme yazılımı (SDK) yoktur. Oyun içindeki "ödül" düğmeleri bu sürümde reklam göstermeden ödülü hemen verir.'],
-      ['Paylaşım', 'Hiçbir bilgi satılmaz. Online sıralamayı kullanan oyuncuların skorları Android\'de Google Play Games\'e, iPhone\'da Game Center\'a gönderilir ve sıralama tablolarında diğer oyunculara görünür' + (ads ? '; ödüllü bir reklam açtığınızda yukarıdaki reklam bilgileri Google AdMob’a gider' : '') + '; bunun dışında hiçbir bilgi kimseyle paylaşılmaz.'],
+      ['Paylaşım', 'Hiçbir bilgi satılmaz. Online sıralamayı kullanan oyuncuların skorları Android\'de Google Play Games\'e, iPhone\'da Game Center\'a gönderilir ve sıralama tablolarında diğer oyunculara görünür' + (ads ? '; ödüllü bir reklam açtığınızda yukarıdaki reklam bilgileri Google AdMob’a gider' : '') + '; canlı maçta takma adınızı ve hamlelerinizi rakibiniz görür; bunun dışında hiçbir bilgi kimseyle paylaşılmaz.'],
       ['Meydan okuma bağlantıları', '"Meydan oku" düğmesi, telefonunuzun kendi paylaşma penceresini açar; kime göndereceğinizi siz seçersiniz. Bağlantıda yalnızca oyun modu, bölümün üretildiği sayı ve skorunuz vardır; adınız ya da sizinle ilgili başka bir bilgi yoktur. Bağlantının açtığı sayfa hiçbir bilgi kaydetmez.'],
       [
         'Google Play ve App Store',
@@ -87,7 +94,7 @@ const TEXT = {
       [
         'Çocuklar',
         (ads ? 'Reklamlar herkes için çocuklara yönelik ve kişiselleştirilmemiş ayarlarla istenir (yukarıya bakın); bunun dışında uygulama' : 'Uygulama') +
-          ' çocuklardan hiçbir bilgi toplamaz ya da göndermez. Android\'de yaş sorusu 13 yaşından küçük bir oyuncu gösterirse online sıralama kapanır ve Google Play Games hiç başlatılmaz. iPhone\'da Game Center, çocuk hesaplarını Apple\'ın kurallarına göre yönetir. Oyunun geri kalanı her durumda aynen çalışır.',
+          ' çocuklardan hiçbir kişisel bilgi toplamaz ya da göndermez. Canlı maçlarda yazışma ve gerçek ad yoktur; oyuncular yalnızca hazır sözlerle selamlaşabilir. Android\'de yaş sorusu 13 yaşından küçük bir oyuncu gösterirse online sıralama kapanır ve Google Play Games hiç başlatılmaz. iPhone\'da Game Center, çocuk hesaplarını Apple\'ın kurallarına göre yönetir. Oyunun geri kalanı her durumda aynen çalışır.',
       ],
       [
         'Değişiklikler',
@@ -104,10 +111,10 @@ const TEXT = {
     effective: `Effective date: ${EFFECTIVE.en}`,
     adsSummary: ' The rewarded buttons show a Google AdMob ad only when you tap them, with child-directed, non-personalised settings for everyone; no advertising ID is used.',
     summary:
-      'In short: the game itself needs no account and collects no personal data; your progress stays on your device. The optional online ranking runs through Google Play Games on Android, only after a 13-or-over answer to the age question, and through Apple\'s Game Center on iPhone; then your best scores go to Google or to Apple.',
+      'In short: the game itself needs no account and collects no personal data; your progress stays on your device. The optional online ranking runs through Google Play Games on Android, only after a 13-or-over answer to the age question, and through Apple\'s Game Center on iPhone; then your best scores go to Google or to Apple. The optional live matches need no account and have no real names and no chat; a match\'s data is deleted after it.',
     sections: (n, id, ads) => [
       ['Scope and developer', `This policy applies to <b>${n}</b>: the Android app on Google Play and the iPhone app on the App Store (both with the id <code>${id}</code>). Developer: <b>${DEVELOPER}</b> (developer of ${listOf(names('en'), 'and')}). Contact: ${mail}.`],
-      ['Information collected', 'The game has no accounts or sign-up of its own. The game does not ask for or read your name, e-mail address, location, contacts, photos or advertising ID (the Android advertising ID or the iOS Identifier for Advertisers). The exceptions are the optional online ranking' + (ads ? ' and the rewarded ads below.' : ' below.')],
+      ['Information collected', 'The game has no accounts or sign-up of its own. The game does not ask for or read your name, e-mail address, location, contacts, photos or advertising ID (the Android advertising ID or the iOS Identifier for Advertisers). The optional online ranking, the live matches' + (ads ? ' and the rewarded ads' : '') + ' are described separately below.'],
       [
         'Online ranking: the age question on Android',
         'The globe button on the Ranks screen opens the optional online ranking. On Android, the first time, before anything goes online, it asks once for your year of birth. The year is not stored; only the answer\'s category (13 or over, or not) is kept on the device. Google Play Games is not started when the app opens, only after a 13-or-over answer. <b>For players under 13</b> online ranking is switched off for good on that install and the panel says "Online ranking is for players aged 13 and over.": Google Play Games is never started, there is no sign-in and no score is sent. If you never open online ranking, nothing is sent either.',
@@ -121,14 +128,18 @@ const TEXT = {
         `On iPhone, online ranking uses Apple's Game Center and there is no separate age question: Game Center is Apple's own service and handles every Game Center account, children's included, under Apple's rules (for example, parents can restrict Game Center with Screen Time). The game starts Game Center only when you tap Sign in in the online ranking panel (and, once you have signed in, at later launches); if you are already signed in to Game Center on the device, Apple recognises you, otherwise Apple's own sign-in screen opens. Once signed in, the game sends your best scores (the game numbers above) to the ${n} leaderboards. Apple stores them with your Game Center account and nickname and shows them to other players on the leaderboards according to your Game Center settings. The game receives from Apple only your nickname and your own rank and score. This processing is governed by Apple's privacy policy; you can manage or turn off Game Center in the iPhone's Settings &rarr; Game Center. Scores are not used for advertising.`,
       ],
       [
+        'Live matches (from version 1.3)',
+        'Playing a rival on the internet, or a friend with a room code, is optional; against the computer nothing goes online. In a live match the game connects to the developer\'s match server, which runs on <b>Cloudflare</b>, and sends only: a random key made for that match, a nickname picked from the game\'s fixed word lists (such as "Flying Fox") and a costume, your moves or score in the match, and the ready-made short phrases you tap. Of these your rival sees only the nickname, the costume, the moves and the phrases. <b>There is no account, you cannot type a name of your own, and there is no free chat.</b> The server keeps a match\'s data only while it is played and deletes it afterwards; it uses your IP address momentarily to limit how many connections are opened, and neither stores nor logs it. Cloudflare processes the IP address to carry and protect the connection under its own privacy policy. The connection is encrypted. Your nickname and your number of wins stay on your device only.',
+      ],
+      [
         'What is stored on your device',
         `Your game progress and your sound setting are kept in the app's own local storage (the WebView's "local storage") <b>on your device only</b>; the app sends them to no server. On Android the app turns off cloud backup and device-to-device transfer for its data, so they are neither copied to a Google Drive backup nor moved to a new phone. On iPhone they may be included, with other apps' data, in the device's own backup (iCloud Backup or a computer backup) if you have that turned on; that backup lives in your Apple account or on your computer and the developer cannot access it. Uninstalling the app deletes all of it; on Android, Settings &rarr; Apps &rarr; ${n} &rarr; Storage &rarr; Clear data does too.`,
       ],
       [
         'Internet and permissions',
-        'All of the game\'s files are inside the app and the game works offline; the game itself makes no requests to the internet. Only Google Play Games or Game Center (if you use online ranking)' +
-          (ads ? ' and Google AdMob (when you open a rewarded ad)' : '') +
-          ' go online. ' +
+        'All of the game\'s files are inside the app and the game works offline. Only these go online: Google Play Games or Game Center (if you use online ranking), the match server (if you open a live match)' +
+          (ads ? ', Google AdMob (when you open a rewarded ad)' : '') +
+          '; on iPhone the game also asks the App Store whether a new version is out. ' +
           (ads
             ? 'The Android app declares exactly these permissions: INTERNET and ACCESS_NETWORK_STATE (to go online and to see whether there is a connection), WAKE_LOCK and FOREGROUND_SERVICE (technical permissions added by the WorkManager component that Google\'s ad library uses), <code>com.android.vending.CHECK_LICENSE</code> (Google Play\'s check that the app was installed from Play) and the internal permission <code>DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION</code>, which no app other than this one can use. None of them needs your approval; the game runs no background service or notification of its own. The advertising ID permission (AD_ID) and the Privacy Sandbox ad permissions are removed. '
             : 'The Android app declares the INTERNET permission (and, for online ranking, the one to see the network state); besides that there is only an internal permission that no app other than this one can use. None of them needs your approval. ') +
@@ -140,7 +151,7 @@ const TEXT = {
             'The game’s rewarded buttons (marked <b>▶ AD</b> in the corner) show an ad from Google AdMob only when you tap them; watch it to the end and you get the reward, close it early and you do not. There are no ads anywhere else in the game. The app marks its ad requests as child-directed <b>for every player</b> (tag for child-directed treatment, tag for users under the age of consent, maximum content rating "G"). So ads are non-personalised for everyone and there is no remarketing. The app does not use the Android advertising ID (the AD_ID permission is removed) or the iOS Identifier for Advertisers (IDFA), does not ask for tracking permission and does not track you across other apps or websites. On Android, Google’s ad library uses the <b>app set ID</b>, an identifier limited to apps from the same developer, for analytics and fraud prevention. To show an ad, Google also processes device information (model, operating system version, language), IP address (from which an approximate location can be derived), app information, ad interactions (impressions, taps) and diagnostics to serve and measure ads, prevent fraud and debug; this information is encrypted in transit. This processing is governed by Google’s privacy policy and its rules for child-directed ad requests. The developer sees only aggregated ad statistics in AdMob. The app contains no separate analytics software.',
           ]
         : ['Analytics and ads', 'The app contains no analytics, advertising or tracking software (SDK). In this version the in-game "reward" buttons give their reward straight away without showing an ad.'],
-      ['Sharing', 'No information is sold. The scores of players who use online ranking go to Google Play Games on Android or Game Center on iPhone and are visible to other players on the leaderboards' + (ads ? '; when you open a rewarded ad, the ad information above goes to Google AdMob' : '') + '; apart from that no information is shared with anyone.'],
+      ['Sharing', 'No information is sold. The scores of players who use online ranking go to Google Play Games on Android or Game Center on iPhone and are visible to other players on the leaderboards' + (ads ? '; when you open a rewarded ad, the ad information above goes to Google AdMob' : '') + '; in a live match your rival sees your nickname and moves; apart from that no information is shared with anyone.'],
       ['Challenge links', 'The "Challenge" button opens your phone\'s own share sheet, and you choose who gets the link. The link holds only the game mode, the number the level is made from and your score; it has no name and nothing else about you. The page it opens stores nothing.'],
       [
         'Google Play and the App Store',
@@ -149,7 +160,7 @@ const TEXT = {
       [
         'Children',
         (ads ? 'Ads are requested with child-directed, non-personalised settings for everyone (see above); apart from that the app' : 'The app') +
-          ' collects and sends no information from children. On Android, if the age question shows a player under 13, online ranking is switched off and Google Play Games is never started. On iPhone, Game Center handles children\'s accounts under Apple\'s rules. The rest of the game works the same in every case.',
+          ' collects and sends no personal information from children. Live matches have no chat and no real names; players can only greet each other with ready-made phrases. On Android, if the age question shows a player under 13, online ranking is switched off and Google Play Games is never started. On iPhone, Game Center handles children\'s accounts under Apple\'s rules. The rest of the game works the same in every case.',
       ],
       [
         'Changes',

@@ -171,6 +171,7 @@ export class LobbyObject {
 export class RoomObject {
   private readonly lines: Lines<Seat | null>;
   private room: Room | RaceRoom | null = null;
+  private alarmAt = 0;
 
   constructor(private readonly ctx: CfState) {
     this.lines = new Lines(ctx);
@@ -195,7 +196,12 @@ export class RoomObject {
           if (ws) shut(ws);
         },
         save: (v) => void ctx.storage.put('room', v),
-        wake: (at) => void ctx.storage.setAlarm(at),
+        wake: (at) => {
+          // (setting an alarm counts as a row written, of which the free plan has a number a day)
+          if (at === this.alarmAt) return;
+          this.alarmAt = at;
+          void ctx.storage.setAlarm(at);
+        },
         drop: () => {
           this.room = null;
           void ctx.storage.deleteAlarm();
@@ -242,6 +248,7 @@ export class RoomObject {
     this.room?.closed(this.lines.id(ws));
   }
   alarm(): void {
+    this.alarmAt = 0;
     this.room?.alarm();
   }
 }

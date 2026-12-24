@@ -1,6 +1,18 @@
 # Durum
 
-Tarih: 2026-12-24, dal: `claude/intelligent-lamport-pqmifl` (hedefi `retention-gorevler`)
+Tarih: 2026-12-25, dal: `claude/intelligent-lamport-pqmifl` (hedefi `retention-gorevler`)
+
+## 1.3: canlı maçlar (hazırlanıyor, yayında değil)
+
+| Oyun | Yeni |
+|---|---|
+| Sallanan Okçular | Arena: yatay ekranda, uzak iki adada sırayla atış; her tur rüzgâr değişir, enerjiyle güçlendirme alınır |
+| Fosil Şansı | Canlı kazı yarışı: aynı zemin, aynı 60 saniye |
+| Kıvılcım | Canlı tırmanış: aynı kuyu, rakip hayalet olarak görünür, iki raunt alan kazanır |
+
+- Üçünde de hızlı eşleşme, oda koduyla arkadaş maçı ve dört seviyeli bilgisayar rakip. Hesap ve yazışma yok.
+- Sunucu `apps/online` (Cloudflare Workers). Henüz kurulmadı: adresi yokken yalnız bilgisayar rakipler görünür.
+- Yayına alma adımları ve sınırlar: `docs/production/canli-mac.md`.
 
 ## 1.2 güncellemesi
 

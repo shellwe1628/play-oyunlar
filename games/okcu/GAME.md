@@ -322,6 +322,20 @@ Multiplayer, more arenas, a story, weapon types other than the bow.
 - The economy test plays with both: level 10 after 3.24 h without ads and
   2.42 h with them (3.74 h and 2.63 h without the map and the gifts; the target stays 3 to 4 h).
 
+### Arena, the online match (the 3D build only, 1.3)
+
+- **Rules** (`src/sim/arena.ts`, the referee; pure, exact arithmetic only, so phone and server agree to the last
+  bit): two archers far apart, 1000 health, one turn each of 25 s: walk up to 60 px, buy power-ups, pull and let
+  go. The wind changes every turn. Head 260, body 170, leg 125; falling off the island loses.
+- **Power-ups**: four of eight are on offer each turn, bought with energy (2 a turn, 6 at most): heavy arrow,
+  triple, second shot, bomb, shield, still air, heal, ice. Damage fills the rage; full, the comet arrow is free.
+- **Fair start**: the first arrow counts half and the second archer starts with more energy. From shot 14 on
+  damage grows, after 32 shots the healthier one wins. Even over 500 computer matches.
+- **Stage** (`src/sim/arenaplay.ts`): acts each turn out with the ragdolls, then agrees with the referee again.
+- **Computer**: `BOTS`, four skills. **Rewards**: 10, 20, 35, 50 coins by skill, 60 online, within the duel's paid
+  wins of the day. Saved as `arsenal.duel.arena`, an added field.
+- The server is `apps/online`; the match on the phone `apps/okcu-3d/src/match`.
+
 ### Duel and "challenge a friend" (the 3D build only, 1.2)
 
 - **Duel** (`src/sim/duel.ts`; small hooks in world.ts, `createWorld({ duel })`): two archers on two

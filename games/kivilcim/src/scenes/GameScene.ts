@@ -6,16 +6,17 @@
  * The sim (src/sim) runs at a fixed 120 Hz; this scene feeds it the hold state, draws the
  * interpolated result and fires the juice. Test actions (web builds only, never in a store build):
  * hold, autopilot, start, tap, pause, home, continue, double, levels, skins, endless, daily, dive,
- * week, weekClaim.
+ * week, weekClaim, ghost, race, share, darePlay, dareLater.
  *
  * View twists (src/sim/twist.ts): the world layer sits in a `view` container that carries the
  * pose of the moment (flip, fold, lean, zoom); everything drawn at the spark goes through
  * toScreen(). The HUD and the cards never move. Presentation only: the sim is not told.
  */
 import { button, followsRealTime, iconButton, linkLabel, MAX_FRAME_MS, OyunScene, realTimeDelta, STORE_BUILD, toast, vibrateButton, type Button, type IconButton } from '@oyun/core';
-import { localDay, reviewMoment, storeReviewUrl, type Rng } from '@oyun/core/pure';
+import { challengeSeed, localDay, reviewMoment, shareChallenge, storeReviewUrl, type Rng } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { Music } from '../audio/Music';
+import { dareToTell, dareWaiting, takeDare } from '../dares';
 import { HoldInput } from '../input/HoldInput';
 import { fixTouchCancel } from '../input/touchCancelFix';
 import { Backdrop } from '../render/Backdrop';
@@ -27,6 +28,7 @@ import { ShaftView } from '../render/Shaft';
 import { ensureBadges, RANK_HEAT } from '../render/badges';
 import { Boss } from '../render/Boss';
 import { MechView } from '../render/MechView';
+import { DareCard } from '../render/DareCard';
 import { Fuse, FuseRing } from '../render/fuse';
 import { art, artImage, grain, noise, piece, printedPaper, rgba, rounded } from '../render/material';
 import { PowerView, type PowerFrame } from '../render/PowerView';
@@ -39,6 +41,7 @@ import { gameOnline, openOnline, PRIVACY_URL } from '../online';
 import { gameSave } from '../save';
 import { BEAT_PX, DT, MINI_R, SHAFT_W, SPARK_R, START_X } from '../sim/constants';
 import { calendarView, claimCalendar, WEEK_TRAIL } from '../sim/calendar';
+import { challengeOf, dareResult, isDareMode, type Dare } from '../sim/dare';
 import { EdgeQueue } from '../sim/input';
 import { buildEndless, dailyKey, dailySeed, DIVE_STREAM } from '../sim/endless';
 import { buildLevel, isBoss, LEVEL_COUNT, levelInfo, worldOf } from '../sim/levels';
@@ -52,9 +55,10 @@ import { COLOR_SHIFT_STYLES, TIERS, TRAILS } from '../sim/skins';
 import { sdf, segmentAt, TWIST_KINDS, wallXAt, type GateKind, type Track, type TwistKind } from '../sim/track';
 import { lookahead, mirrored, NORMAL_POSE, poseAt, poseMatrix, project, SPARK_Y, twistCues, viewRange, type Mat, type Pose, type Pt, type TwistCue } from '../sim/twist';
 import { ENDLESS_THEMES, GATE_COLORS, HEAT, PALETTE, PALETTES, type Palette } from '../textures';
-import { bigText, fitText, IconTile, inkText, MenuCard, Press, type MenuHit } from '../ui';
+import { bigText, fitText, IconTile, inkText, MenuCard, Press, TextPress, type MenuHit } from '../ui';
 import { Autopilot } from './autopilot';
 import { SCENES, UNLOCKED_KEY } from './keys';
+import { Rivals, type Passed } from './rivals';
 import { TRIAL_KEY } from './SkinsScene';
 
 export type Mode = 'level' | 'endless' | 'daily' | 'dive';
@@ -91,6 +95,8 @@ const NEXT_LOCK_MS = 700;
  * cap is used, because the build machine renders at ~5 fps and game time must follow the clock.
  */
 const PLAYER_FRAME_CAP_MS = 100;
+/** Save cue bit: "your ghost" has been explained (bits 0-13: mechanics and view twists). */
+const GHOST_CUE = 1 << 14;
 /** Endless milestones (m). */
 const MILESTONE_M = 250;
 
@@ -454,6 +460,21 @@ export class GameScene extends OyunScene {
   private weekCard: WeekCard | null = null;
   private powerView!: PowerView;
   private readonly pf: PowerFrame = { now: 0, pulse: 0, y: 0, below: 0, above: 0, taken: null, sx: 0, sy: 0, zoom: 1, upright: 1, shield: false, guard: 0, magnet: 0, slow: 0, magnetSecs: 0, slowSecs: 0, slowDepth: 0, reach: 0, live: false };
+  /** The player's own ghost, and the height marks in the shaft. */
+  private rivals!: Rivals;
+  private ghostTile!: IconTile;
+  /** Endless and Dive, ready screen: the record's own shaft with its ghost, and back to a new one. */
+  private raceBtn!: TextPress;
+  private raceIcon!: Phaser.GameObjects.Image;
+  private racing = false;
+  /** A passed ghost's words, while an explanation is up (they wait for it, briefly). */
+  private passWords: { text: string; until: number } | null = null;
+  private passShownAt = -1e9;
+  /** The friend's challenge being flown, and the card that offers one. */
+  private dare: Dare | null = null;
+  private dareCard: DareCard | null = null;
+  private shareBtn!: Button;
+  private titleAt = 0;
   private vibeBtn!: IconButton;
   private endlessTile!: MenuCard;
   private titleLevel!: Phaser.GameObjects.Text;
@@ -488,6 +509,10 @@ export class GameScene extends OyunScene {
     this.finishFly = [];
     this.signFuses = [];
     this.weekCard = null;
+    this.dareCard = null;
+    this.dare = null;
+    this.racing = false;
+    this.passWords = null;
     this.readyStars = [];
     this.calm = isCalm(this);
     this.frameA = 0;
@@ -542,6 +567,8 @@ export class GameScene extends OyunScene {
     this.view.add(this.world);
     this.shaft = new ShaftView(this, this.world);
     this.shaft.fx = this.fx;
+    this.rivals = new Rivals(this, this.shaft.under);
+    this.rivals.on = this.fx && save.ghost;
     this.edgeFx = new EdgeFx(this, this.world);
     this.mech = new MechView(this, this.world);
     this.mech.fx = this.fx;
@@ -941,6 +968,8 @@ export class GameScene extends OyunScene {
     this.weekMark = piece(this, 36, -36, 34, 34, 'hotlid');
     this.weekTile.add(this.weekMark);
     this.weekTile.setDepth(201);
+    this.ghostTile = new IconTile(this, L.left + 162, this.deckTop - 62, gameSave(this.oyun).data.ghost ? 'ic-ghost' : 'ic-ghost-off', () => this.menuGo(() => this.toggleGhost()));
+    this.ghostTile.setDepth(201);
 
     c.add([this.ringA, this.ringB, sign, this.titlePlate, play, deck, this.rankChip]);
     this.privacyLink = linkLabel(this, 0, this.deckTop - 34, this.t('core.privacy'), PRIVACY_URL, { size: 24, color: HEAT.text }).setDepth(201);
@@ -962,6 +991,110 @@ export class GameScene extends OyunScene {
       if (!muted) audio.play('pop');
     }, size);
     return btn;
+  }
+
+  // ───────────────────────────────────────────────────────────── ghost, challenges
+
+  private toggleGhost(): void {
+    const save = gameSave(this.oyun);
+    save.update((d) => void (d.ghost = !d.ghost));
+    const on = save.data.ghost;
+    this.rivals.on = this.fx && on;
+    this.ghostTile.setIcon(on ? 'ic-ghost' : 'ic-ghost-off');
+    toast(this, this.t(on ? 'ghost.on' : 'ghost.off'));
+  }
+
+  /** Best height in the mode being flown (m); 0 in levels. */
+  private get recordHeight(): number {
+    const d = gameSave(this.oyun).data;
+    if (this.mode === 'endless') return d.endlessBest;
+    if (this.mode === 'dive') return d.diveBest;
+    return this.mode === 'daily' && d.daily.date === this.dailyDate ? d.daily.best : 0;
+  }
+
+  /** The record run's shaft with its ghost, or a new shaft again. */
+  private toggleRace(): void {
+    if (this.phase !== 'ready' || !this.rivals.record(this.mode)) return;
+    this.racing = !this.racing;
+    this.loadTrack();
+    this.resetRun();
+    this.showPhase('ready');
+  }
+
+  /** Flown past the ghost, the record or a friend's height: one short beat beside the flight. */
+  private onPassed(what: Passed): void {
+    // the ghost of a level's best attempt dies where the best percentage does: one beat for both
+    const record = what === 'record' || (what === 'ghost' && this.mode === 'level' && this.runBest >= 0 && this.rivals.ghostEnd / this.track.length >= this.runBest / 100);
+    if (record && this.mode === 'level') this.runBest = -1;
+    const text = this.t(what === 'friend' ? 'dare.pass' : record ? 'hud.passBest' : 'ghost.pass');
+    this.passWords = { text, until: performance.now() + 1500 };
+    this.rimPulse(PALETTE.gold, 0.6);
+    this.oyun.audio.play('win', { volume: 0.6 });
+    this.oyun.platform.haptic('success');
+    this.juice.pop(this.pctText, 1.5);
+  }
+
+  /** The words of a pass, and the one-time line about the ghost, when the banner's place is free. */
+  private updateRivalWords(now: number): void {
+    const w = this.passWords;
+    // a banner that explains something (it has a second line) is left to be read first
+    if (w ? this.gateSub.alpha > 0.15 : this.gateText.alpha > 0.15) return;
+    if (w) {
+      this.passWords = null;
+      if (now < w.until) {
+        this.flashGateText(w.text, '', PALETTE.gold, 60);
+        this.passShownAt = now;
+      }
+      return;
+    }
+    const save = gameSave(this.oyun);
+    if (!this.rivals.inView || save.data.cues & GHOST_CUE) return;
+    save.update((d) => void (d.cues |= GHOST_CUE));
+    this.flashGateText(this.t('ghost.cue'), this.t('ghost.cueHint'), HEAT.ash, 56);
+    this.tweens.killTweensOf([this.gateText, this.gateSub]);
+    this.gateText.setScale(1);
+    this.tweens.add({ targets: [this.gateText, this.gateSub], alpha: 0, delay: 1900, duration: 300 });
+  }
+
+  /** A challenge that came in: its card at the title, a word about it on any other resting screen. */
+  private updateDares(now: number): void {
+    this.dareCard?.update(now);
+    if (!dareWaiting() || this.leaving) return;
+    if (this.phase !== 'title') {
+      if ((this.phase === 'ready' || (this.phase === 'dead' && this.shattered) || this.phase === 'finished') && dareToTell()) toast(this, this.t('dare.waits'), { position: this.layout.top + 200, duration: 2600 });
+      return;
+    }
+    if (now - this.titleAt < 500) return;
+    const d = takeDare();
+    if (!d) return;
+    this.weekCard?.hide();
+    this.dareCard?.close();
+    const card = new DareCard(this, d, () => {
+      card.close();
+      this.startDare(d);
+    }, () => card.close());
+    this.dareCard = card;
+    card.show();
+  }
+
+  /** Fly a friend's shaft (whatever is unlocked: this once, the shaft came as an invitation). */
+  private startDare(d: Dare): void {
+    if (this.leaving) return;
+    this.switchMode(d.mode, this.level, d);
+  }
+
+  /** Send this run's shaft and height to a friend. */
+  private async sendDare(): Promise<void> {
+    const height = Math.floor(this.sim.y / 10);
+    if (this.phase !== 'dead' || !isDareMode(this.mode)) return;
+    const { mode } = this;
+    this.oyun.platform.track('share', { mode });
+    const how = await shareChallenge(challengeOf({ mode, seed: this.endlessSeed, height }), this.t(mode === 'dive' ? 'dare.textDive' : 'dare.textEndless', { n: height }));
+    if (this.leaving || !this.scene.isActive()) return;
+    // clear of the result: over the button, or above a card that sits low
+    const position = this.deadLow ? this.layout.top + 210 : this.layout.bottom - 262;
+    if (how === 'copied') toast(this, this.t('dare.copied'), { position });
+    else if (how === 'unavailable') toast(this, this.t('dare.noShare'), { position });
   }
 
   // ───────────────────────────────────────────────────────────── weekly gifts
@@ -1027,7 +1160,7 @@ export class GameScene extends OyunScene {
   }
 
   private get titleParts(): Phaser.GameObjects.GameObject[] {
-    return [this.logoGroup, this.logoGlow, this.rankChip, this.titlePlate, this.playBtn, this.ringA, this.ringB, this.deck, this.weekTile, ...this.titleCards];
+    return [this.logoGroup, this.logoGlow, this.rankChip, this.titlePlate, this.playBtn, this.ringA, this.ringB, this.deck, this.weekTile, this.ghostTile, ...this.titleCards];
   }
 
   /** How far the spark has lit the logo, 0..1. */
@@ -1051,7 +1184,7 @@ export class GameScene extends OyunScene {
     this.titlePlate.setAlpha(1).setY(0);
     this.playBtn.setScale(1).setAlpha(1);
     this.deck.setY(0);
-    this.weekTile.setScale(1).setAlpha(1);
+    for (const b of [this.weekTile, this.ghostTile]) b.setScale(1).setAlpha(1);
     for (const r of [this.ringA, this.ringB]) r.setScale(RING).setAlpha(1);
     for (const card of this.titleCards) card.setScale(1).setAlpha(1);
     this.lightLogo(1);
@@ -1095,8 +1228,10 @@ export class GameScene extends OyunScene {
       card.setAlpha(0);
       tw.add({ targets: card, alpha: 1, duration: 180, delay: 160 + i * 40 });
     });
-    this.weekTile.setScale(0.3).setAlpha(0);
-    tw.add({ targets: this.weekTile, scale: 1, alpha: 1, duration: 260, delay: 320, ease: 'Back.easeOut' });
+    [this.weekTile, this.ghostTile].forEach((b, i) => {
+      b.setScale(0.3).setAlpha(0);
+      tw.add({ targets: b, scale: 1, alpha: 1, duration: 260, delay: 320 + i * 60, ease: 'Back.easeOut' });
+    });
   }
 
   /** Exit when a run (or a mode's ready screen) takes over: everything flies off, the ring blows out. */
@@ -1167,6 +1302,11 @@ export class GameScene extends OyunScene {
     this.breathe(tap);
     const tag = fitText(bigText(this, L.cx, tapY + 76, this.t('title.tagline'), 34), L.width - 140);
     body.add([...this.readyStars, this.readyTitle, this.readySub, tap, tag]);
+    this.raceBtn = new TextPress(this, L.cx, L.bottom - 150, 440, 88, '', 36, false, () => this.toggleRace());
+    this.raceBtn.label.setX(26);
+    this.raceIcon = this.add.image(-168, 0, 'ic-ghost').setScale(0.62).setTint(HEAT.text);
+    this.raceBtn.add(this.raceIcon);
+    c.add(this.raceBtn);
     this.readyUi = c;
   }
 
@@ -1206,8 +1346,11 @@ export class GameScene extends OyunScene {
     this.breathe(this.deadRetry);
     this.continueBtn = button(this, L.cx, L.bottom - 150, this.t('dead.continue'), () => void this.continueRun(), { width: 400, height: 108, fontSize: 38, variant: 'secondary', ad: true });
     this.continueBtn.add(this.add.image(-140, 0, 'ic-ad').setScale(0.6).setTint(HEAT.text));
+    // Endless and Dive have no continue: in its place, the run goes to a friend.
+    this.shareBtn = button(this, L.cx, L.bottom - 150, this.t('dare.send'), () => void this.sendDare(), { width: 400, height: 108, fontSize: 38, variant: 'secondary' });
+    this.shareBtn.add(this.add.image(-152, 2, 'ic-flag').setScale(0.56).setTint(HEAT.gold));
     // The card rides in a body that sits lower in Dive mode, clear of the spark near the top.
-    this.deadBody = this.add.container(0, 0, [band, this.deadBadge, this.deadPct, this.deadBar, this.deadBarBest, this.deadBarMark, this.deadBest, this.deadAttempt, this.deadRetry, this.continueBtn]);
+    this.deadBody = this.add.container(0, 0, [band, this.deadBadge, this.deadPct, this.deadBar, this.deadBarBest, this.deadBarMark, this.deadBest, this.deadAttempt, this.deadRetry, this.continueBtn, this.shareBtn]);
     c.add(this.deadBody);
     this.deadUi = c;
   }
@@ -1276,11 +1419,14 @@ export class GameScene extends OyunScene {
       if (this.mode === 'daily') {
         this.dailyDate = dailyKey(new Date());
         this.endlessSeed = dailySeed(this.dailyDate);
-      } else if (this.mode === 'dive') {
+      } else if (this.dare) this.endlessSeed = this.dare.seed;
+      else if (this.racing) this.endlessSeed = this.rivals.record(this.mode)?.seed ?? this.endlessSeed;
+      // Every seed is one a challenge code can carry, so any run can be sent to a friend.
+      else if (this.mode === 'dive') {
         // Dive has its own seed stream: flying it never changes which endless shafts come next.
-        this.endlessSeed = this.diveRng().int(1, 2 ** 31 - 1);
+        this.endlessSeed = challengeSeed(this.diveRng().int(1, 2 ** 31 - 1));
       } else {
-        this.endlessSeed = this.oyun.rng.int(1, 2 ** 31 - 1);
+        this.endlessSeed = challengeSeed(this.oyun.rng.int(1, 2 ** 31 - 1));
       }
       this.endlessSegments = 160;
       this.track = this.buildShaft();
@@ -1317,11 +1463,13 @@ export class GameScene extends OyunScene {
     this.music.theme = this.mode === 'level' ? levelInfo(this.level).theme : 4;
     const save = gameSave(this.oyun).data;
     this.attempts = this.mode === 'level' ? save.levels[this.level - 1]!.attempts : 0;
+    const { mode, endlessSeed: seed } = this;
+    this.rivals.load({ mode, level: this.level, date: this.dailyDate, seed, track: this.track, dare: this.dare, longer: (n) => this.buildShaft(160 * (n + 1)) });
   }
 
   /** The endless shaft of this seed so far. Powers hang in Endless and Dive, never in the daily. */
-  private buildShaft(): Track {
-    return buildEndless(this.endlessSeed, { segments: this.endlessSegments, dive: this.mode === 'dive', powers: this.mode !== 'daily' }).track;
+  private buildShaft(segments = this.endlessSegments): Track {
+    return buildEndless(this.endlessSeed, { segments, dive: this.mode === 'dive', powers: this.mode !== 'daily' }).track;
   }
 
   /** Palette themes an endless-style mode steps through. */
@@ -1492,7 +1640,10 @@ export class GameScene extends OyunScene {
   }
 
   private resetRun(): void {
-    this.sim = this.mode === 'endless' || this.mode === 'dive' ? new RunSim(this.track, { power: powerLevels(gameSave(this.oyun).data) }) : new RunSim(this.track);
+    const power = isDareMode(this.mode) ? powerLevels(gameSave(this.oyun).data) : undefined;
+    this.sim = new RunSim(this.track, power ? { power } : {});
+    this.rivals.arm(this.recordHeight, power && { ...power });
+    this.passWords = null;
     this.powerView.reset();
     this.pilot?.newRun(this.mode);
     this.acc = 0;
@@ -1608,6 +1759,7 @@ export class GameScene extends OyunScene {
     this.phase = p;
     const playingish = p === 'playing' || p === 'dead' || p === 'finishing' || p === 'finished';
     if (p === 'title') {
+      this.titleAt = performance.now();
       this.refreshTitle();
       this.enterTitle();
     } else if (from === 'title' && this.titleUi.visible) this.exitTitle();
@@ -1618,8 +1770,12 @@ export class GameScene extends OyunScene {
     this.onlineTile.setVisible(p === 'title');
     this.questTile.setVisible(p === 'title');
     this.weekTile.setVisible(p === 'title');
+    this.ghostTile.setVisible(p === 'title');
     this.boss.setShown(p !== 'title');
-    if (p !== 'title') this.weekCard?.hide();
+    if (p !== 'title') {
+      this.weekCard?.hide();
+      this.dareCard?.close();
+    }
     this.vibeBtn.setVisible(p === 'title');
     if (p !== 'title') this.questBadge.setVisible(false);
     this.homeTile.setVisible(p === 'ready' || p === 'dead' || p === 'finished');
@@ -1800,6 +1956,10 @@ export class GameScene extends OyunScene {
         this.tweens.add({ targets: img, scale: 0.68, alpha: 1, delay: 200 + k * 90, duration: 180, ease: 'Cubic.easeIn' });
       }
     });
+    const race = !this.dare && this.rivals.record(this.mode) !== null;
+    this.raceBtn.setVisible(race).setText(this.t(this.racing ? 'ghost.newShaft' : 'ghost.race'));
+    this.raceIcon.setTexture(this.racing ? 'ic-endless' : 'ic-ghost');
+    this.raceBtn.setY(this.mode === 'dive' && this.twistOn ? L.bottom - 52 : L.bottom - 150);
     const y0 = L.top + 222;
     const h = level ? 288 : this.readySub.text ? 218 : 160;
     const world = level ? worldOf(this.level) : this.mode === 'dive' ? 5 : this.mode === 'daily' ? 2 : 1;
@@ -1815,7 +1975,10 @@ export class GameScene extends OyunScene {
 
   private fillReady(): void {
     const save = gameSave(this.oyun).data;
-    if (this.mode === 'endless') {
+    if (this.dare) {
+      this.readyTitle.setText(this.t(this.mode === 'dive' ? 'dive.title' : 'hud.endless'));
+      this.readySub.setText(this.t('dare.goal', { n: this.dare.height }));
+    } else if (this.mode === 'endless') {
       this.readyTitle.setText(this.t('hud.endless'));
       this.readySub.setText(save.endlessBest > 0 ? this.t('dead.height', { n: save.endlessBest }) : '');
     } else if (this.mode === 'dive') {
@@ -1839,8 +2002,8 @@ export class GameScene extends OyunScene {
     if (this.phase === 'playing') return this.pauseBtn.visible && Math.abs(x - this.pauseBtn.x) < 60 && Math.abs(y - this.pauseBtn.y) < 60;
     if (this.phase === 'title') {
       // the weekly sheet covers the title: every press is its own
-      if (this.weekCard?.shown) return true;
-      if (this.weekTile.hits(x, y)) return true;
+      if (this.weekCard?.shown || this.dareCard?.shown) return true;
+      if (this.weekTile.hits(x, y) || this.ghostTile.hits(x, y)) return true;
       for (const t of this.titleTiles) if (t.hits(x, y)) return true;
       // the control deck is all menu: a press on its glass never starts a run
       if (y >= this.deckTop && this.deck.y < 40) return true;
@@ -1854,8 +2017,9 @@ export class GameScene extends OyunScene {
       if (this.vibeBtn.visible && Math.abs(x - this.vibeBtn.x) < 48 && Math.abs(y - this.vibeBtn.y) < 56) return true;
     }
     if (this.homeTile.hits(x, y)) return true;
+    if (this.phase === 'ready' && this.raceBtn.hits(x, y)) return true;
     if (this.muteBtn.visible && Math.abs(x - this.muteBtn.x) < 60 && Math.abs(y - this.muteBtn.y) < 60) return true;
-    for (const b of [this.continueBtn, this.doubleBtn]) {
+    for (const b of [this.continueBtn, this.shareBtn, this.doubleBtn]) {
       // Visible only if every container up the chain is (the cards nest a body inside the card).
       let shown = b.visible;
       for (let p = b.parentContainer; p && shown; p = p.parentContainer) shown = p.visible;
@@ -1954,7 +2118,8 @@ export class GameScene extends OyunScene {
     this.prevY = this.ry = this.sim.y;
     const save = gameSave(this.oyun);
     if (!save.data.played) save.update((d) => void (d.played = true));
-    this.hintShown = this.mode === 'level' && this.level === 1 && this.attempts < 3;
+    // a friend's link can be the first thing ever played: the two words of help come along
+    this.hintShown = this.mode === 'level' ? this.level === 1 && this.attempts < 3 : this.dare !== null && !save.data.tutorial;
     this.attempts += 1;
     this.runBest = this.mode === 'level' ? gameSave(this.oyun).data.levels[this.level - 1]!.best : -1;
     this.trialRun = this.trial >= 0;
@@ -2037,9 +2202,11 @@ export class GameScene extends OyunScene {
     this.switchMode('dive');
   }
 
-  private switchMode(mode: Mode, level = this.level): void {
+  private switchMode(mode: Mode, level = this.level, dare: Dare | null = null): void {
     this.mode = mode;
     this.level = level;
+    this.dare = dare;
+    this.racing = false;
     this.loadTrack();
     this.resetRun();
     this.showPhase('ready');
@@ -2108,12 +2275,14 @@ export class GameScene extends OyunScene {
       if (streakGems > 0) rewardLines.push({ text: this.t('daily.reward', { n: streak }), gems: streakGems });
     }
     save.update((d) => recordStats(d, sim.bestEdge, this.bestFlowRun));
+    this.rivals.ended(sim, this.newBest);
     this.endTrial();
+    const canShare = isDareMode(this.mode) && sim.y >= 10;
     const canContinue = this.mode === 'level' && !this.continueUsed && this.gateSnap !== null;
     // A death under a dived view (Dive mode, a dive stretch of a level) happens near the top of
     // the screen: the card sits lower, clear of the spark, and the award chips go above it.
     this.deadLow = this.twistOn && this.sy < 600;
-    this.settleMeta(rankSeen, canContinue, rewardLines);
+    this.settleMeta(rankSeen, canContinue || canShare, rewardLines);
     this.soClose = this.mode === 'level' && pct >= 85;
     this.bestDelta = this.newBest ? (this.mode === 'level' ? pct - prevBest : best - prevBest) : 0;
     // Bar: this attempt (bright) over the best so far (ghost); levels in %, endless in metres.
@@ -2138,15 +2307,30 @@ export class GameScene extends OyunScene {
     if (this.soClose) this.deadBadge.setText(this.t('dead.soClose')).setVisible(true);
     else if (this.newBest && prevBest > 0 && this.mode === 'level') this.deadBadge.setText(this.t(this.bestDelta >= 30 ? 'dead.huge' : 'dead.better', { n: this.bestDelta })).setVisible(true);
     else this.deadBadge.setText(this.t('dead.newBest')).setVisible(this.newBest && prevBest > 0);
+    if (this.dare) this.fillDareResult(this.dare, Math.floor(sim.y / 10), best, style);
     fitText(this.deadBadge, this.layout.width - 80, 50);
     fitText(this.deadPct, this.layout.width - 80, 180);
     this.continueBtn.setVisible(canContinue).setEnabled(true);
+    this.shareBtn.setVisible(canShare);
     const L = this.layout;
     const lift = this.deadLow ? 300 : 0;
     this.deadBody.setY(lift);
     // With the card low, the retry prompt tucks under its band and the continue button takes the bottom edge.
-    this.deadRetry.setY(L.cy + (this.deadLow && canContinue ? 176 : 230));
-    this.continueBtn.setY((this.deadLow ? L.bottom - 62 : L.bottom - 150) - lift);
+    this.deadRetry.setY(L.cy + (this.deadLow && (canContinue || canShare) ? 176 : 230));
+    for (const b of [this.continueBtn, this.shareBtn]) b.setY((this.deadLow ? L.bottom - 62 : L.bottom - 150) - lift);
+  }
+
+  /** The card after a friend's shaft: beaten, level or how much was missing; the fuse runs to their height. */
+  private fillDareResult(d: Dare, height: number, best: number, style: string): void {
+    const res = dareResult(d, height);
+    this.deadBadge.setText(this.t(`dare.${res.state}`, { n: res.by })).setVisible(true);
+    const far = Math.max(d.height, height, 1);
+    this.deadBarTo = height / far;
+    this.deadBar.set(this.deadBarTo);
+    this.deadBarBest.setX(this.layout.cx - this.deadBarW / 2 + (this.deadBarW * d.height) / far).setVisible(res.state === 'won');
+    this.deadBarMark.setVisible(false);
+    this.deadBest.setText(this.t('dare.goal', { n: d.height }));
+    this.deadAttempt.setY(this.layout.cy + 34).setText([this.t('dead.height', { n: best }), style].filter(Boolean).join(', '));
   }
 
   private shatter(): void {
@@ -2286,7 +2470,8 @@ export class GameScene extends OyunScene {
     this.endTrial();
     // Level select opens the newly unlocked card with a little ceremony (this session only).
     if (save.data.unlocked > unlockedBefore) this.registry.set(UNLOCKED_KEY, save.data.unlocked);
-    this.settleMeta(rankSeen, gained > 0);
+    const beatGhost = this.rivals.ended(sim, false) && this.rivals.on;
+    this.settleMeta(rankSeen, gained > 0, beatGhost ? [{ text: this.t('ghost.better') }] : []);
     this.gemsGainedThisFinish = gained;
     this.finishTotal = gained + bonus + worldGems;
     // Stars: earned ones lit; they land one after another when the card comes in (enterFinish).
@@ -2449,6 +2634,7 @@ export class GameScene extends OyunScene {
     const sim = snap.clone();
     sim.x = this.corridorCentre(sim.y);
     this.sim = sim;
+    this.rivals.spoil();
     this.continueUsed = true;
     this.revivePending = true;
     this.prevX = this.rx = sim.x;
@@ -2561,6 +2747,8 @@ export class GameScene extends OyunScene {
     this.tweens.killTweensOf([this.gateText, this.gateSub]);
     this.gateText.setText(text).setColor(`#${color.toString(16).padStart(6, '0')}`).setAlpha(1).setScale(1.4);
     fitText(this.gateText, this.layout.width - 80, size);
+    // long words slam in from as wide as the screen, not wider
+    this.gateText.setScale(Math.min(1.4, (this.layout.width - 24) / this.gateText.width));
     this.tweens.add({ targets: this.gateText, scale: 1, duration: 160, ease: 'Back.easeOut' });
     this.tweens.add({ targets: this.gateText, alpha: 0, delay: 420, duration: 220 });
     this.gateSub.setText(sub).setAlpha(sub ? 1 : 0);
@@ -2811,9 +2999,11 @@ export class GameScene extends OyunScene {
       }
       if (this.phase !== 'playing') this.acc = 0;
       this.updateCues();
+      this.updateRivalWords(now);
     } else {
       this.lastFrameAt = now;
     }
+    this.updateDares(now);
 
     const sim = this.sim;
     const alpha = this.phase === 'playing' ? Math.min(1, this.acc / DT_MS) : 1;
@@ -2903,6 +3093,10 @@ export class GameScene extends OyunScene {
     this.twinGlow.setVisible(twinOn);
     if (this.fx) this.edgeFx.update(this.track, this.ry, this.ry - this.range.below, this.ry + this.range.above, pulse, realDt, this.speedK);
     this.twistView.update(this.ry, this.range.below, this.range.above, pulse, now);
+    if (this.fx) {
+      const live = this.phase === 'playing' || this.phase === 'resume';
+      this.rivals.update({ track: this.track, now, dt: realDt, x: this.rx, y: this.ry, t: drawT, upright: this.shaft.labelFlipY, live }, this.range.below, this.range.above);
+    }
     this.updateMilestones();
     this.updateTwists(now);
     this.updatePowers(now, pulse);
@@ -3045,6 +3239,7 @@ export class GameScene extends OyunScene {
     const px = sim.x;
     const py = sim.y;
     const pdir = sim.dir;
+    this.rivals.tick(held);
     const ev = sim.step(held);
     this.simHash = Math.imul(this.simHash ^ Math.round(sim.x * 1000) ^ (sim.tick << 8) ^ (sim.alive ? 0 : 0x55555), 16777619) >>> 0;
     this.prevX = px;
@@ -3059,7 +3254,11 @@ export class GameScene extends OyunScene {
     if (ev.shieldBroken) this.onShieldBroken();
     if (ev.magnetEnded || ev.slowEnded || ev.guardEnded) this.oyun.audio.play('pop', { pitch: -5, volume: 0.4 });
     if (ev.gem >= 0) this.onGem(ev.gem, ev.pulled);
-    if (!ev.died) this.onProgress();
+    if (!ev.died) {
+      this.onProgress();
+      const past = ev.finished ? null : this.rivals.passed(sim, (x, y) => this.toScreen(x, y));
+      if (past) this.onPassed(past);
+    }
     if (ev.nearMiss) this.onNearMiss();
     if (ev.died) {
       this.prevX = this.rx = sim.x;
@@ -3152,7 +3351,8 @@ export class GameScene extends OyunScene {
       const m = Math.floor(this.sim.y / step);
       if (m > this.lastMilestone) {
         this.lastMilestone = m;
-        this.flashGateText(this.t('hud.height', { n: m * MILESTONE_M }), '', PALETTE.gold, 58);
+        // a round number does not talk over a height just passed
+        if (!this.passWords && performance.now() - this.passShownAt > 900) this.flashGateText(this.t('hud.height', { n: m * MILESTONE_M }), '', PALETTE.gold, 58);
         this.oyun.audio.play('coin', { pitch: 7 });
         this.oyun.platform.haptic('light');
       }
@@ -3189,7 +3389,7 @@ export class GameScene extends OyunScene {
         this.juice.pop(this.pctText, 1.5);
       }
       if (this.phase !== 'finishing' && this.phase !== 'finished') this.pctText.setText(level ? this.t('call.pct', { n: pct }) : this.t('hud.height', { n: pct }));
-      const modeBest = this.mode === 'dive' ? save.diveBest : save.endlessBest;
+      const modeBest = this.dare ? this.dare.height : this.mode === 'dive' ? save.diveBest : save.endlessBest;
       const frac = level ? sim.progress : Math.min(1, modeBest > 0 ? sim.y / 10 / modeBest : 0);
       this.bar.set(frac);
       const bestFrac = level ? save.levels[this.level - 1]!.best / 100 : 1;
@@ -3301,6 +3501,13 @@ export class GameScene extends OyunScene {
         : null,
       powers: (this.track.powers ?? []).slice(0, 6).map((p) => ({ ...p })),
       timeK: Math.round(sim.timeK * 1000) / 1000,
+      ghost: this.rivals.state(),
+      racing: this.racing,
+      canRace: this.phase === 'ready' && this.raceBtn.visible,
+      dare: this.dare ? { ...this.dare } : null,
+      dareCard: this.dareCard?.shown ?? false,
+      canShare: this.phase === 'dead' && this.shareBtn.visible,
+      badge: this.phase === 'dead' && this.deadBadge.visible ? this.deadBadge.text : '',
       week: { shown: this.weekCard?.shown ?? false, open: calendarView(save, localDay()).open },
     };
   }
@@ -3345,6 +3552,11 @@ export class GameScene extends OyunScene {
       dive: () => this.titleTiles[5]?.fire(),
       week: () => this.weekTile.fire(),
       weekClaim: () => this.weekCard?.press(),
+      ghost: () => this.ghostTile.fire(),
+      race: () => this.raceBtn.fire(),
+      share: () => this.shareBtn.fire(),
+      darePlay: () => this.dareCard?.pressPlay(),
+      dareLater: () => this.dareCard?.pressLater(),
     };
   }
 }

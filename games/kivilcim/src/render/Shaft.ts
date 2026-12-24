@@ -97,6 +97,8 @@ export class ShaftView {
   private readonly id = uid++;
   gateLabel: (k: GateKind) => string = (k) => k;
   finishLabel = 'FINISH';
+  /** For what flies with the player but is not in its way (ghost, height marks): over the walls, under every hazard that moves or glows. */
+  readonly under: Phaser.GameObjects.Container;
   /** Endless has no finish line. */
   showFinish = true;
   /** Screen y of the spark and the bottom of the HUD band: labels fade out under the band. */
@@ -146,6 +148,8 @@ export class ShaftView {
     for (let i = 0; i < START_CHUNKS; i++) this.start.push(mk(`s${i}`));
     for (let i = 0; i < POOL; i++) this.pool.push(mk(`p${i}`));
 
+    this.under = scene.add.container(0, 0);
+    world.add(this.under);
     for (let i = 0; i < 8; i++) {
       const aura = scene.add.image(0, 0, 'block-aura').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
       world.add(aura);

@@ -82,6 +82,8 @@ export interface SaveData {
   power: PowerLevels;
   /** Weekly gift calendar (calendar.ts). */
   week: WeekState;
+  /** Ghost race switched on (the ghosts themselves are in their own store: src/ghosts.ts). */
+  ghost: boolean;
 }
 
 const blankLevel = (): LevelRecord => ({ best: 0, attempts: 0, gemMask: 0, done: false, stars: 0, bestDate: '' });
@@ -107,6 +109,7 @@ export function defaults(): SaveData {
     quests: defaultQuests(),
     power: noPowers(),
     week: freshWeek(),
+    ghost: true,
   };
 }
 
@@ -184,6 +187,8 @@ export function normalize(d: unknown): d is SaveData {
   // Added with the power-ups and the weekly gifts.
   s.power = sanitizePowers(s.power);
   s.week = sanitizeWeek(s.week);
+  // Added with the ghost race: on unless it was switched off.
+  s.ghost = s.ghost !== false;
   return true;
 }
 

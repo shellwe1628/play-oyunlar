@@ -174,6 +174,12 @@ function sparkRecipe(i: number): TextureRecipe {
   };
 }
 
+function ghostIcon(g: G): void {
+  g.fillStyle(0xffffff, 1).fillCircle(36, 31, 24).fillRect(12, 31, 48, 20);
+  g.fillTriangle(12, 50, 28, 50, 16, 65).fillTriangle(26, 50, 46, 50, 36, 65).fillTriangle(44, 50, 60, 50, 56, 65);
+  g.fillStyle(PALETTE.ink, 1).fillEllipse(27, 32, 9, 13).fillEllipse(45, 32, 9, 13);
+}
+
 export const TEXTURES: readonly TextureRecipe[] = [
   ...Array.from({ length: 8 }, (_, i) => sparkRecipe(i)),
   {
@@ -502,6 +508,35 @@ export const TEXTURES: readonly TextureRecipe[] = [
       g.fillStyle(0xffffff, 1).fillRect(12, 36, 48, 28).fillRect(8, 22, 56, 12);
       g.lineStyle(6, 0xffffff, 1).strokeEllipse(26, 15, 18, 12).strokeEllipse(46, 15, 18, 12);
       g.fillStyle(PALETTE.ink, 1).fillRect(32, 36, 8, 28).fillRect(32, 24, 8, 9);
+    },
+  },
+  {
+    // The ghost: a hooded wisp with a torn hem (render/GhostView.ts draws it in the shaft).
+    key: 'ic-ghost',
+    width: 72,
+    height: 72,
+    draw(g) {
+      ghostIcon(g);
+    },
+  },
+  {
+    key: 'ic-ghost-off',
+    width: 72,
+    height: 72,
+    draw(g) {
+      ghostIcon(g);
+      g.lineStyle(15, PALETTE.ink, 1).lineBetween(12, 62, 60, 10);
+      g.lineStyle(7, 0xffffff, 1).lineBetween(12, 62, 60, 10);
+    },
+  },
+  {
+    // A dare: two paper flags on a string.
+    key: 'ic-flag',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillRect(4, 14, 64, 6);
+      g.fillTriangle(8, 20, 34, 20, 21, 58).fillTriangle(38, 20, 64, 20, 51, 58);
     },
   },
   {

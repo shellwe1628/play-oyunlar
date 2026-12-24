@@ -346,9 +346,62 @@ median endless height without powers, with them, fully upgraded:
 Day" (index 23), which comes from nowhere else; a player who has it gets 40 gems. A missed day
 costs nothing; a clock turned back pays nothing.
 
+### Ghost race (1.2)
+
+Your own best attempt flies beside you. The climb does not depend on the input, so a ghost is
+about line and distance: it is always drawn at the spark's height (in Endless slow time bends
+ticks against height, so height is the only clock both share), and passing it means flying higher
+than it died.
+
+- `src/sim/ghost.ts` (pure): `GhostRecorder` keeps the input of every tick as run lengths;
+  `encodeGhost` / `decodeGhost` one short string (about 200 characters for a finished level, at most
+  1600; at most 6000 for a daily, Endless or Dive run; ten minutes at most, else not kept);
+  `replayGhost` flies it through a second `RunSim` once, when the shaft is loaded or a run ends (3 to
+  7 ms for a whole level on the build machine), and keeps x by height: no second sim during a run.
+- **Which attempt**: until a level is finished, the furthest. Then the best finished run: more gems,
+  then fewer near misses. Every finish takes the same time, so what is left to beat are the gem and
+  the clean star, and that is the line worth following. A finished ghost is never "passed"; a
+  finish better than it gets the chip "Better than your ghost!". Equal runs change nothing.
+- **Exact or gone**: a ghost carries `trackPrint`, a hash of everything a run can touch plus the
+  sim's own numbers, and its end. Another print, or a replay that does not end on the same tick, in
+  the same place, in the same way, drops it. So a changed level loses its ghost; if `RunSim`'s rules
+  change without a number changing, raise the first entry of `RULES`. A run that used a continue
+  is not recorded (`spoil`); a pause changes nothing (no ticks run); power-ups and upgrades replay
+  because the upgrade levels are kept with the run; view twists are only drawn.
+- **Daily**: today's best. **Endless, Dive**: a retry has always flown the same shaft, so the best
+  attempt in this shaft is the ghost there. The record run is kept with its seed: "Race my best" on
+  the ready screen loads that shaft with its ghost, "New shaft" goes back. The record height hangs in
+  the shaft as a string of paper flags with a tag on the wall (`render/Bunting.ts`), in the daily too.
+- **Look** (`render/GhostView.ts`): a wisp of cold smoke, ash, matte, no glow, under every hazard
+  that moves or glows; it draws itself in beside walls and spikes and fades where it flies the
+  player's own line. Passed, it flares up in sparks and its smoke burns away behind the spark; a
+  banner in the top band ("PAST YOUR GHOST!", or "PAST YOUR BEST!" when it was the record), a chime
+  and a buzz. An explanation banner (gate, twist, mechanic) is read out first.
+- The switch is the ghost button over the bench (on at first; `ghost` in the save). Runs are
+  recorded either way. `scenes/rivals.ts` holds all of it for the scene.
+
+### Challenge a friend (1.2)
+
+`@oyun/core/pure` carries `{game, mode, seed, score}` in a link. This game's modes (`src/sim/dare.ts`),
+never to be reused: **0 Endless**, **1 Dive**; score = height in metres as shown. Every Endless and
+Dive seed goes through `challengeSeed`, so every run can be sent.
+
+- The death card of both modes has "Challenge" where a level has "Continue": the share sheet, or the
+  link on the clipboard and a toast.
+- A link shows a card at the title (`render/DareCard.ts`), never over a run; opened elsewhere, a toast
+  says that it waits. Play flies that seed even while the mode is locked (only this once: the tile
+  stays locked), with the friend's height as rose and cream flags and the end of the HUD fuse. The
+  death card says beaten, a tie or how much was missing. Retry flies it again; home ends it.
+- It counts as a normal run (same rules, same record, quests and gems picked up in the shaft).
+  Nothing reads the number in the link except the line, the fuse and the result: a code can be
+  forged. No names, no free text.
+
 ### Save
-Still version 3: `power` (three upgrade levels) and `week` (last day claimed, gifts claimed) are
-added by `normalize`, tested with literal old saves.
+Still version 3: `power` (three upgrade levels), `week` (last day claimed, gifts claimed) and
+`ghost` (the ghost switch, on) are added by `normalize`, tested with literal old saves. The ghosts
+have a store of their own (`src/ghosts.ts`, key `oyun:kivilcim:ghosts`, version 1): the save is
+written several times a run and stays small, and a damaged ghost store can never cost progress.
+What is not a ghost in it becomes none, the rest is kept.
 
 ### Look: a fireworks maker's night
 One light source runs through every screen: the hot thing is the thing to press, everything else is

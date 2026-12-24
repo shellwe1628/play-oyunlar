@@ -2,6 +2,7 @@ import './fonts/fonts.css';
 import { createGame } from '@oyun/core';
 import meta from '../oyun.config.json';
 import { sparkSkin } from './render/material';
+import { listenForDares } from './dares';
 import { GameScene } from './scenes/GameScene';
 import { SCENES } from './scenes/keys';
 import { LevelsScene } from './scenes/LevelsScene';
@@ -10,6 +11,8 @@ import { RanksScene } from './scenes/RanksScene';
 import { SkinsScene } from './scenes/SkinsScene';
 import { STRINGS } from './strings';
 import { HEAT, PALETTE, TEXTURES } from './textures';
+
+listenForDares();
 
 void createGame({
   id: meta.id,

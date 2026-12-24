@@ -1,9 +1,9 @@
 Thank you for reviewing Sparkrise.
 
 NEW IN THIS VERSION (nothing hidden, nothing switched on remotely)
-- New artwork, lettering and motion on every screen. Levels, controls and progress are unchanged.
-- Power-ups in Endless and Dive: a shield (takes one hit), a gem magnet and slow time. They hang in the shaft, the first one from about 200 m up. Each has three upgrades, bought with gems earned in play: Shop > Powers.
-- Weekly gifts: one gift for each calendar day the player opens the game (gems; on day 7 a trail). The packet button is on the title screen. A missed day costs nothing.
+- Ghost race: the player's own best run is saved on the device and flies beside the next try. A switch on the title screen hides it.
+- Challenge a friend: after an Endless or Dive run a button opens the iOS share sheet with a link holding only the game, the mode, a level seed and the height: no name, no user text, no user data. The link opens a static page on our site, or the app (com.playoyunlar.sparkrise://), where the friend plays the same shaft. It pays nothing.
+- Unchanged: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only) for a "New version available" card.
 
 ACCOUNT, SERVER, CONTENT
 - No account, no login and no sign-in is needed to play. There is no server of ours and no remote configuration: the whole game is bundled in the app and works offline. Progress is saved on the device only.

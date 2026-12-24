@@ -14,7 +14,7 @@
         "en-US": "Fossil Odds",
         "tr-TR": "Fosil Şansı"
       },
-      "versionName": "1.1.0",
+      "versionName": "1.2.0",
       "platform": "capacitor",
       "background": "#24160e",
       "icon": {
@@ -22,8 +22,8 @@
         "accent": "#d99a3e"
       },
       "releaseNotes": {
-        "en-US": "A big update: a brand new look and new motion everywhere. Rare finds no longer cover the dig: keep tapping while they land. New skill tree with three branches. A gift for each day you play. The Fever Drill lasts longer, goes through hard veins and stays on when a second finger touches the screen.",
-        "tr-TR": "Büyük güncelleme: baştan yeni görünüm ve her ekranda yeni hareketler. Nadir bulgular artık kazıyı kapatmıyor, sen kazmaya devam ediyorsun. Üç kollu yeni beceri ağacı. Oynadığın her gün için bir hediye. Ateş Matkabı daha uzun sürüyor, sert damarları deliyor ve ikinci parmak değince durmuyor."
+        "en-US": "Hall of Giants: dig up giant bones, build six skeletons and bring them to life, each for a permanent bonus. Challenge a friend to a 60 second dig: the same blocks and the same tools for both, and your score goes out as a link.",
+        "tr-TR": "Devler Salonu: dev kemikleri kazıp çıkar, altı iskeleti kur ve canlandır; her biri kalıcı bir bonus verir. Arkadaşına 60 saniyelik kazıda meydan oku: ikinize de aynı bloklar, aynı aletler; puanın bir bağlantıyla gider."
       },
       "playGames": {
         "appId": "827157218292",
@@ -33,7 +33,7 @@
       },
       "ios": {
         "appleId": "6837638258",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "gameCenter": {
           "boards": {
             "score": "com.playoyunlar.fossilodds.score"
@@ -58,7 +58,7 @@
         "en-US": "Sparkrise",
         "tr-TR": "Kıvılcım"
       },
-      "versionName": "1.1.0",
+      "versionName": "1.2.0",
       "platform": "capacitor",
       "background": "#1a0838",
       "icon": {
@@ -66,8 +66,8 @@
         "accent": "#ff8a24"
       },
       "releaseNotes": {
-        "en-US": "A big update: a brand new look, a fireworks maker's night where every bar is a burning fuse, with new motion on every screen. Power-ups in Endless and Dive: shield, magnet and slow time, each with three upgrades. A gift for each day you play, and a new trail on day seven.",
-        "tr-TR": "Büyük güncelleme: baştan yeni görünüm; bir havai fişek ustasının gecesi, her çubuk yanan bir fitil ve her ekranda yeni hareketler. Sonsuz ve Dalış'ta güçlendiriciler: kalkan, mıknatıs ve yavaş zaman, her biri üç kez yükseltilir. Oynadığın her gün için bir hediye, yedinci gün yeni bir iz."
+        "en-US": "Ghost race: your best run now flies beside you. Pass your own ghost to set a new best. Challenge a friend in Endless and Dive: send your run as a link and see who gets further in the very same shaft.",
+        "tr-TR": "Hayalet yarışı: en iyi koşun artık yanında uçuyor. Hayaletini geç, rekorunu kır. Sonsuz ve Dalış'ta arkadaşına meydan oku: koşunu bir bağlantıyla gönder, aynı kuyuda kim daha uzağa gidecek görün."
       },
       "playGames": {
         "appId": "219939713455",
@@ -78,7 +78,7 @@
       },
       "ios": {
         "appleId": "6837637999",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "gameCenter": {
           "boards": {
             "rank": "com.playoyunlar.sparkrise.rank",
@@ -104,7 +104,7 @@
         "en-US": "Noodle Archers",
         "tr-TR": "Sallanan Okçular"
       },
-      "versionName": "1.1.0",
+      "versionName": "1.2.0",
       "source": "apps/okcu-3d",
       "platform": "capacitor",
       "background": "#22327d",
@@ -113,8 +113,8 @@
         "accent": "#f3bd45"
       },
       "releaseNotes": {
-        "en-US": "A big update: a brand new look, a tournament pavilion of oak, cloth and rope, with new motion everywhere. Choose your path: twice in every chapter the road forks to an elite, a treasure or a rest. A gift for each day you play. New Ranks tab.",
-        "tr-TR": "Büyük güncelleme: baştan yeni görünüm; meşe, kumaş ve halattan bir turnuva çadırı ve her ekranda yeni hareketler. Yolunu seç: her bölümde yol iki kez ayrılır; seçkin rakip, hazine ya da dinlenme. Oynadığın her gün için bir hediye. Yeni Rütbeler sekmesi."
+        "en-US": "Duels: one arrow each in turn, first to two rounds. Face five new rivals, or a friend on the same phone. Challenge a friend: play a run with the plain bow and send your score as a link. Also fixed: the game could sometimes freeze while starting.",
+        "tr-TR": "Düello: sırayla birer ok, iki raunt alan kazanır. Beş yeni rakibe karşı ya da aynı telefonda arkadaşınla kapış. Arkadaşına meydan oku: sade yayla oyna, skorunu bir bağlantıyla gönder. Ayrıca oyunun bazen açılırken donması düzeltildi."
       },
       "playGames": {
         "appId": "894259071727",
@@ -124,7 +124,7 @@
       },
       "ios": {
         "appleId": "6837637843",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "gameCenter": {
           "boards": {
             "wave": "com.playoyunlar.noodlearchers.wave"

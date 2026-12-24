@@ -78,6 +78,29 @@ const burstPath = (x, y, R) => {
   return Array.from({ length: 22 }, (_, i) => `${i ? 'L' : 'M'}${(x + Math.cos((i / 22) * 6.283) * R * (0.88 + r() * 0.2)).toFixed(0)} ${(y + Math.sin((i / 22) * 6.283) * R * (0.88 + r() * 0.2)).toFixed(0)}`).join('') + 'Z';
 };
 
+/** the hall's arch: a ring of cut stones round a dark bay, and the plinth at `floor` */
+function vault(H, floor) {
+  const [cx, r, spring] = [660, 610, floor - 900];
+  const n = 15;
+  let s = '';
+  // the bay shows the layers the bones came from
+  const beds = ['#35424a', '#444a34', '#5e4224', '#582e20', '#3e2a40', '#253a42', '#1f2b3a'];
+  s = `<defs><clipPath id="bay"><path d="M${cx - r} ${H + 50}V${spring}A${r} ${r} 0 0 1 ${cx + r} ${spring}V${H + 50}Z"/></clipPath></defs><g clip-path="url(#bay)">${beds
+    .map((c, i) => {
+      const y = spring - r + i * 235;
+      return `<path d="M0 ${y}C330 ${y - 70} 520 ${y + 80} 800 ${y + 10}S1180 ${y - 60} 1320 ${y + 20}V${H + 60}H0Z" fill="${c}"/>`;
+    })
+    .join('')}</g><path d="M${cx - r} ${H + 50}V${spring}A${r} ${r} 0 0 1 ${cx + r} ${spring}V${H + 50}" fill="none" stroke="#0c0502" stroke-width="70" opacity=".5" style="filter:blur(24px)"/>`;
+  const stone = (pts, c) => `<path d="M${pts.map((p) => p.map((v) => v.toFixed(0)).join(' ')).join('L')}Z" fill="${c}" stroke="#1a0d06" stroke-width="12" stroke-linejoin="round"/>`;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [Math.PI * (1 + i / n), Math.PI * (1 + (i + 1) / n)];
+    const at = (an, d) => [cx + Math.cos(an) * d, spring + Math.sin(an) * d];
+    s += stone([at(a, r), at(b, r), at(b, r + 150), at(a, r + 150)], ['#8f6a44', '#7d5936', '#9a7550'][i % 3]);
+  }
+  for (let y = spring, i = 0; y < H; y += 170, i++) for (const x of [cx - r - 150, cx + r]) s += stone([[x, y], [x + 150, y], [x + 150, y + 170], [x, y + 170]], ['#7d5936', '#8f6a44'][i % 2]);
+  return `${s}<rect x="-40" y="${floor}" width="1400" height="${H - floor + 60}" fill="#5b3b20"/><rect x="-40" y="${floor}" width="1400" height="46" fill="#a57a4c"/><path d="M-40 ${floor + 46}H1360" stroke="#1a0d06" stroke-width="12"/>`;
+}
+
 const L = {
   topsoil: ['#a9713f', '#965f33', '#bc8350', '#86512a'],
   iceage: ['#b4cdd8', '#94b2c1'], cretaceous: ['#d6804a', '#bd6a38'], deepsea: ['#4b86a6', '#3b718f'], coalswamp: ['#5b7346', '#4a6038'], amberforest: ['#e09a3c', '#bf7624'], saltcaves: ['#f2e4e0', '#d2b8bd'],
@@ -111,7 +134,30 @@ ${shade('top', 800, 'rgba(40,18,6,.7)')}
 ${T([t('KAZ, KIR,', 'DIG IT UP,'), [t('NADİRİ BUL!', 'FIND THE RARE!'), GOLD]], { x: 60, y: tall ? 170 : 90, w: 1200, h: 620, rot: -2 })}`;
   },
 
-  // 2: the find of the run, with its true odds
+  // 2: a finished giant of the hall comes alive
+  giants: ({ H, tall, t, hero }) => {
+    const w = tall ? 2700 : 2280;
+    const x = tall ? -80 : -50;
+    const y = tall ? 740 : 560;
+    const at = (gx, gy) => [x + ((gx + 410) / 806) * w, y + ((gy + 530) / 806) * w];
+    const [ex, ey] = at(-220, -444);
+    const floor = at(0, 0)[1];
+    const v = tall ? 420 : 360;
+    const beam = (x0, x1, x2, x3, a) => `<path d="M${x0} -80L${x1} -80L${x2} ${floor}L${x3} ${floor}Z" fill="#ffce7a" opacity="${a}"/>`;
+    return `${rock(H, [['#5a3c24', 900], ['#4c311d', 800], ['#3f2817', 1400]], { seed: 61, rough: 30 })}
+${svg(H, vault(H, floor), 'filter:url(#rk61)')}
+${glow({ x: 640, y: y + 700, r: 1250, color: 'rgba(255,140,40,.38)' })}
+${svg(H, beam(360, 560, 700, -260, 0.2) + beam(560, 760, 1180, 420, 0.24) + beam(780, 960, 1720, 1000, 0.18), 'filter:blur(26px);mix-blend-mode:screen')}
+${svg(H, `<ellipse cx="860" cy="${floor + 16}" rx="980" ry="70" fill="#0c0502" opacity=".8"/>`, 'filter:blur(26px)')}
+${art(hero('rex'), { x, y, w, glow: [34, 'rgba(255,190,90,.6)'], shadow: [26, 40, 26, 'rgba(10,3,0,.8)'] })}
+${glow({ x: ex, y: ey, r: 260, color: 'rgba(255,130,10,1)' })}${glow({ x: ex, y: ey, r: 84, color: '#fff2b0' })}
+${art(hero('visitor'), { x: 150, y: floor - v * 1.55, w: v, shadow: [0, 26, 18, 'rgba(0,0,0,.7)'] })}
+${glow({ x: 150 + v * 0.18, y: floor - v * 0.5, r: 300, color: 'rgba(255,190,90,.7)' })}
+${shade('top', 900, 'rgba(24,10,3,.85)')}
+${T([t('KEMİKLERİ BUL,', 'FIND THE BONES,'), [t('DEVİ CANLANDIR!', 'WAKE THE GIANT!'), GOLD]], { x: 60, y: tall ? 170 : 80, w: 1200, h: tall ? 600 : 500, rot: -3 })}`;
+  },
+
+  // 3: the find of the run, with its true odds
   grand: ({ H, tall, t, hero, raw }) => {
     const y = tall ? 1450 : 1180;
     return `${rock(H, [['#6b1f16', 900], ['#53180f', 700], ['#3c110b', 900]], { seed: 8 })}
@@ -124,7 +170,7 @@ ${shade('top', 800, 'rgba(40,6,2,.8)')}
 ${T([[t('15.000’DE', '1 IN'), BONE], [t('BİR!', '15,000!'), GOLD]], { x: 80, y: tall ? 130 : 60, w: 1160, h: tall ? 700 : 560, rot: -3, max: 420, stroke: 26, depth: 26 })}`;
   },
 
-  // 3: hold and drill
+  // 4: hold and drill
   fever: ({ H, tall, t, hero, raw }) => {
     const y = tall ? 1500 : 1230;
     return `${rock(H, [['#8a3a24', 700], ['#6b2a1c', 700], ['#4a1a12', 1200]], { seed: 21 })}
@@ -137,7 +183,7 @@ ${shade('top', 760, 'rgba(50,10,2,.8)')}
 ${T([[t('ATEŞ MODU!', 'FEVER TIME!'), '#ff9a2a'], [t('BASILI TUT, DEL', 'HOLD TO DRILL'), BONE, 170]], { x: 60, y: tall ? 150 : 80, w: 1200, h: 560, rot: -3, stroke: 24 })}`;
   },
 
-  // 4: the collection
+  // 5: the collection
   museum: ({ H, tall, t, hero }) => {
     const ids = ['gold', 'triloblue', 'horned', 'geode', 'skullfire', 'jade', 'star', 'violet', 'claw', 'wolf', 'leaf', 'angler', 'amberskull', 'greenswirl', 'tooth', 'trilo', 'prism', 'fernblue', 'paw', 'bluestar'];
     const cols = ['geode', 'magma', 'deepsea', 'amberforest', 'firstseas', 'rift', 'cretaceous', 'coalswamp', 'trench', 'crater'];
@@ -157,7 +203,7 @@ ${shade('top', 700, 'rgba(18,22,40,.75)')}
 ${T([[t('156 FOSİL', '156 FOSSILS'), GOLD], [t('HEPSİNİ TOPLA', 'COLLECT THEM ALL'), BONE, 170]], { x: 60, y: tall ? 150 : 70, w: 1200, h: 560, stroke: 24 })}`;
   },
 
-  // 5: thirteen layers, all the way down
+  // 6: thirteen layers, all the way down
   map: ({ H, tall, t, hero }) => {
     const list = [
       ['topsoil', 'bone'], ['iceage', 'triloblue'], ['cretaceous', 'gold'], ['deepsea', 'tooth'], ['coalswamp', 'greenswirl'], ['amberforest', 'leaf'], ['saltcaves', 'claw'],
@@ -172,20 +218,6 @@ ${list.map(([, id], i) => art(hero(id), { x: side[i] - (tall ? 20 : 0), y: top +
 ${art(hero('helper'), { x: 180, y: top + h * 4.4, w: 900, glow: [26, 'rgba(255,220,130,.9)'] })}
 ${shade('bottom', 700, 'rgba(20,4,50,.65)')}
 ${T([[t('13 KATMAN', '13 LAYERS'), GOLD], [t('DERİNE İN!', 'GO DEEPER!'), BONE]], { x: 60, y: tall ? 150 : 70, w: 1200, h: tall ? 600 : 500, rot: -2, stroke: 24 })}`;
-  },
-
-  // 6: the rush
-  rush: ({ H, tall, t, hero, raw }) => {
-    const y = tall ? 1500 : 1230;
-    return `${rock(H, [['#e09a3c', 700], ['#c98228', 700], ['#a5651a', 1200]], { seed: 33 })}
-${rays({ x: 660, y, color: '#fff0b0', alpha: 0.75, n: 22 })}
-${phone(raw('rush'), { x: 190, y: tall ? 820 : 650, w: 940, part: [0, 240, 720, 800], rot: -4, r: 60, frame: INK, rim: GOLD })}
-${chips(H, 660, y + 420, 760, ['#e0a24a', '#8a5a24', '#6b4324'], { seed: 41, n: 26, size: 90 })}
-${art(hero('violet'), { x: -110, y: tall ? 1760 : 1440, w: 560, rot: -16, glow: [30, '#fff0b0'] })}
-${art(hero('skullfire'), { x: 830, y: tall ? 1830 : 1500, w: 620, rot: 14, glow: [30, '#fff0b0'] })}
-${art(hero('jade'), { x: tall ? 330 : 360, y: tall ? 2060 : 1690, w: tall ? 660 : 600, rot: 6, glow: [30, '#fff0b0'] })}
-${shade('top', 700, 'rgba(90,40,0,.6)')}
-${T([[t('45 SANİYE', '45 SECONDS'), GOLD], [t('DURMADAN KAZ!', 'DIG LIKE MAD!'), BONE, 190]], { x: 60, y: tall ? 150 : 70, w: 1200, h: 560, rot: -3, stroke: 24 })}`;
   },
 
   // 7: the boss block

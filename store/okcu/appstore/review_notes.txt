@@ -1,11 +1,9 @@
 Thank you for reviewing Noodle Archers.
 
 NEW IN THIS VERSION (nothing hidden, nothing switched on remotely)
-- New look, new character models and new motion on every screen; the system Reduce Motion setting is respected.
-- Adventure map: after stages 2 and 5 of a chapter the player picks the next stage's kind (two of elite, chest and rest, or the plain fight). No stage can be skipped.
-- Weekly gifts on the Events tab (see below).
-- Unchanged: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only, no user data) to show a "New version available" card.
-- Unchanged: ratings use Apple's own prompt only, at most every 45 days, and a "Rate" link on the main menu.
+- Duel (red button beside Play on Home): one arrow each in turn, first to two rounds, against five computer rivals (each opens by beating the one before) or two people on the same phone. No online play.
+- Challenge a friend (Events tab): a run with the plain bow; the result can be sent with the iOS share sheet as a link holding only the game, a level seed and the score: no name, no user text, no user data. The link opens a static page on our site, or the app (com.playoyunlar.noodlearchers://). It pays nothing.
+- Unchanged: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only) for a "New version available" card; ratings use Apple's own prompt.
 
 ACCOUNT, SERVER, CONTENT
 - No account, no login and no sign-in is needed to play. There is no server of ours and no remote configuration: the whole game (3D, drawn with WebGL) is bundled in the app and works offline. Progress is saved on the device only.
@@ -14,14 +12,14 @@ ACCOUNT, SERVER, CONTENT
 - Violence is cartoon style: wobbly ragdoll archers are knocked off floating islands, with no blood.
 
 CONTROLS
-- Drag anywhere to aim (the dotted arc shows the shot), release to shoot.
+- Drag anywhere to aim, release to shoot.
 
 HOW TO REACH EVERY MODE AND SCREEN
 - The app opens on the Home tab of the main menu. Tabs along the bottom: Shop, Weapons, Home, Ranks, Events. Home has Play, the chapter card (arrows pick any chapter reached), the free chest and daily buttons and the Privacy link.
 - Chapters: 9 chapters of 7 stages; each ends with a boss. A chapter becomes selectable on Home once a run has reached it.
 - Weapons tab: six weapons. The bow is owned from the start; the crossbow, spear, boomerang, firework tube and sling unlock by beating chapter bosses (the sling can also come from chest shards). Weapons are levelled with shards and coins.
 - Camera angles: in play, the camera button at the top left switches between Side, Angled and Low.
-- Events tab: the daily challenge, and the two modes played in Sunset Canyon. Blitz (60 seconds against endless archers) opens after the first run (as soon as one arrow has been fired in a run). Boss Rush (the first six chapter bosses back to back) opens once the chapter 1 boss has been beaten. Until then their cards show a lock with this condition.
+- Events tab: the daily challenge, and the two modes played in Sunset Canyon. Blitz (60 seconds against endless archers) opens after the first run. Boss Rush (the first six chapter bosses back to back) opens once the chapter 1 boss has been beaten. Until then their cards show a lock with this condition.
 - Ranks tab: the rank ladder, records, achievements and the online button.
 
 DATE AND TIME BASED CONTENT
@@ -31,7 +29,7 @@ DATE AND TIME BASED CONTENT
 - Daily challenge (Events tab): a new challenge each calendar day (local midnight), with a streak; meeting its goal gives a gold chest. The first 3 mode runs of each day give a run chest.
 
 ADS
-- Rewarded ads (Google AdMob) are shown only when the player taps a button marked with the "AD" label: one more card on the card pick; revive and double coins on the result screen; turning the free wooden chest into a silver one; extra coins in the Shop (at most 3 a day). All are optional; the game never requires them. There are no other ads.
+- Rewarded ads (Google AdMob) are shown only when the player taps a button marked with the "AD" label: one more card on the card pick; revive and double coins on the result screen; turning the free wooden chest into a silver one; extra coins in the Shop (at most 3 a day). All are optional. There are no other ads.
 - Every ad request is child-directed and non-personalised. There is no tracking, the IDFA is not read and there is no App Tracking Transparency prompt.
 
 ONLINE RANKING (OPTIONAL)

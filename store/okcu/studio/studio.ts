@@ -18,6 +18,7 @@ import { lensShift } from '../../../apps/okcu-3d/src/view/angles';
 import { createBackdrop } from '../../../apps/okcu-3d/src/view/arena/backdrop';
 import { EYE_LIFT, HEMI_NAME, REST_DIST, SUN_NAME } from '../../../apps/okcu-3d/src/view/stage';
 import { buildFace, lookFor } from '../../../apps/okcu-3d/src/view/archers/looks';
+import { duelLook } from '../../../apps/okcu-3d/src/view/archers/rivals';
 import type { Eyes, Mouth } from '@okcu/anim/anim';
 import { buildLedge, solidMat, type LedgeKind } from '../../../apps/okcu-3d/src/view/arena/ledges';
 import { ARENA_THEMES } from '../../../apps/okcu-3d/src/view/arena/themes';
@@ -49,6 +50,8 @@ export interface ArcherSpec {
   hideArrow?: boolean;
   /** only what it holds */
   gearOnly?: boolean;
+  /** dressed for the two-player duel: 0 red (type player), 1 blue (type archer, facing -1) */
+  duel?: 0 | 1;
   id?: number;
   /** seconds of idle before the picture */
   t?: number;
@@ -326,7 +329,7 @@ async function shoot(shot: Shot): Promise<void> {
   let id = 1;
   for (const s of shot.archers ?? []) {
     const holder = new THREE.Group();
-    const w = createWorld({ seed: 1, meta: { ...NO_META, hp: s.armour ?? 0 }, difficulty: 'hard' });
+    const w = createWorld({ seed: 1, meta: { ...NO_META, hp: s.armour ?? 0 }, difficulty: 'hard', ...(s.duel === undefined ? {} : { duel: { kind: 'two' as const } }) });
     w.phase = 'play';
     w.reload = s.hideArrow ? 1 : 0;
     w.stats.weapon = s.weapon ?? 'bow';
@@ -338,7 +341,7 @@ async function shoot(shot: Shot): Promise<void> {
       w.player.veil = 1;
       w.enemies = [me];
     }
-    const drawn = createArchers({ scene: holder as unknown as THREE.Scene, renderer } as unknown as Stage, assets, { w, celestial: false } as unknown as Game);
+    const drawn = createArchers({ scene: holder as unknown as THREE.Scene, renderer } as unknown as Stage, assets, { w, celestial: false, save: { data: { upgrades: { hp: 0 } } } } as unknown as Game);
     const frame = (dt: number, events: GameEvent[]): void => drawn.update({ w, dt, real: dt, time: 0, events, aim: null } as Frame);
     // the cloth settles, then the mood's beat
     frame(0.001, []);
@@ -367,7 +370,7 @@ async function shoot(shot: Shot): Promise<void> {
     // the rig that is dressed (the hidden player's has no geometry worth drawing)
     for (let i = 0; i + 1 < skins.length; i += 2) {
       if (!skins[i]!.parent!.visible) continue;
-      if (s.face) skins[i + 1]!.geometry = buildFace(assets, lookFor(me, s.type === 'player' ? w.meta.hp : 0), ...s.face);
+      if (s.face) skins[i + 1]!.geometry = buildFace(assets, s.duel === undefined ? lookFor(me, s.type === 'player' ? w.meta.hp : 0) : duelLook(w, s.duel, 0), ...s.face);
       for (const m of [skins[i]!, skins[i + 1]!]) m.geometry = smooth(smooth(m.geometry));
     }
     holder.matrixAutoUpdate = false;

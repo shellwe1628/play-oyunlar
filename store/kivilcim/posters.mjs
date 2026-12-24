@@ -66,6 +66,7 @@ const laser = (x0, y0, x1, y1) =>
   `<path d="M${x0} ${y0}L${x1} ${y1}" stroke="#ff3d5a" stroke-width="64" stroke-linecap="round" opacity=".4"/><path d="M${x0} ${y0}L${x1} ${y1}" stroke="${INK}" stroke-width="46" stroke-linecap="round"/><path d="M${x0} ${y0}L${x1} ${y1}" stroke="#ff3d5a" stroke-width="32" stroke-linecap="round"/><path d="M${x0} ${y0}L${x1} ${y1}" stroke="#fff" stroke-width="9" stroke-linecap="round"/><circle cx="${x0}" cy="${y0}" r="26" fill="${INK}" stroke="#ff3d5a" stroke-width="9"/><circle cx="${x1}" cy="${y1}" r="26" fill="${INK}" stroke="#ff3d5a" stroke-width="9"/>`;
 
 const PINK = { top: '#ff2d95', bottom: '#ffa53b', wall: '#3a0a5e', deep: '#16032b', edge: '#3ff6ff' };
+const DUSK = { top: '#4a22c8', bottom: '#c0309a', wall: '#2a0d6e', deep: '#0e0432', edge: '#8ff7ff' };
 const NAVY = { top: '#0b3a9c', bottom: '#00c2c7', wall: '#0c2470', deep: '#040a28', edge: '#fff35c' };
 
 /** curling arms round a point */
@@ -82,6 +83,18 @@ function swirl(H, x, y, colors) {
     s += `<path d="M${side(0).join('L')}L${side(0.55).reverse().join('L')}Z" fill="${colors[k % colors.length]}"/>`;
   }
   return svg(H, s);
+}
+
+/** the ghost as the game draws it (render/GhostView.ts drawWisp), k px per unit, with its puffs below */
+function wisp(x, y, k, turn = 0) {
+  const body = (d) => {
+    const r = 18 - d;
+    return `M${-r} 22A${r} ${r} 0 0 1 ${r} 22L${r - 1} 40Q${r - 3} ${50 - d} ${r * 0.55} ${43 - d}Q${r * 0.2} ${54 - d} ${-r * 0.12} ${44 - d}Q${-r * 0.5} ${53 - d} ${-r * 0.72} ${43 - d}Q${1 - r} ${48 - d} ${1 - r} 38Z`;
+  };
+  const puffs = [[-3, 62, 6], [6, 72, 5], [-7, 81, 4.6], [3, 90, 3.8], [-4, 99, 3]].map(([a, b, r], i) => `<circle cx="${a}" cy="${b}" r="${r}" fill="#e4d9f4" opacity="${0.75 - i * 0.1}"/>`).join('');
+  const eye = (cx) => `<ellipse cx="${cx}" cy="21" rx="4" ry="5.6" fill="#2a1238"/><ellipse cx="${cx + 1.3}" cy="18.6" rx="1.4" ry="1.8" fill="#fff"/>`;
+  return `<defs><linearGradient id="wisp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#d9cdf2"/><stop offset="1" stop-color="#9684c4"/></linearGradient></defs>
+<g transform="translate(${x} ${y}) rotate(${turn}) scale(${k}) translate(0 -26)" style="filter:drop-shadow(0 0 40px rgba(200,190,255,.9)) drop-shadow(0 30px 24px rgba(10,0,40,.6))">${puffs}<path d="${body(-1.2)}" fill="${INK}"/><path d="${body(0.6)}" fill="url(#wisp)"/><path d="M-13.6 24A13.6 14 0 0 1 -3 9.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>${eye(-4.4)}${eye(8.4)}</g>`;
 }
 
 /** Play's feature graphic, 1320 × 645 units */
@@ -103,7 +116,22 @@ ${shade('top', 900, 'rgba(24,3,50,.85)')}
 ${T([t('BAS: SAĞA', 'HOLD: RIGHT'), [t('BIRAK: SOLA', 'LET GO: LEFT'), GOLD]], { x: 60, y: tall ? 170 : 80, w: 1200, h: 600, rot: -4 })}`;
   },
 
-  // 2: the finale's eye
+  // 2: your own best run flies beside you
+  ghost: ({ H, tall, t }) => {
+    const dy = tall ? 0 : -250;
+    const lead = { x: 880, y: 1130, legs: [480, -590, 620, -640] };
+    const [gx, gy] = [400, 2130 + (tall ? 0 : -330)];
+    return `${shaft(H, [[660, -400], [660, H + 400]], 1130, DUSK, 11)}
+${rays({ x: gx, y: gy, color: '#8f7bff', alpha: 0.4, n: 20, r: 2400 })}
+${glow({ x: gx, y: gy, r: 900, color: 'rgba(170,190,255,.55)' })}
+${glow({ x: lead.x, y: lead.y + dy, r: 640, color: 'rgba(255,240,170,.8)' })}
+${svg(H, spark({ trail: 'flame', shape: 'star', pts: flown(lead, dy), r: 200, turn: 12, width: 92 }))}
+${svg(H, wisp(gx, gy, tall ? 16 : 14.5, 12))}
+${shade('top', 860, 'rgba(18,5,52,.88)')}
+${T([t('HAYALETİNİ', 'BEAT YOUR'), [t('GEÇ!', 'GHOST!'), GOLD]], { x: 60, y: tall ? 150 : 84, w: 1200, h: tall ? 640 : 500, rot: -4 })}`;
+  },
+
+  // 3: the finale's eye
   boss: ({ H, tall, t, hero, raw }) => {
     const y = tall ? 1230 : 1010;
     return `${svg(H, `<rect width="${W}" height="${H}" fill="#5a0838"/>`)}
@@ -115,7 +143,7 @@ ${shade('top', 800, 'rgba(50,2,40,.8)')}
 ${T([t('GÖZÜNÜ', 'STARE IT'), [t('KIRPMA!', 'DOWN!'), '#b8ff4a']], { x: 70, y: tall ? 150 : 104, w: 1180, h: tall ? 600 : 500, rot: -4 })}`;
   },
 
-  // 3: twenty-four trails
+  // 4: twenty-four trails
   trail: ({ H, tall, t }) => {
     const ox = 660;
     const oy = H + (tall ? 420 : 380);
@@ -134,7 +162,7 @@ ${shade('top', 620, 'rgba(18,3,46,.85)')}
 ${T([[t('24 İZ', '24 TRAILS'), GOLD, 470], [t('SENİNKİ HANGİSİ?', 'WHICH IS YOURS?'), CREAM, 170]], { x: 60, y: tall ? 130 : 96, w: 1200, h: tall ? 640 : 490, rot: -4 })}`;
   },
 
-  // 4: lights out
+  // 5: lights out
   dark: ({ H, tall, t, raw }) => {
     const dy = tall ? 0 : -300;
     return `${shaft(H, centre(NIGHT, [560, -700], dy), 640, NAVY, 7)}
@@ -145,7 +173,7 @@ ${svg(H, spark({ trail: 'champion', shape: 'star', pts: flown(NIGHT, dy), r: 170
 ${T([t('IŞIKLAR', 'LIGHTS OUT,'), [t('SÖNÜYOR!', 'FLY ON!'), '#fff35c']], { x: 60, y: tall ? 160 : 92, w: 1200, h: tall ? 620 : 500, rot: -4 })}`;
   },
 
-  // 5: the vortex turns the view
+  // 6: the vortex turns the view
   vortex: ({ H, tall, t, raw }) => {
     const y = tall ? 1640 : 1350;
     return `${svg(H, `<rect width="${W}" height="${H}" fill="#2a1fb0"/>`)}${swirl(H, 660, y, ['#12c7d6', '#1b6fe0', '#0fa3d1', '#3a2bd9'])}
@@ -156,7 +184,7 @@ ${shade('top', 760, 'rgba(6,20,90,.8)')}
 ${T([t('DÜNYA', 'THE WORLD'), [t('DÖNÜYOR!', 'SPINS!'), '#ff8ac4']], { x: 60, y: tall ? 150 : 96, w: 1200, h: tall ? 640 : 500, rot: -5 })}`;
   },
 
-  // 6: the pick-ups
+  // 7: the pick-ups
   powers: ({ H, tall, t, hero, raw }) => {
     const k = tall ? 1 : 0.84;
     const y0 = tall ? 800 : 590;
@@ -180,7 +208,7 @@ ${shade('top', 620, 'rgba(120,8,70,.75)')}
 ${T([t('GÜÇLERİ', 'GRAB THE'), [t('KAP!', 'POWER!'), GOLD]], { x: 60, y: tall ? 130 : 88, w: 1200, h: tall ? 600 : 470, rot: -4 })}`;
   },
 
-  // 7: five worlds
+  // 8: five worlds
   levels: ({ H, tall, t, hero, raw }) => {
     const worlds = [['#ff2d95', '#ffa53b'], ['#00b4ff', '#6dff8a'], ['#8a3bff', '#ff6ad5'], ['#ff5a1f', '#ffd93d'], ['#00d9c0', '#2a7bff']];
     const h = (H + 700) / 5;
@@ -198,13 +226,4 @@ ${art(hero('gem'), { x: 860, y: tall ? 2090 : 1700, w: 520, rot: 14, glow: [40, 
 ${shade('top', 760, 'rgba(70,4,80,.8)')}
 ${T([t('5 DÜNYA', '5 WORLDS'), [t('50 BÖLÜM', '50 LEVELS'), GOLD]], { x: 60, y: tall ? 130 : 92, w: 1200, h: tall ? 640 : 510, rot: -4 })}`;
   },
-
-  // 8: the shop
-  shop: ({ H, tall, t, hero, raw }) => `${svg(H, `<defs><radialGradient id="q" cx=".6" cy=".55" r=".9"><stop offset="0" stop-color="#ff7a1f"/><stop offset=".5" stop-color="#b01a4a"/><stop offset="1" stop-color="#2a0838"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#q)"/>`)}
-${rays({ x: 760, y: H * 0.55, color: '#ffc23a', alpha: 0.45, n: 20 })}
-${phone(raw('shop'), { x: 370, y: tall ? 790 : 610, w: 860, part: [0, 110, 720, 1170], rot: 6, r: 64, edge: 18, frame: INK, rim: GOLD })}
-${svg(H, spark({ trail: 'aurora', shape: 'hex', pts: [[190, tall ? 1010 : 830], [-400, tall ? 1600 : 1420]], r: 105, width: 54 }) + spark({ trail: 'candy', shape: 'dart', pts: [[250, tall ? 1530 : 1290], [-400, tall ? 2180 : 1940]], r: 120, turn: 45, width: 60 }) + spark({ trail: 'supernova', shape: 'star', pts: [[370, tall ? 2280 : 1880], [-480, tall ? 3130 : 2730]], r: 190, turn: 10, width: 92 }))}
-${art(hero('gem'), { x: 860, y: tall ? 2230 : 1800, w: 420, rot: 16, glow: [36, '#5ff9ff'] })}
-${shade('top', 760, 'rgba(42,8,56,.8)')}
-${T([t('TARZINI', 'SHOW YOUR'), [t('KONUŞTUR!', 'STYLE!'), GOLD]], { x: 60, y: tall ? 150 : 96, w: 1200, h: tall ? 600 : 490, rot: -4 })}`,
 };

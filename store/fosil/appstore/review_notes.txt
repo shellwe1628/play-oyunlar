@@ -1,16 +1,13 @@
 Thank you for reviewing Fossil Odds.
 
 NEW IN THIS VERSION (nothing hidden, nothing switched on remotely)
-- New look and motion on every screen; the system Reduce Motion setting is respected.
-- Rare finds land on a plate below the dig instead of covering it with a card.
-- Skill tree: main menu > Skills, or the Skills button in the Upgrades drawer. Fossil cores are earned by play only and cannot be bought.
-- Weekly gifts replace the daily dig (see below).
-- Unchanged: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only, no user data) to show a "New version available" card.
-- Unchanged: ratings use Apple's own prompt only, at most every 45 days, and a "Rate" link on the main menu.
+- Hall of Giants (Museum > Giants): bones found while digging are dragged onto six skeletons; a finished one gives a permanent bonus. The flat chance is printed there.
+- Challenge a friend (main menu): a 60 second dig with fixed tools. "Challenge a friend" on the result opens the iOS share sheet with a link holding only the game, a level seed and the score: no name, no user text, no user data. The link opens a static page on our site, or the app (com.playoyunlar.fossilodds://). It pays nothing.
+- Unchanged: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only) for a "New version available" card; ratings use Apple's own prompt.
 
 ACCOUNT, SERVER, CONTENT
 - No account, no login and no sign-in is needed to play. There is no server of ours and no remote configuration: the whole game is bundled in the app and works offline. Progress is saved on the device only.
-- Every player gets the same features. Nothing is unlocked, switched on or changed remotely; everything described below opens through play on the device.
+- Nothing is unlocked, switched on or changed remotely; everything opens through play on the device.
 - No real-money purchases. Dust, the in-game currency, is only dug up in play and only spent on upgrades.
 
 HOW TO REACH EVERY SCREEN

@@ -74,7 +74,26 @@ ${art(hero('aim'), { x: -260, b: -330, w: tall ? 1640 : 1440 })}
 ${T([t('NİŞAN AL,', 'TAKE AIM,'), [t('DÜŞÜR!', 'DROP ’EM!'), GOLD]], { x: 70, y: tall ? 150 : 84, w: 1180, h: tall ? 760 : 610, rot: -3 })}`;
   },
 
-  // 2: the headshot, from the wrong end
+  // 2: the duel: red against blue, two thumbs on one phone
+  duel: ({ H, tall, t, hero }) => {
+    const [l, r] = tall ? [1960, 1640] : [1580, 1290];
+    const half = (id, clip, tint) => `<div style="position:absolute;inset:0;clip-path:polygon(${clip})">${cover(hero(id), 'filter:saturate(1.15)')}<div style="position:absolute;inset:0;background:${tint}"></div>`;
+    const cx = 660;
+    const cy = (l + r) / 2;
+    return `${half('crystal', `0 0,1320px 0,1320px ${r}px,0 ${l}px`, 'linear-gradient(200deg,rgba(30,90,255,.55),rgba(20,30,120,.6))')}
+${rays({ x: 900, y: r - 420, color: '#8fc0ff', alpha: 0.6, n: 22 })}
+${art(hero('blue'), { x: tall ? -190 : -40, y: tall ? 560 : 395, w: tall ? 2120 : 1800, glow: [40, 'rgba(160,205,255,.8)'] })}</div>
+${half('dunes', `0 ${l}px,1320px ${r}px,1320px ${H}px,0 ${H}px`, 'linear-gradient(20deg,rgba(190,20,40,.62),rgba(255,90,50,.5))')}
+${rays({ x: 420, y: l + 380, color: '#ffb09a', alpha: 0.6, n: 22 })}</div>
+${svg(H, `<path d="M-40 ${l + 10}L1360 ${r - 10}" stroke="${INK}" stroke-width="46"/><path d="M-40 ${l + 10}L1360 ${r - 10}" stroke="${GOLD}" stroke-width="20"/>`)}
+<div style="position:absolute;inset:0;clip-path:polygon(0 0,1320px 0,1320px ${H}px,0 ${H}px)">${art(hero('red'), { x: tall ? -470 : -400, y: tall ? 1560 : 1235, w: tall ? 2180 : 1850, glow: [40, 'rgba(255,200,170,.8)'] })}</div>
+${svg(H, burst({ x: cx + 290, y: cy + 110, r: 235, inner: 0.78, n: 14, fill: INK }) + burst({ x: cx + 290, y: cy + 110, r: 205, inner: 0.78, n: 14, fill: GOLD }), 'filter:drop-shadow(0 20px 20px rgba(20,10,50,.5))')}
+${T([['VS', '#fff']], { x: cx + 110, y: cy + 5, w: 360, h: 210, max: 200, rot: -8, stroke: 16, depth: 14 })}
+${shade('top', 800, 'rgba(14,20,90,.8)')}
+${T([[t('DÜELLO!', 'DUEL!'), GOLD], [t('TEK TELEFONDA İKİ KİŞİ', '2 PLAYERS, 1 PHONE'), '#fff', 130]], { x: 60, y: tall ? 130 : 64, w: 1200, h: tall ? 560 : 440, max: 330, rot: -3 })}`;
+  },
+
+  // 3: the headshot, from the wrong end
   headshot: ({ H, tall, t, hero, raw }) => {
     const cy = tall ? 1700 : 1400;
     const cx = 800;
@@ -87,7 +106,7 @@ ${art(hero('victim'), { x: tall ? 90 : 120, y: cy - (tall ? 710 : 660), w: tall 
 ${T([[t('KAFADAN!', 'HEADSHOT!'), CREAM]], { x: 40, y: tall ? 190 : 100, w: 1240, h: 420, rot: -5, max: 520, ink: '#7a1020', side: INK, stroke: 30, depth: 26 })}`;
   },
 
-  // 3: every boss of the nine worlds
+  // 4: every boss of the nine worlds
   bosses: ({ H, tall, t, hero }) => `${cover(hero('canyon'), 'filter:saturate(1.15) brightness(.8)')}
 ${rays({ x: 660, y: H * 0.5, color: '#ffb35a', alpha: 0.55, n: 22 })}
 ${shade('top', 1100, 'rgba(50,8,40,.85)')}
@@ -95,7 +114,7 @@ ${shade('bottom', 700, 'rgba(50,8,40,.8)')}
 ${art(hero('bosses'), { x: tall ? -330 : -200, b: tall ? -40 : -130, w: tall ? 1980 : 1720, glow: [40, 'rgba(255,150,70,.75)'] })}
 ${T([[t('9 PATRON', '9 BOSSES'), GOLD], [t('SENİ BEKLİYOR', 'WANT A WORD'), '#fff', 190]], { x: 70, y: tall ? 140 : 70, w: 1180, h: tall ? 640 : 520, max: 400 })}`,
 
-  // 4: the arsenal
+  // 5: the arsenal
   weapons: ({ H, tall, t, hero }) => {
     const k = tall ? 1 : 0.8;
     const y0 = tall ? 30 : -30;
@@ -117,7 +136,7 @@ ${tag(t('Fişek Atar', 'Firework Tube'), { x: tall ? 760 : 760, y: at(tall ? 201
 ${T([[t('6 SİLAH', '6 WEAPONS'), GOLD]], { x: 90, y: tall ? 130 : 60, w: 1140, h: 460, max: 470, rot: -3, depth: 22 })}`;
   },
 
-  // 5: the fork in the road
+  // 6: the fork in the road
   route: ({ H, tall, t, hero, raw }) => `${cover(hero('jungle'))}
 ${shade('top', 900, 'rgba(4,60,50,.75)')}
 ${glow({ x: 780, y: H * 0.5, r: 900, color: 'rgba(255,244,170,.6)' })}
@@ -125,7 +144,7 @@ ${phone(raw('route'), { x: 330, y: tall ? 800 : 640, w: 900, part: [30, 170, 660
 ${art(hero('scout'), { x: -330, b: tall ? -330 : -420, w: tall ? 1330 : 1150, glow: [30, 'rgba(255,240,170,.55)'] })}
 ${T([t('YOLUNU', 'PICK YOUR'), [t('SEÇ!', 'PATH!'), GOLD]], { x: 80, y: tall ? 140 : 76, w: 1160, h: tall ? 660 : 540, max: 360, rot: -3 })}`,
 
-  // 6: the chest
+  // 7: the chest
   chest: ({ tall, t, hero, raw }) => {
     const w = 1990;
     const y = tall ? 90 : -120;
@@ -137,7 +156,7 @@ ${shade('top', 760, '#0f1f5c')}
 ${T([t('SANDIĞI', 'CRACK IT'), [t('AÇ!', 'OPEN!'), GOLD]], { x: 90, y: tall ? 140 : 70, w: 1140, h: tall ? 700 : 540, max: 380, rot: 3 })}`;
   },
 
-  // 7: fireworks over the lava
+  // 8: fireworks over the lava
   firework: ({ H, tall, t, hero, raw }) => `${cover(hero('lava'), 'filter:saturate(1.2)')}
 ${shade('top', 800, 'rgba(40,4,30,.75)')}
 ${glow({ x: 900, y: tall ? 1200 : 980, r: 900, color: 'rgba(255,140,40,.7)' })}
@@ -147,12 +166,4 @@ ${art(hero('foeC'), { x: 640, y: tall ? 1640 : 1320, w: 760, rot: -10, glow: [30
 ${art(hero('foeD'), { x: -10, y: tall ? 790 : 610, w: 520, rot: 10, glow: [26, '#6ff0ff'] })}
 ${art(hero('blaster'), { x: tall ? -430 : -400, b: tall ? -330 : -350, w: tall ? 1700 : 1480, glow: [34, 'rgba(255,130,40,.75)'] })}
 ${T([t('FİŞEKLE', 'BLAST THEM'), [t('UÇUR!', 'SKY HIGH!'), '#ff8a3a']], { x: 80, y: tall ? 130 : 70, w: 1160, h: tall ? 640 : 520, max: 360, rot: -3 })}`,
-
-  // 8: the legend
-  home: ({ H, tall, t, hero, raw }) => `${cover(hero('dunes'), 'filter:saturate(1.15)')}
-${rays({ x: 560, y: H * 0.58, color: '#ffe08a', alpha: 0.55, n: 20 })}
-${shade('top', 900, 'rgba(50,20,100,.75)')}
-${phone(raw('home'), { x: 520, y: tall ? 820 : 660, w: 740, rot: 6, r: 70, frame: INK, rim: GOLD })}
-${art(hero('legend'), { x: tall ? -480 : -430, b: tall ? -380 : -430, w: tall ? 1720 : 1530, glow: [44, 'rgba(255,220,110,.9)'] })}
-${T([t('EFSANE', 'BECOME A'), [t('OL!', 'LEGEND!'), GOLD]], { x: 80, y: tall ? 140 : 76, w: 1160, h: tall ? 700 : 540, max: 380, rot: -3 })}`,
 };

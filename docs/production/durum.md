@@ -1,8 +1,21 @@
 # Durum
 
-Tarih: 2026-12-22, dal: `claude/intelligent-lamport-pqmifl` (hedefi `retention-gorevler`)
+Tarih: 2026-12-24, dal: `claude/intelligent-lamport-pqmifl` (hedefi `retention-gorevler`)
 
-## 1.1 güncellemesi
+## 1.2 güncellemesi
+
+| Oyun | Yeni |
+|---|---|
+| Fosil Şansı | Devler Salonu: 6 iskelet, 46 kemik, canlanan devler ve kalıcı bonuslar. 60 saniyelik meydan okuma kazısı. Kayıt v5 |
+| Kıvılcım | Hayalet yarışı: en iyi koşun yanında uçar. Sonsuz ve Dalış'ta meydan okuma |
+| Sallanan Okçular | Düello: beş rakibe karşı ya da tek telefonda iki kişi. Sade yayla meydan okuma koşusu |
+
+- **Meydan okuma bağlantısı** (`packages/core/src/challenge.ts`): 12 karakterlik kod; oyun, mod, tohum ve skor taşır. İsim ya da serbest metin yoktur, kod sahte olabileceği için ödül vermez. Sayfaları `docs/meydan/` altındadır ve oyunlar.carsihani.me üzerinden yayımlanır: **site varsayılan daldan yayımlandığı için sayfalar oraya girmeden 1.2 mağazaya çıkmamalı.**
+- Google Play sayfaları herkese açılınca `docs/meydan/meydan.js` içindeki `PLAY_LIVE` bayrakları açılır.
+- Paylaşım ve bağlantı eklentisi: `tools/ipa/LinkPlugin.swift`, `tools/aab/LinkPlugin.java`. Gerçek telefonda denenmedi.
+- Mağaza afişlerine her oyun için yeni özelliğin afişi eklendi (2. sırada). Sürümler `store/apps.json` içinde 1.2.0.
+
+## 1.1 güncellemesi (App Store'da yayında)
 
 | Oyun | Yeni görünüm | Yeni oynanış |
 |---|---|---|
@@ -10,8 +23,8 @@ Tarih: 2026-12-22, dal: `claude/intelligent-lamport-pqmifl` (hedefi `retention-g
 | Sallanan Okçular | Turnuva çadırı: meşe, kumaş, halat; Blender'da baştan modellenen karakterler, kostümler ve yüz ifadeleri; yeni Rütbeler sekmesi | Macera haritası (seçkin, sandık, dinlenme), haftalık hediyeler |
 | Kıvılcım | Havai fişek atölyesi: sıcak tüp düğmeler, yanan fitil çubuklar, yanan kâğıt kartlar | Kalkan, mıknatıs, yavaş zaman (Sonsuz ve Dalış), haftalık hediyeler |
 
-Eski kayıtlar korunur; uygulama, reklam ve sıralama kimlikleri aynıdır. Sürümler `store/apps.json` içinde 1.1.0.
-Mağazaya yükleme ve gerçek telefonda deneme yapılmadı. Aşağıdaki bölümler 2026-11-18 tarihlidir.
+Eski kayıtlar korunur; uygulama, reklam ve sıralama kimlikleri aynıdır. 1.1.0, App Store'da üç oyun için yayında;
+Google Play'de alpha kanalında taslak. Gerçek telefonda deneme yapılmadı. Aşağıdaki bölümler 2026-11-18 tarihlidir.
 
 ## Yayındaki üç oyun
 

@@ -1,0 +1,1 @@
+Oyun artık uzun ekranlı telefonlarda tam ekran. Devam ettikten sonra kıvılcım iki saniye yavaş başlıyor, böylece hemen düşmüyorsun. Yeni sürüm bildirimi ve ana menüde Değerlendir bağlantısı.

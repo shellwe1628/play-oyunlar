@@ -1,0 +1,1 @@
+Oyun artık uzun ekranlı telefonlarda tam ekran. Yeni sürüm çıktığında oyun içinde haber veriyoruz ve ana menüye Değerlendir bağlantısı eklendi. Görsel ve yazı düzeltmeleri.

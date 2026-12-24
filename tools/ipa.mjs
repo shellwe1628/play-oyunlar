@@ -35,8 +35,8 @@ import { ROOT } from './template.mjs';
 const BIN = join(ROOT, 'node_modules', '.bin');
 const OUT_DIR = join(ROOT, 'build');
 const HERE = join(ROOT, 'tools', 'ipa');
-// + the games' own privacy policy pages, linked from the online panel (App Store 5.1.1)
-const ALLOWED_URLS = new Set(['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'https://phaser.io', 'https://phaser.io/', 'https://itunes.apple.com/lookup', ...['fosil', 'kivilcim', 'okcu'].map((s) => `https://oyunlar.carsihani.me/gizlilik/${s}/`)]);
+// + the games' own privacy policy pages, linked from the online panel (App Store 5.1.1), and the challenge pages a shared link opens (core challenge.ts)
+const ALLOWED_URLS = new Set(['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'https://phaser.io', 'https://phaser.io/', 'https://itunes.apple.com/lookup', 'https://oyunlar.carsihani.me/meydan/', ...['fosil', 'kivilcim', 'okcu'].map((s) => `https://oyunlar.carsihani.me/gizlilik/${s}/`)]);
 const SIGNING_ENV = ['APPLE_TEAM_ID', 'ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_KEY_PATH'];
 const UNSIGNED = process.argv.includes('--unsigned');
 const UPLOAD = process.argv.includes('--upload');

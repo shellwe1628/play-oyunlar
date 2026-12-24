@@ -3,7 +3,7 @@ import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CARELESS, planDuelShot, STARTER, type Profile } from '../../src/sim/aimbot';
 import { DUEL_RIVALS, freshArsenal, freshDuelSave, repairArsenal, repairDuelSave } from '../../src/sim/arsenal';
-import { beginDuel, DUEL, DUEL_PAID_PER_DAY, duelArcher, duelCanAim, duelCanShoot, duelPaidLeft, finishDuel, groundFor, human, nextRival, ownAngle, rivalOpen, RIVALS, skipDuel, type DuelOptions, type Side } from '../../src/sim/duel';
+import { arenaPaid, beginDuel, DUEL, DUEL_PAID_PER_DAY, duelArcher, duelCanAim, duelCanShoot, duelPaidLeft, finishArena, finishDuel, groundFor, human, nextRival, ownAngle, rivalOpen, RIVALS, skipDuel, type DuelOptions, type Side } from '../../src/sim/duel';
 import { freshSave, NO_META, type SaveData } from '../../src/sim/meta';
 import { progressScore } from '../../src/sim/progress';
 import { repairSave } from '../../src/save';
@@ -365,8 +365,11 @@ describe('duel save', () => {
     expect(repairDuelSave(undefined)).toEqual(freshDuelSave());
     expect(repairDuelSave('x')).toEqual(freshDuelSave());
     expect(repairDuelSave({ wins: [3, -1, 'a', 2.9, NaN, 7], day: 5, paid: 99 })).toMatchObject({ wins: [3, 0, 0, 0, 0], day: '' }); // (a gap ends the ladder)
-    const good = { wins: [4, 2, 1, 0, 0], day: DAY, paid: 2 };
+    const good = { wins: [4, 2, 1, 0, 0], day: DAY, paid: 2, arena: 6 };
     expect(repairDuelSave(good)).toEqual(good);
+    // (1.2 knew no arena)
+    expect(repairDuelSave({ wins: [4, 2, 1, 0, 0], day: DAY, paid: 2 })).toEqual({ ...good, arena: 0 });
+    expect(repairDuelSave({ ...good, arena: -3 }).arena).toBe(0);
     // a save from before the duel keeps everything and gets an empty ladder
     const old = structuredClone(freshSave()) as unknown as { arsenal: Record<string, unknown>; coins: number; best: number };
     old.coins = 777;
@@ -377,5 +380,20 @@ describe('duel save', () => {
     expect(fixed.best).toBe(12);
     expect(fixed.arsenal.duel).toEqual(freshDuelSave());
     expect(repairArsenal(freshArsenal()).duel).toEqual(freshDuelSave());
+  });
+
+  it('an arena win is counted always and paid while the day still pays, together with the duel', () => {
+    const save = freshSave();
+    const from = save.coins;
+    let paid = 0;
+    while (arenaPaid(save, DAY, 10) > 0) {
+      expect(finishArena(save, DAY, 10)).toBe(10);
+      paid += 1;
+      expect(paid).toBeLessThan(50);
+    }
+    expect(duelPaidLeft(save, DAY)).toBe(0);
+    expect(finishArena(save, DAY, 10)).toBe(0);
+    expect([save.coins - from, save.arsenal.duel.arena]).toEqual([paid * 10, paid + 1]);
+    expect(finishArena(save, '2099-01-01', 60)).toBe(60);
   });
 });

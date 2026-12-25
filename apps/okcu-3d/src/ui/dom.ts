@@ -5,33 +5,20 @@
  *
  * Everything is laid out in the 2D game's logical pixels; one CSS transform fits it to the stage.
  */
-import '@fontsource/nunito/latin-800.css';
-import '@fontsource/nunito/latin-ext-800.css';
-import { DEFAULT_THEME } from '@oyun/core/pure';
+import './font/font.css';
 import { PALETTE } from '@okcu/textures';
-import { THEME_CSS } from './theme';
+import { makeTextures } from './texture';
+import { CREAM, CREAM_DIM, GOLD_TEXT, GREEN_BG, LEAF_TEXT, OAK_BG, PLANK_BG, boardShadow, CARVED, THEME_CSS } from './theme';
 import { DEV_CALM, DEV_FX_OFF } from '../dev';
-import { css, Gfx, rgba } from './gfx';
+import { css, Gfx } from './gfx';
 
 export const W = 720;
 export const H = 1280;
 /** Height of the main menu's bottom tab bar (shell.ts) above the safe bottom edge; the title's PLAY sits on it. */
 export const TAB_BAR_H = 150;
-/** The core theme's font (bundled by @oyun/core), with rounded system fallbacks. */
-export const FONT = `${DEFAULT_THEME.fontFamily.replace(', system-ui, sans-serif', '')}, ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif`;
-
-/** The 2D game's theme overrides (games/okcu/src/main.ts) on top of the core theme. */
-export const THEME = {
-  primary: 0xffc93c,
-  primaryText: PALETTE.ink,
-  secondary: 0x6b4ca8,
-  secondaryText: 0xffffff,
-  surface: 0x2b3160,
-  accent: 0x7cf29c,
-  shadow: PALETTE.ink,
-  textDim: DEFAULT_THEME.colors.textDim,
-  radius: 30,
-} as const;
+/** The face of the whole build (font/font.css), with sturdy serif fallbacks. */
+export const FACE = 'Grenze';
+export const FONT = `"${FACE}", "Rockwell", "Georgia", "Times New Roman", serif`;
 
 export const EASE = {
   backOut: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
@@ -44,37 +31,26 @@ export const EASE = {
 
 const STYLE = `
 .ok-gfx{position:absolute;inset:0;width:100%;height:100%;display:block}
-.ok-layer{position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform-origin:0 0;font-family:${FONT};font-weight:800;color:#fff;line-height:1.2;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+.ok-layer{position:absolute;left:0;top:0;width:${W}px;height:${H}px;transform-origin:0 0;font-family:${FONT};font-weight:800;color:${CREAM};line-height:1.2;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 .ok-layer *{box-sizing:border-box}
 .ok-group{position:absolute;left:0;top:0;width:${W}px;height:${H}px}
 .ok-anchor{position:absolute;width:0;height:0}
 .ok-anchor>canvas{position:absolute;display:block}
-.ok-scrim{position:absolute;left:-2000px;top:-2000px;width:${W + 4000}px;height:${H + 4000}px;background:${rgba(PALETTE.ink, 0.62)};pointer-events:auto}
-.ok-btn{position:absolute;pointer-events:auto;cursor:pointer;touch-action:none;display:flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;transition:transform .09s ease-out,opacity .15s}
-.ok-btn::after{content:'';position:absolute;left:10px;right:10px;top:8px;height:34%;background:rgba(255,255,255,.18);border-radius:18px;pointer-events:none}
-.ok-btn.down{transform:scale(.94)}
-.ok-btn.off{opacity:.45;cursor:default}
-.ok-ad{position:absolute;top:-16px;right:12px;height:36px;padding:0 14px 0 13px;border-radius:18px;background:${css(THEME.accent)};border:3px solid ${css(THEME.shadow)};color:${css(THEME.shadow)};font-size:22px;line-height:1;display:flex;align-items:center;gap:6px;pointer-events:none;z-index:1}
-.ok-ad::before{content:'';width:0;height:0;border-left:12px solid ${css(THEME.shadow)};border-top:7px solid transparent;border-bottom:7px solid transparent}
-.ok-round{position:absolute;pointer-events:auto;cursor:pointer;touch-action:none;border-radius:50%;transition:transform .09s ease-out}
-.ok-round.down{transform:scale(.9)}
+.ok-scrim{position:absolute;left:-2000px;top:-2000px;width:${W + 4000}px;height:${H + 4000}px;background:rgba(12,14,48,.66);pointer-events:auto}
+.ok-btn{position:absolute;pointer-events:auto;cursor:pointer;touch-action:none;display:flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;border-radius:16px;padding-bottom:2px}
+.ok-ad{position:absolute;top:-17px;right:12px;height:36px;padding:0 14px 0 13px;border-radius:8px;background:${GREEN_BG};box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 3px 0 #133a1c,0 6px 8px rgba(8,6,30,.35);color:${CREAM};font-size:21px;line-height:1;display:flex;align-items:center;gap:7px;pointer-events:none;z-index:1;${CARVED}}
+.ok-ad::before{content:'';width:0;height:0;border-left:12px solid ${CREAM};border-top:7px solid transparent;border-bottom:7px solid transparent}
+.ok-round{position:absolute;pointer-events:auto;cursor:pointer;touch-action:none;border-radius:50%;background:${OAK_BG};box-shadow:${boardShadow(6)};transition:transform .11s cubic-bezier(.3,0,.2,1)}
+.ok-round.down{transform:translateY(5px)}
 .ok-round>canvas{position:absolute;inset:0;width:100%;height:100%}
-.ok-card{position:absolute;left:50px;width:620px;border-radius:26px;pointer-events:auto;cursor:pointer;touch-action:none;box-shadow:0 0 0 6px ${css(PALETTE.ink)},0 8px 0 6px ${css(PALETTE.ink)}}
-.ok-card-in{position:absolute;inset:8px;border-radius:20px;background:${css(PALETTE.card)}}
-.ok-card-dot{position:absolute;border-radius:50%;background:${css(PALETTE.cardIcon)}}
-.ok-card-icon{position:absolute;width:150px;height:150px;pointer-events:none}
-.ok-card-text{position:absolute;left:190px;width:410px;top:50%;transform-origin:0 50%;text-align:left;pointer-events:none}
-.ok-card-name{font-size:44px;line-height:54px;color:${css(PALETTE.ink)};white-space:nowrap}
-.ok-card-desc{font-size:32px;line-height:39px;margin-top:8px;color:${css(PALETTE.inkSoft)};width:400px}
-.ok-card-syn{color:#b06a00}
-.ok-card-stack{position:absolute;right:8px;top:2px;width:72px;height:72px;border-radius:50%;background:${css(PALETTE.danger)};border:5px solid ${css(PALETTE.ink)};font-size:34px;display:flex;align-items:center;justify-content:center;pointer-events:none}
-.ok-panel{position:absolute;border-radius:${THEME.radius}px;background:linear-gradient(180deg,#39407f 0%,${css(THEME.surface)} 42%,#232853 100%);box-shadow:0 12px 0 ${rgba(THEME.shadow, 0.5)},inset 0 0 0 5px rgba(255,255,255,.09),inset 0 7px 0 rgba(255,255,255,.1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:26px 30px;text-align:center}
-.ok-panel .cap{font-size:48px;color:${css(THEME.textDim)}}
-.ok-panel .score{font-size:150px;line-height:1.05;color:${css(THEME.primary)};-webkit-text-stroke:16px ${css(THEME.shadow)};paint-order:stroke fill;text-shadow:0 9px 0 ${rgba(THEME.shadow, 0.55)}}
-.ok-panel .best{font-size:40px}
-.ok-panel .line{font-size:34px;color:${css(THEME.textDim)}}
-.ok-panel .line.gold{color:${css(PALETTE.coin)}}
-.ok-panel .badge{font-size:34px;height:56px;line-height:56px;padding:0 24px;border-radius:28px;background:${css(THEME.accent)};color:${css(THEME.primaryText)}}
+.ok-panel{position:absolute;border-radius:20px;background:${PLANK_BG};box-shadow:${boardShadow(12)};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:26px 30px;text-align:center}
+.ok-panel .cap{font-size:44px;color:${CREAM};${CARVED}}
+.ok-panel .score{font-size:150px;line-height:1.05;${LEAF_TEXT}}
+.ok-panel .best{font-size:38px;${CARVED}}
+.ok-panel .line{font-size:32px;color:${CREAM_DIM};${CARVED}}
+.ok-panel .line.gold{color:${GOLD_TEXT}}
+.ok-panel .badge{font-size:32px;height:54px;line-height:54px;padding:0 26px;border-radius:8px;background:${GREEN_BG};color:${CREAM};${CARVED}}
+.ok-fleck{position:absolute;pointer-events:none;will-change:transform,opacity}
 `;
 
 let styled = false;
@@ -82,7 +58,8 @@ export function injectStyle(): void {
   if (styled) return;
   styled = true;
   const s = document.createElement('style');
-  s.textContent = STYLE + THEME_CSS;
+  makeTextures();
+  s.textContent = THEME_CSS + STYLE;
   document.head.appendChild(s);
 }
 
@@ -178,10 +155,10 @@ export class Label {
   constructor(parent: HTMLElement, x: number, y: number, text: string, opts: LabelOpts = {}) {
     this.o = {
       size: opts.size ?? 40,
-      color: opts.color ?? PALETTE.white,
-      // the night-gold look: a thin deep-navy outline (half the old cartoon ink) under a soft shadow
+      color: opts.color ?? PALETTE.cream,
+      // a thin dark outline (half the 2D game's) under a soft shadow
       stroke: Math.round((opts.stroke ?? 0) * 0.5),
-      strokeColor: opts.strokeColor ?? 0x0d1030,
+      strokeColor: opts.strokeColor ?? 0x1c1026,
       wrap: opts.wrap,
       align: opts.align ?? 'center',
       originX: opts.originX ?? 0.5,
@@ -307,28 +284,79 @@ export interface ButtonHandle {
   fire(): void;
 }
 
+/** How far (CSS px) a finger may wander off a face, or roll while the face itself is moving, and still press it. */
+const SLOP = 14;
+
+/**
+ * A press: fires when the finger comes up on the face it went down on. The pointer is held by the
+ * face, so a board still swinging in under the finger does not lose the tap; sliding clearly off
+ * the face before letting go takes it back.
+ */
 export function pressable(e: HTMLElement, enabled: () => boolean, onDown: () => void, fire: () => void): void {
   e.dataset.ui = '1';
-  let down = false;
+  let down: { id: number; x: number; y: number } | null = null;
+  const cancel = (): void => {
+    down = null;
+    e.classList.remove('down');
+  };
   e.addEventListener('pointerdown', (ev) => {
     ev.stopPropagation();
     if (!enabled()) return;
-    down = true;
+    down = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+    try {
+      e.setPointerCapture(ev.pointerId);
+    } catch {
+      // (a pointer that is already gone: its cancel follows)
+    }
     e.classList.add('down');
     onDown();
   });
-  const cancel = (): void => {
-    down = false;
-    e.classList.remove('down');
-  };
-  e.addEventListener('pointerleave', cancel);
-  e.addEventListener('pointercancel', cancel);
+  e.addEventListener('pointercancel', (ev) => {
+    if (ev.pointerId === down?.id) cancel();
+  });
   e.addEventListener('pointerup', (ev) => {
     ev.stopPropagation();
-    if (!down) return;
+    if (ev.pointerId !== down?.id) return;
+    const r = e.getBoundingClientRect();
+    const on = ev.clientX > r.left - SLOP && ev.clientX < r.right + SLOP && ev.clientY > r.top - SLOP && ev.clientY < r.bottom + SLOP;
+    const still = Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < SLOP;
     cancel();
+    if (!on && !still) return;
+    flecks(e);
     fire();
   });
+}
+
+/** What a pressed face throws: gold leaf off gold, splinters off wood (nothing off anything else). */
+function flecks(e: HTMLElement): void {
+  if (!e.classList.contains('ok-face') || calmMotion()) return;
+  const host = e.closest<HTMLElement>('.ok-layer');
+  if (!host) return;
+  const gold = e.classList.contains('gold');
+  const colors = gold ? ['#fff0b0', '#ffd75c', '#f3ae2b'] : e.classList.contains('green') ? ['#8fd08c', '#c79a62', '#5cae5e'] : ['#7f9bea', '#d2a468', '#8a5932'];
+  const h = host.getBoundingClientRect();
+  const r = e.getBoundingClientRect();
+  const k = h.width / W || 1;
+  const x = (r.left - h.left) / k;
+  const y = (r.top - h.top) / k;
+  const w = r.width / k;
+  const tall = r.height / k;
+  for (let i = 0; i < 8; i++) {
+    const s = el('div', 'ok-fleck', host);
+    const side = i % 2 ? 1 : -1;
+    const px = x + w / 2 + side * (w / 2 - 6 - (i % 3) * w * 0.09);
+    const dx = side * (26 + ((i * 37) % 44));
+    const up = 26 + ((i * 29) % 38);
+    s.style.cssText = `left:${px}px;top:${y + tall - 8}px;width:${gold ? 10 + (i % 3) * 3 : 16 + (i % 3) * 6}px;height:${gold ? 8 : 5}px;background:${colors[i % 3]};clip-path:${gold ? 'polygon(0 30%,45% 0,100% 40%,62% 100%)' : 'polygon(0 45%,70% 0,100% 55%,30% 100%)'}`;
+    s.animate(
+      [
+        { transform: 'none', opacity: 1, easing: 'cubic-bezier(.2,.7,.4,1)' },
+        { transform: `translate(${dx * 0.6}px,${-up}px) rotate(${side * 120}deg)`, opacity: 1, offset: 0.42, easing: 'cubic-bezier(.5,0,.9,.6)' },
+        { transform: `translate(${dx}px,${34 + (i % 4) * 9}px) rotate(${side * 300}deg)`, opacity: 0 },
+      ],
+      { duration: 380 + (i % 4) * 45, fill: 'both' },
+    ).onfinish = () => s.remove();
+  }
 }
 
 export interface ButtonOpts {
@@ -343,15 +371,14 @@ export interface ButtonOpts {
   ad?: string;
 }
 
-/** The core's rounded button: drop shadow, top highlight, press squash, release pop. Centred on (x, y). */
+/** A thick button: gold leaf (primary), painted wood (secondary) or green paint (an ad). Centred on (x, y). */
 export function button(parent: HTMLElement, x: number, y: number, text: string, onDown: () => void, onTap: () => void, opts: ButtonOpts = {}): ButtonHandle {
   const w = opts.width ?? 380;
   const h = Math.max(opts.height ?? 112, 88);
   const primary = (opts.variant ?? 'primary') === 'primary';
   const size = opts.fontSize ?? 44;
-  const e = el('div', primary ? 'ok-btn p' : 'ok-btn s', parent);
-  const r = Math.min(THEME.radius, h / 2);
-  e.style.cssText = `left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px;border-radius:${r}px;background:${css(primary ? THEME.primary : THEME.secondary)};color:${css(primary ? THEME.primaryText : THEME.secondaryText)};box-shadow:0 8px 0 ${rgba(THEME.shadow, 0.55)};padding-bottom:4px`;
+  const e = el('div', `ok-btn ok-face ${opts.ad ? 'green s' : primary ? 'gold p' : 's'}`, parent);
+  e.style.cssText = `left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px`;
   const label = el('span', '', e);
   if (opts.ad) {
     const tag = el('div', 'ok-ad', e);
@@ -366,7 +393,6 @@ export function button(parent: HTMLElement, x: number, y: number, text: string, 
   let enabled = true;
   const fire = (): void => {
     if (!enabled) return;
-    e.animate([{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 180, easing: EASE.backOut });
     onTap();
   };
   pressable(e, () => enabled, onDown, fire);
@@ -381,12 +407,15 @@ export function button(parent: HTMLElement, x: number, y: number, text: string, 
   };
 }
 
+/** the carved glyphs on the round buttons */
+const GLYPH = PALETTE.cream;
+
 export type RoundIcon = 'sound-on' | 'sound-off' | 'pause' | 'home' | 'replay' | 'camera' | 'vibrate-on' | 'vibrate-off';
 
 /** The core's round icon button (visual 96 px). Returns a setter for its glyph. */
 export function roundButton(parent: HTMLElement, x: number, y: number, size: number, icon: RoundIcon, onDown: () => void, onTap: () => void): { el: HTMLElement; setIcon(icon: RoundIcon): void } {
   const e = el('div', 'ok-round', parent);
-  e.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px;background:${css(THEME.secondary)};box-shadow:0 6px 0 ${rgba(THEME.shadow, 0.55)}`;
+  e.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px`;
   const cv = el('canvas', '', e);
   const px = 3;
   cv.width = cv.height = size * px;
@@ -399,7 +428,7 @@ export function roundButton(parent: HTMLElement, x: number, y: number, size: num
     // the core's speaker glyph (packages/core/src/ui/widgets.ts drawIcon)
     const s = size * 0.6;
     const u = s / 2;
-    g.fillStyle(THEME.secondaryText, 1).lineStyle(s * 0.12, THEME.secondaryText, 1);
+    g.fillStyle(GLYPH, 1).lineStyle(s * 0.12, GLYPH, 1);
     // the core's other glyphs (pause, home, replay)
     if (name === 'pause') {
       g.fillRoundedRect(-u * 0.5, -u * 0.55, u * 0.32, u * 1.1, 4).fillRoundedRect(u * 0.18, -u * 0.55, u * 0.32, u * 1.1, 4);
@@ -424,14 +453,14 @@ export function roundButton(parent: HTMLElement, x: number, y: number, size: num
     }
     // the core's phone with buzz marks (crossed out when off)
     if (name === 'vibrate-on' || name === 'vibrate-off') {
-      g.lineStyle(s * 0.08, THEME.secondaryText, 1);
+      g.lineStyle(s * 0.08, GLYPH, 1);
       g.strokeRoundedRect(-u * 0.24, -u * 0.48, u * 0.48, u * 0.96, u * 0.1);
       g.fillRect(-u * 0.08, u * 0.32, u * 0.16, u * 0.06);
       if (name === 'vibrate-on') {
         g.lineBetween(-u * 0.42, -u * 0.25, -u * 0.42, u * 0.25).lineBetween(u * 0.42, -u * 0.25, u * 0.42, u * 0.25);
         g.lineBetween(-u * 0.6, -u * 0.14, -u * 0.6, u * 0.14).lineBetween(u * 0.6, -u * 0.14, u * 0.6, u * 0.14);
       } else {
-        g.lineStyle(s * 0.1, THEME.secondaryText, 1).lineBetween(-u * 0.55, -u * 0.55, u * 0.55, u * 0.55);
+        g.lineStyle(s * 0.1, GLYPH, 1).lineBetween(-u * 0.55, -u * 0.55, u * 0.55, u * 0.55);
       }
       return;
     }
@@ -450,10 +479,7 @@ export function roundButton(parent: HTMLElement, x: number, y: number, size: num
     e,
     () => true,
     onDown,
-    () => {
-      e.animate([{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 180, easing: EASE.backOut });
-      onTap();
-    },
+    onTap,
   );
   return { el: e, setIcon: draw };
 }

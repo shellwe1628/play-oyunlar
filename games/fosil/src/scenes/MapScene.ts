@@ -1,4 +1,4 @@
-import { button, label, OyunScene, progressBar, toast, type Button, STORE_BUILD } from '@oyun/core';
+import { button, label, OyunScene, platePoints, progressBar, toast, type Button, STORE_BUILD } from '@oyun/core';
 import type { PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { shade } from '../art/fossils';
@@ -11,9 +11,10 @@ import { backgroundAware, session, type Session } from '../session';
 import { SFX } from '../sfx';
 import { at, LAYERS, TIERS } from '../sim/data';
 import type { DigSim } from '../sim/dig';
-import { fossilKey, PALETTE } from '../textures';
+import { ensureRelief } from '../art/skin';
+import { fossilKey, FRAME, PALETTE, SKY } from '../textures';
 import { SCENES } from './keys';
-import { big, fitText, fossilName, mult, oddsText, outlined } from './ui';
+import { engraved, big, fitText, fossilName, FrameBand, mult, oddsText, outlined, slab } from './ui';
 
 /** World y of the ground line, height of one stratum band, where the shaft runs. */
 const SURFACE = 330;
@@ -109,7 +110,7 @@ export class MapScene extends OyunScene {
     this.busy = false;
     const L = this.layout;
     const motion = !this.oyun.reducedMotion;
-    this.cameras.main.setBackgroundColor(PALETTE.dirtDark);
+    this.cameras.main.setBackgroundColor(PALETTE.night);
     this.window = { top: L.top + 118, bottom: L.bottom - 138 };
 
     this.sky = this.add.container(0, 0);
@@ -169,30 +170,18 @@ export class MapScene extends OyunScene {
 
   // ------------------------------------------------------------------ drawing
 
-  /** Dusk over the site: it scrolls at half speed behind the ground. */
+  /** The day over the site: it scrolls at half speed behind the ground. */
   private drawSky(): void {
     const L = this.layout;
     const g = this.add.graphics();
-    const top = -L.height;
-    const steps = 40;
-    const h = SURFACE + 80 - top;
-    for (let i = 0; i < steps; i++) {
-      const t = i / (steps - 1);
-      const c = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.ValueToColor(t < 0.6 ? 0x141a33 : 0x3d2b52), Phaser.Display.Color.ValueToColor(t < 0.6 ? 0x3d2b52 : 0xe08a52), 100, Math.round((t < 0.6 ? t / 0.6 : (t - 0.6) / 0.4) * 100));
-      g.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b), 1).fillRect(0, top + (h * i) / steps, L.width, h / steps + 1);
-    }
-    const sunX = L.width * 0.72;
-    const sunY = SURFACE - 70;
-    g.fillStyle(0xffd27a, 1).fillCircle(sunX, sunY, 40);
-    g.fillStyle(0xfff0b8, 0.6).fillCircle(sunX - 9, sunY - 9, 22);
-    const r = seeded(7);
-    for (let i = 0; i < 18; i++) g.fillStyle(0xffffff, 0.3 + r() * 0.5).fillCircle(r() * L.width, SURFACE - 290 + r() * 150, 1 + r() * 1.6);
+    for (let i = 0; i < 4; i++) g.fillStyle(at([SKY.high, 0xcbd4c3, 0xdcdac0, SKY.low], i), 1).fillRect(0, i === 0 ? -L.height : (SURFACE * i) / 4, L.width, i === 0 ? L.height + SURFACE / 4 + 1 : SURFACE / 4 + (i === 3 ? 90 : 1));
+    g.fillStyle(SKY.sun, 1).fillCircle(L.width * 0.78, SURFACE - 92, 40);
     // far hills
     const hills: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(0, SURFACE + 80)];
     for (let k = 0; k <= 12; k++) hills.push(new Phaser.Math.Vector2((L.width * k) / 12, SURFACE - 24 - Math.sin(k * 0.9 + 1) * 22 - Math.sin(k * 2.1) * 8));
     hills.push(new Phaser.Math.Vector2(L.width, SURFACE + 80));
-    g.fillStyle(0x3a2a4a, 0.9).fillPoints(hills, true);
-    this.sky.add([this.add.image(sunX, sunY, 'glow').setTint(0xffa860).setScale(3).setAlpha(0.5), g]);
+    g.fillStyle(SKY.hill, 1).fillPoints(hills, true);
+    this.sky.add(g);
   }
 
   /** The ground line: grass, the head of the shaft, a signpost that carries the stratum marker. */
@@ -208,7 +197,7 @@ export class MapScene extends OyunScene {
     g.fillStyle(0x2b2118, 1).fillCircle(SHAFT_X, SURFACE - 66, 9);
     g.lineStyle(3, 0xcdbfa8, 1).lineBetween(SHAFT_X, SURFACE - 66, SHAFT_X, SURFACE);
     this.world.add(g);
-    const tag = outlined(this, L.cx + 40, SURFACE - 34, this.t('map.surface'), 30, PALETTE.sand, 6);
+    const tag = label(this, L.cx + 40, SURFACE - 40, this.t('map.surface'), { size: 30, color: PALETTE.ink });
     this.world.add(tag);
     // depth marker: after an expedition the whole dig lies one stratum deeper
     if (s.expeditions > 0) {
@@ -218,10 +207,8 @@ export class MapScene extends OyunScene {
       fitText(t, L.width - 240);
       const w = Math.min(L.width - 220, t.displayWidth + 44);
       const bg = this.add.graphics();
-      bg.fillStyle(PALETTE.shadow, 0.45).fillRoundedRect(-w / 2, -20, w, 48, 12);
-      bg.fillStyle(PALETTE.ochreLight, 1).fillRoundedRect(-w / 2, -24, w, 48, 12);
-      bg.lineStyle(3, PALETTE.ink, 0.7).strokeRoundedRect(-w / 2, -24, w, 48, 12);
       bg.fillStyle(0x5a3b24, 1).fillRect(-5, 24, 10, 36);
+      slab(bg, -w / 2, -24, w, 48, PALETTE.paper, 5, 14);
       board.add([bg, t]);
       this.world.add(board);
       tag.setY(SURFACE - 30).setX(L.cx + 220).setFontSize(24);
@@ -243,37 +230,31 @@ export class MapScene extends OyunScene {
   private drawBand(m: MapBand, y: number): BandView {
     const L = this.layout;
     const W = L.width;
-    const Ly = at(LAYERS, m.layer);
     const box = this.add.container(0, y);
     const front = this.add.container(0, y);
     const g = this.add.graphics();
-    // the stratum: five seams in the layer's own colours, pebbles, a dark line where it starts
-    const sh = BAND_H / 5;
-    for (let k = 0; k < 5; k++) g.fillStyle(at(Ly.bands, k), 1).fillRect(0, k * sh, W, sh + 1);
+    // the stratum as the map prints it: its colour, its rock pattern, a dark contact on top
     const r = seeded(100 + m.layer);
-    for (let k = 0; k < 30; k++) g.fillStyle(shade(at(Ly.bands, k % 5), r() < 0.5 ? -0.28 : 0.2), 0.5).fillEllipse(r() * W, r() * BAND_H, 8 + r() * 22, 5 + r() * 9);
-    for (let k = 1; k < 5; k++) g.fillStyle(0x000000, 0.13).fillRect(0, k * sh - 3, W, 3);
+    g.fillStyle(at(FRAME, m.layer), 1).fillRect(0, 0, W, BAND_H);
     const edge: Phaser.Math.Vector2[] = [];
     for (let k = 0; k <= 18; k++) edge.push(new Phaser.Math.Vector2((W * k) / 18, 5 + Math.sin(k * 1.7 + m.layer) * 4));
     for (let k = 18; k >= 0; k--) edge.push(new Phaser.Math.Vector2((W * k) / 18, -3));
-    g.fillStyle(0x000000, 0.4).fillPoints(edge, true);
-    box.add(g);
+    g.fillStyle(PALETTE.ink, 0.85).fillPoints(edge, true);
+    // (the gallery is cut out of the rock, so the pattern lies under it)
+    const ground = this.add.graphics();
+    box.add([g, this.add.tileSprite(0, 6, W, BAND_H - 6, ensureRelief(this)).setOrigin(0).setTileScale(1.5).setTilePosition(m.layer * 70, 0).setAlpha(0.75), ...engraved(this, 0, 6, W, BAND_H - 6, m.layer, 0.22), ground]);
     const view: BandView = { model: m, box, front, decor: [], motes: null, lock: null };
     const galW = W - GAL_X - GAL_PAD;
     const galH = BAND_H - GAL_PAD * 2;
 
     // layer number on the shaft
     const badge = this.add.graphics();
-    badge.fillStyle(PALETTE.shadow, 0.5).fillCircle(SHAFT_X, 46, 27);
-    badge.fillStyle(m.current ? 0xffd23f : m.open ? PALETTE.ochre : 0x5a4a3c, 1).fillCircle(SHAFT_X, 42, 27);
-    badge.lineStyle(3, PALETTE.ink, 0.7).strokeCircle(SHAFT_X, 42, 27);
-    front.add([badge, label(this, SHAFT_X, 42, String(m.layer + 1), { size: 30, color: PALETTE.ink })]);
+    slab(badge, SHAFT_X - 27, 16, 54, 50, m.current ? PALETTE.yellow : m.open ? PALETTE.paper : 0xa89a84, 5, 16);
+    front.add([badge, label(this, SHAFT_X, 42, String(m.layer + 1), { size: 28, color: PALETTE.ink, display: true })]);
 
     if (m.open) {
       // a gallery carved into the rock, in the layer's own dark
-      g.fillStyle(0x000000, 0.35).fillRoundedRect(GAL_X - 2, GAL_PAD - 2, galW + 4, galH + 6, 28);
-      g.fillStyle(m.current ? shade(Ly.sky, 0.1) : Ly.sky, 0.93).fillRoundedRect(GAL_X, GAL_PAD, galW, galH, 26);
-      g.fillStyle(0xffffff, 0.05).fillRoundedRect(GAL_X + 6, GAL_PAD + 4, galW - 12, 26, 13);
+      ground.fillStyle(shade(at(FRAME, m.layer), -0.62), 1).fillPoints(platePoints(GAL_X, GAL_PAD, galW, galH, 34), true);
       // what stands at the back of it (shifts a little as you scroll)
       const life = at(LIFE, m.layer);
       if (life.decor) {
@@ -281,7 +262,7 @@ export class MapScene extends OyunScene {
         // clear of the texts: hanging things between the name and the twist, standing things at the right
         const n = d.tex === 'leviathan' ? 1 : d.flip ? 2 : 3;
         for (let k = 0; k < n; k++) {
-          const dx = d.tex === 'leviathan' ? GAL_X + galW * 0.66 : GAL_X + galW * (d.flip ? 0.47 + k * 0.1 : 0.68 + k * 0.12);
+          const dx = d.tex === 'leviathan' ? GAL_X + galW * 0.66 : GAL_X + galW * (d.flip ? 0.47 + k * 0.1 : 0.74 + k * 0.1);
           const dy = d.flip ? GAL_PAD + 6 : d.tex === 'leviathan' ? BAND_H / 2 + 10 : BAND_H - GAL_PAD - 4;
           const img = this.add.image(dx, dy, d.tex).setTint(d.tint).setAlpha(d.alpha).setScale(d.scale * (0.8 + r() * 0.4));
           if (d.tex !== 'leviathan') img.setOrigin(0.5, d.flip ? 0 : 1);
@@ -293,36 +274,35 @@ export class MapScene extends OyunScene {
       const tex = life.motes.texture;
       view.motes = new Motes(this, { ...life.motes, ...(tex ? { texture: tex } : {}), x: GAL_X + 16, y: y + GAL_PAD + 10, w: galW - 32, h: galH - 20 });
 
-      const name = outlined(this, GAL_X + 22, 44, this.t(`layer.${m.id}`), 40, m.current ? 0xffd23f : 0xffffff, 8).setOrigin(0, 0.5);
+      const name = label(this, GAL_X + 24, 44, this.t(`layer.${m.id}`), { size: 34, color: m.current ? PALETTE.yellow : 0xffffff, display: true }).setOrigin(0, 0.5);
       fitText(name, m.twist === 'none' ? galW - 50 : galW - 250);
       front.add(name);
       // rarest find here
       if (m.rarest) {
         const tier = at(TIERS, m.rarest.tier);
         const disc = this.add.graphics();
-        disc.fillStyle(PALETTE.shadow, 0.5).fillCircle(GAL_X + 56, 122, 38);
-        disc.fillStyle(PALETTE.cardFace, 1).fillCircle(GAL_X + 56, 118, 38);
-        disc.lineStyle(5, tier.color, 1).strokeCircle(GAL_X + 56, 118, 38);
-        const odds = label(this, GAL_X + 108, 104, this.t('map.rarest', { odds: oddsText(this, m.rarest.odds) }), { size: 27, color: m.rarest.tier === 0 ? PALETTE.sand : tier.color }).setOrigin(0, 0.5);
-        const what = label(this, GAL_X + 108, 136, fossilName(this, m.rarest), { size: 24, color: PALETTE.sand }).setOrigin(0, 0.5);
+        disc.fillStyle(PALETTE.paper, 1).fillRect(GAL_X + 22, 82, 72, 72);
+        disc.fillStyle(tier.color, 0.55).fillRect(GAL_X + 22, 82, 72, 72);
+        const odds = label(this, GAL_X + 108, 104, this.t('map.rarest', { odds: oddsText(this, m.rarest.odds) }), { size: 27, color: 0xffffff }).setOrigin(0, 0.5);
+        const what = label(this, GAL_X + 108, 136, fossilName(this, m.rarest), { size: 24, color: PALETTE.mist }).setOrigin(0, 0.5);
         const room = m.current ? galW - 300 : galW - 130;
         fitText(odds, room, 0.7);
         fitText(what, room, 0.7);
-        front.add([disc, this.add.image(GAL_X + 56, 118, fossilKey(m.rarest.id)).setScale(0.4), odds, what]);
-      } else front.add(label(this, GAL_X + 24, 118, this.t('map.none'), { size: 27, color: PALETTE.sand }).setOrigin(0, 0.5).setAlpha(0.8));
+        front.add([disc, this.add.image(GAL_X + 58, 118, fossilKey(m.rarest.id)).setScale(0.4), odds, what]);
+      } else front.add(label(this, GAL_X + 24, 118, this.t('map.none'), { size: 27, color: PALETTE.mist }).setOrigin(0, 0.5).setAlpha(0.8));
       // set progress
       const barW = Math.min(300, galW - 250);
-      const bar = progressBar(this, GAL_X + 22 + barW / 2, 190, barW, 26, { color: m.complete ? 0x4fbf6a : PALETTE.ochre, value: m.found / m.total });
-      const count = outlined(this, GAL_X + 40 + barW, 190, this.t('map.set', { a: m.found, b: m.total }), 30, m.complete ? 0x7fe08a : 0xffffff, 6).setOrigin(0, 0.5);
+      const bar = progressBar(this, GAL_X + 22 + barW / 2, 190, barW, 26, { color: m.complete ? PALETTE.mint : PALETTE.gold, value: m.found / m.total });
+      const count = outlined(this, GAL_X + 40 + barW, 190, this.t('map.set', { a: m.found, b: m.total }), 30, m.complete ? 0xa9cf8c : 0xffffff, 6).setOrigin(0, 0.5);
       front.add([bar, count]);
       if (m.complete) front.add(this.add.image(GAL_X + 40 + barW + count.width + 28, 190, 'ico-tick').setScale(0.8));
     } else {
       // solid rock, in the dark: what it is, and the dig power that opens it
-      g.fillStyle(0x000000, m.next ? 0.5 : 0.64).fillRect(0, 0, W, BAND_H);
+      ground.fillStyle(PALETTE.night, m.next ? 0.62 : 0.76).fillRect(0, 6, W, BAND_H - 6);
       const cx = (GAL_X + W - GAL_PAD) / 2;
-      const name = outlined(this, GAL_X + 22, 46, this.t(`layer.${m.id}`), 38, 0xcdbfa8, 8).setOrigin(0, 0.5);
+      const name = label(this, GAL_X + 24, 46, this.t(`layer.${m.id}`), { size: 32, color: 0xd2c6b0, display: true }).setOrigin(0, 0.5);
       fitText(name, m.twist === 'none' ? galW - 50 : galW - 250);
-      const need = outlined(this, cx + 26, m.next ? 112 : 124, this.t('map.locked', { n: big(this, m.unlockPower) }), 30, m.next ? PALETTE.ochreLight : 0xa89a88, 6);
+      const need = outlined(this, cx + 26, m.next ? 112 : 124, this.t('map.locked', { n: big(this, m.unlockPower) }), 30, m.next ? PALETTE.gold : 0xb3a68f, 6);
       fitText(need, galW - 120);
       const lock = this.add.image(need.x - need.displayWidth / 2 - 34, need.y, 'lock').setScale(0.72).setAlpha(m.next ? 1 : 0.7);
       view.lock = lock;
@@ -330,16 +310,16 @@ export class MapScene extends OyunScene {
       if (m.next) {
         // the next layer down: how far your dig power is from opening it
         const bar = progressBar(this, cx, 164, Math.min(420, galW - 80), 26, { color: PALETTE.power, value: m.progress });
-        const how = label(this, cx, 202, this.t('map.progress', { a: big(this, this.sim.digPower), b: big(this, m.unlockPower) }), { size: 25, color: PALETTE.sand });
+        const how = label(this, cx, 202, this.t('map.progress', { a: big(this, this.sim.digPower), b: big(this, m.unlockPower) }), { size: 25, color: PALETTE.mist });
         fitText(how, galW - 60);
         front.add([bar, how]);
-      } else if (m.found > 0) front.add(label(this, cx, 176, this.t('map.set', { a: m.found, b: m.total }), { size: 27, color: 0xa89a88 }));
+      } else if (m.found > 0) front.add(label(this, cx, 176, this.t('map.set', { a: m.found, b: m.total }), { size: 27, color: 0xb3a68f }));
     }
     // the layer's twist, top right
     if (m.twist !== 'none') {
       const ix = W - GAL_PAD - 42;
       const icon = this.add.image(ix, 46, twistKey(m.twist)).setScale(0.86).setAlpha(m.open ? 1 : 0.6);
-      const what = label(this, ix - 40, 46, this.t(`twist.${m.twist}`), { size: 24, color: m.open ? PALETTE.sand : 0xa89a88 }).setOrigin(1, 0.5);
+      const what = label(this, ix - 40, 46, this.t(`twist.${m.twist}`), { size: 24, color: m.open ? PALETTE.mist : 0xb3a68f }).setOrigin(1, 0.5);
       fitText(what, 170, 0.7);
       front.add([icon, what]);
     }
@@ -354,10 +334,10 @@ export class MapScene extends OyunScene {
     const y = SURFACE + this.sim.layer * BAND_H;
     const galW = L.width - GAL_X - GAL_PAD;
     const galH = BAND_H - GAL_PAD * 2;
-    this.glow = this.add.image(GAL_X + galW / 2, y + BAND_H / 2, 'glow').setDisplaySize(galW * 1.25, galH * 1.7).setTint(0xffe2a0).setAlpha(0.2).setBlendMode(Phaser.BlendModes.ADD);
+    this.glow = this.add.image(GAL_X + galW / 2, y + BAND_H / 2, 'glow').setDisplaySize(galW * 1.25, galH * 1.7).setTint(0xffe2a0).setAlpha(0.12).setBlendMode(Phaser.BlendModes.ADD);
     this.frame = this.add.graphics();
-    this.frame.lineStyle(6, 0xffd23f, 1).strokeRoundedRect(GAL_X - 3, y + GAL_PAD - 3, galW + 6, galH + 6, 28);
-    const tag = outlined(this, L.width - GAL_PAD - 88, y + 96, this.t('map.here'), 24, 0xffd23f, 6);
+    this.frame.lineStyle(6, PALETTE.yellow, 1).strokePoints(platePoints(GAL_X - 3, y + GAL_PAD - 3, galW + 6, galH + 6, 37), true);
+    const tag = outlined(this, L.width - GAL_PAD - 88, y + 96, this.t('map.here'), 24, 0xf2bd45, 6);
     fitText(tag, 168);
     this.world.add([this.glow, this.frame, tag]);
     // the helper: your own miner, whatever the assistant level (it stands for you)
@@ -370,13 +350,10 @@ export class MapScene extends OyunScene {
   /** Fixed parts: the title bar, the hint and the way back. */
   private drawChrome(): void {
     const L = this.layout;
-    const g = this.add.graphics().setDepth(100);
-    g.fillStyle(0x0d0805, 1).fillRect(0, 0, L.width, L.top + 112);
-    g.fillStyle(PALETTE.ochre, 0.9).fillRect(0, L.top + 110, L.width, 4);
-    for (let i = 0; i < 6; i++) g.fillStyle(0x0d0805, 0.14 * (i + 1)).fillRect(0, L.bottom - 150 + i * 14, L.width, 14);
-    g.fillStyle(0x0d0805, 0.9).fillRect(0, L.bottom - 66, L.width, L.height - L.bottom + 66);
-    outlined(this, L.cx, L.top + 46, this.t('map.title'), 48, PALETTE.ochreLight, 8).setDepth(101);
-    const hint = label(this, L.cx, L.top + 88, this.t('map.hint'), { size: 24, color: PALETTE.sand }).setDepth(101);
+    new FrameBand(this, 0, L.top + 112, 'bottom', 0).setDepth(100);
+    new FrameBand(this, L.bottom - 138, L.height - L.bottom + 138, 'top', 0).setDepth(100);
+    label(this, L.cx, L.top + 42, this.t('map.title'), { size: 46, color: 0xffffff, display: true }).setDepth(101);
+    const hint = label(this, L.cx, L.top + 88, this.t('map.hint'), { size: 24, color: PALETTE.mist }).setDepth(101);
     fitText(hint, L.width - 40);
     this.backButton = button(this, L.cx, L.bottom - 70, this.t(this.from === 'menu' ? 'map.back' : 'museum.back'), () => this.leave(), { width: 340, height: 104, fontSize: 44 });
     this.backButton.setDepth(102);

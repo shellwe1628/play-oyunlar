@@ -1,5 +1,5 @@
 import type { OyunContext } from '@oyun/core';
-import { createSaveStore, type SaveOptions, type SaveStore, type StorageAdapter } from '@oyun/core/pure';
+import { createSaveStore, sanitizeWeek, type SaveOptions, type SaveStore, type StorageAdapter } from '@oyun/core/pure';
 import { repairArsenal } from './sim/arsenal';
 import { BOW_MAX, bowLevelForOldDamage } from './sim/bow';
 import { repairQuests, repairTally } from './sim/quests';
@@ -16,6 +16,7 @@ import { freshRecords, freshSave, UPGRADE_IDS, type DatedRecord, type SaveData }
  * v4: the arsenal (weapons, chests). A new save is created with it already migrated; an older
  * save gets one still to be migrated (the store fills missing fields from freshSave, so only the
  * version step can tell the two apart), and the 3D build's openSave runs `migrateArsenal` once.
+ * The weekly gifts (`week`) came later and needed no new version: a save without them starts at day 1.
  */
 export const SAVE_VERSION = 4;
 
@@ -55,7 +56,8 @@ export function repairSave(d: Partial<SaveData>): SaveData {
   const arsenal = repairArsenal(d.arsenal);
   const quests = repairQuests(d.quests);
   const tally = repairTally(d.tally);
-  return { ...base, ...d, upgrades, bow, records, bosses, feats, arsenal, quests, tally };
+  const week = sanitizeWeek(d.week);
+  return { ...base, ...d, upgrades, bow, records, bosses, feats, arsenal, quests, tally, week };
 }
 
 /** Kept for older tests and callers: the same repair. */

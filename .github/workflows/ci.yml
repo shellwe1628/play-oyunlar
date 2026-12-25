@@ -5,9 +5,29 @@ on:
   pull_request:
 
 jobs:
+  games:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        # Kıvılcım's flights take longer than one job may: four parts, each its own job.
+        run: |
+          ls -d games/*/ | xargs -n1 basename | jq -Rnc '[inputs
+            | if . == "kivilcim" then (range(1; 5) as $n | {game: ., name: "\(.) \($n) of 4", file: "\(.)-\($n)", args: "--shard=\($n)/4"})
+              else {game: ., name: ., file: ., args: ""} end]' | sed 's/^/list=/' >> "$GITHUB_OUTPUT"
+
+  # One job per game: all games in a row ran into the 30-minute limit.
   gate:
+    needs: games
+    name: gate (${{ matrix.part.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.games.outputs.list) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,11 +38,31 @@ jobs:
       # The runner has no preinstalled browser; install the Chromium matching the pinned
       # @playwright/test version (locally the gate uses the machine's preinstalled one).
       - run: npx playwright install --with-deps chromium
-      - run: npm run gate
+      - run: npm run gate -- ${{ matrix.part.game }} ${{ matrix.part.args }}
       - name: Upload smoke screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-screenshots
-          path: games/*/tests/artifacts/*.png
+          name: smoke-screenshots-${{ matrix.part.file }}
+          path: games/${{ matrix.part.game }}/tests/artifacts/*.png
           if-no-files-found: ignore
+
+  # What the gate does not see: the shipped renderer of okcu and the match server.
+  online:
+    name: okcu-3d and match server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -p apps/okcu-3d/tsconfig.json
+      - run: npx tsc -p apps/online/tsconfig.json
+      - run: npx eslint apps/okcu-3d/src apps/online
+      - run: npx vitest run
+        working-directory: apps/online
+      - run: npx vite build
+        working-directory: apps/okcu-3d

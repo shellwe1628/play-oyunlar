@@ -78,6 +78,8 @@ describe('a save from before world 5 loads with nothing lost', () => {
   it('gains the new fields at their defaults', () => {
     const d = load().data;
     expect([d.diveBest, d.diveDate]).toEqual([0, '']);
+    expect(d.power).toEqual({ shield: 0, magnet: 0, slow: 0 });
+    expect(d.week).toEqual({ last: 0, claimed: 0 });
   });
 
   it('level 40 was already beaten: level 41 is reached without beating the boss again', () => {
@@ -208,7 +210,7 @@ describe('world 5 on the ladder', () => {
     expect(ACHIEVEMENTS.slice(20).map((a) => a.id)).toEqual(['world5', 'dive500', 'dive1500']);
     expect(TRAILS.slice(18, 22).map((t) => t.id)).toEqual(['champion', 'devotion', 'flawless', 'voidwalker']);
     expect(TRAILS[22]).toMatchObject({ id: 'maelstrom', tier: 'earned', price: 0, unlock: { achievement: 'world5' } });
-    expect(TRAILS).toHaveLength(23);
+    expect(TRAILS.slice(23).map((t) => t.id)).toEqual(['seventh']); // the weekly gifts' trail
     const d = twoStars(49);
     settle(d);
     expect(d.skin.ownedTrails & (1 << 22)).toBe(0);

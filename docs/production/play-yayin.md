@@ -268,6 +268,7 @@ E-posta: Console hesabınızın adresi. Kategori: **Oyun** (Game). Cevaplar:
 | Korku, cinsellik, küfür, uyuşturucu/alkol/tütün | Hayır | Hayır | Hayır |
 | Kumar / simüle kumar | Hayır (bloklardan rastgele fosil çıkar ve olasılığı yazar; para ya da puanla bahis yok, satın alma yok) | Hayır | Hayır |
 | Kullanıcılar etkileşir / içerik paylaşır | Hayır | Hayır | Hayır |
+| (1.3, canlı maçlarla) Kullanıcılar etkileşir | Evet: yalnız hazır sözlerle | Evet: yalnız hazır sözlerle | Evet: yalnız hazır sözlerle |
 | Konum paylaşımı | Hayır | Hayır | Hayır |
 | Dijital satın alma | Hayır | Hayır | Hayır |
 | Sınırsız internet / web tarayıcı | Hayır | Hayır | Hayır |
@@ -295,6 +296,12 @@ göndermez):
 | **Cihaz veya diğer kimlikler** (uygulama seti kimliği; reklam kimliği değil) | Google AdMob | Toplanıyor, paylaşılıyor | Analiz, sahtekârlığı önleme | Hayır (reklam izlenince) |
 | Kişisel bilgiler → **Kullanıcı kimlikleri** (Play Games oyuncu kimliği ve adı) | Google Play Games | Toplanıyor | Uygulama işlevi (sıralama tabloları) | **Evet** (online sıralama isteğe bağlı) |
 | Uygulama etkinliği → **Diğer işlemler** (sıralama tablosuna giden skorlar) | Google Play Games | Toplanıyor | Uygulama işlevi | **Evet** |
+
+1.3'ten itibaren canlı maçlar (sunucu adresi derlemeye konunca): maçtaki hamleler ve puan geliştiricinin maç
+sunucusuna gider, yalnız maç sürerken bellekte ve odanın kaydında durur, maç bitince silinir. Hesap, gerçek ad,
+kalıcı kimlik ve kayıt yoktur. Google'ın tanımında yalnız isteği karşılamak için geçici işlenen veri formda
+"geçici olarak işlenir" (processed ephemerally) diye ayrıca sorulur: **Uygulama etkinliği → Diğer işlemler**,
+toplanıyor, geçici, amaç uygulama işlevi, isteğe bağlı.
 
 - Veriler aktarım sırasında **şifrelenir**: Evet.
 - Hesap: uygulamada **hesap yoktur** (hesap oluşturma da yok). Play Games profili ve etkinliği

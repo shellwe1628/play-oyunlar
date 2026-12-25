@@ -1,0 +1,11 @@
+/*
+ * Grenze ExtraBold (SIL OFL 1.1, OFL.txt): a roman with blackletter bones, full Turkish.
+ * `size-adjust` brings its small, narrow letters to the size the layouts are measured in.
+ * The latin file's digits are its own lining figures (the source's default is old-style: they dance
+ * in counters); nothing else differs from the published font.
+ * The second family name is for the core's own DOM (the update dialog asks for "Nunito").
+ */
+@font-face { font-family: 'Grenze'; font-style: normal; font-weight: 800; font-display: swap; size-adjust: 112%; ascent-override: 88%; descent-override: 26%; line-gap-override: 0%; src: url(./grenze-latin-ext-800.woff2) format('woff2'); unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA; }
+@font-face { font-family: 'Grenze'; font-style: normal; font-weight: 800; font-display: swap; size-adjust: 112%; ascent-override: 88%; descent-override: 26%; line-gap-override: 0%; src: url(./grenze-latin-800.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: 'Nunito'; font-style: normal; font-weight: 100 1000; font-display: swap; size-adjust: 112%; src: url(./grenze-latin-ext-800.woff2) format('woff2'); unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA; }
+@font-face { font-family: 'Nunito'; font-style: normal; font-weight: 100 1000; font-display: swap; size-adjust: 112%; src: url(./grenze-latin-800.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+2212; }

@@ -99,7 +99,7 @@ describe('challenges: progress', () => {
     expect(c.weekly[0]?.progress).toBe(70);
   });
 
-  it('the streak goal reads the streak itself; the daily-dig goal fills once claimed', () => {
+  it('the gift goal counts gifts taken; the daily-gift goal fills once claimed', () => {
     const sim = new DigSim(8);
     sim.claimDaily(DAY - 1);
     sim.refreshChallenges(DAY);
@@ -110,7 +110,7 @@ describe('challenges: progress', () => {
     s2.claimDaily(DAY);
     s2.refreshChallenges(DAY);
     expect(s2.challenges.daily[0]?.progress).toBe(1);
-    expect(s2.challenges.weekly[0]?.progress).toBe(2);
+    expect(s2.challenges.weekly[0]?.progress).toBe(1);
   });
 });
 

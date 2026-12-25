@@ -1,1 +1,1 @@
-İlk sürüm. Altı bölüm boyunca sallanan 3D okçuları adalarından düşür; geliştirilecek altı silah ve iki mod: Yıldırım ve Boss Akını.
+Düello: sırayla birer ok, iki raunt alan kazanır. Beş yeni rakibe karşı ya da aynı telefonda arkadaşınla kapış. Arkadaşına meydan oku: sade yayla oyna, skorunu bir bağlantıyla gönder. Ayrıca oyunun bazen açılırken donması düzeltildi.

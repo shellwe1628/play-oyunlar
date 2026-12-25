@@ -14,6 +14,8 @@
 import { at, LAYERS, UPGRADE_ORDER, type UpgradeId } from '../../src/sim/data';
 import { DigSim, type Find } from '../../src/sim/dig';
 import { layerFossils } from '../../src/sim/loot';
+import { bonesLoose, SKELETONS, skeletonDone, type SkeletonId } from '../../src/sim/skeletons';
+import { skillCost, SKILLS } from '../../src/sim/skills';
 
 export type Profile = 'fast' | 'casual';
 
@@ -39,6 +41,9 @@ export interface PacingMetrics {
   levelsAt: Record<number, string>;
   rollsAt20: number;
   timeline: string[];
+  /** Seconds of the first bone, of every bone and of each finished skeleton. */
+  bonesAt: number[];
+  giantsAt: Partial<Record<SkeletonId, number>>;
 }
 
 const DT = 0.1;
@@ -60,6 +65,13 @@ export interface PolicyOptions {
   travel?: boolean;
   /** false = never starts an expedition. */
   expedition?: boolean;
+  /** true = spends fossil cores on the cheapest open node of the skill tree. */
+  skills?: boolean;
+  /**
+   * 'place' = puts every bone in place the moment it is found (bones only come from where it digs
+   * anyway); 'hunt' = also goes back to the shallowest unfinished skeleton while its trace waits.
+   */
+  bones?: 'place' | 'hunt';
   /** Timeline every N minutes (default 1). */
   every?: number;
 }
@@ -86,6 +98,8 @@ export function runPolicy(seed: number, minutes = 40, profile: Profile = 'fast',
     levelsAt: {},
     rollsAt20: 0,
     timeline: [],
+    bonesAt: [],
+    giantsAt: {},
   };
   let lastEvent = 0;
   let glintSeenAt = -1;
@@ -93,6 +107,7 @@ export function runPolicy(seed: number, minutes = 40, profile: Profile = 'fast',
   let nextShop = 0;
   let hold = 0;
   let aimed = 0;
+  let placed = 0;
   const holdFor = casual ? 0.6 : 0.8;
   const steps = Math.round((minutes * 60) / DT);
   for (let i = 1; i <= steps; i++) {
@@ -163,7 +178,26 @@ export function runPolicy(seed: number, minutes = 40, profile: Profile = 'fast',
         event = true;
       }
     }
-    const want = casual ? (opts.travel === false ? sim.layer : sim.unlocked) : fastTarget(sim, t, m.unlockAt);
+    if (opts.skills && sim.canLearnAny) {
+      const open = SKILLS.filter((k) => sim.canLearn(k.id)).sort((a, b) => (skillCost(sim.skills, a.id) ?? 0) - (skillCost(sim.skills, b.id) ?? 0));
+      sim.learn(at(open, 0).id);
+    }
+    if (sim.looseBones > m.bonesAt.length - placed) m.bonesAt.push(t);
+    if (opts.bones && sim.looseBones > 0)
+      for (const k of SKELETONS) {
+        for (const b of bonesLoose(sim.bones, k.id)) {
+          sim.placeBone(k.id, b);
+          placed += 1;
+        }
+        if (skeletonDone(sim.bones, k.id) && m.giantsAt[k.id] === undefined) {
+          m.giantsAt[k.id] = t;
+          m.timeline.push(`${(t / 60).toFixed(1)}m SKELETON ${k.id}`);
+        }
+      }
+    const plan = casual ? (opts.travel === false ? sim.layer : sim.unlocked) : fastTarget(sim, t, m.unlockAt);
+    // the hunt: a waiting trace on an open layer is dug first, then back to the plan
+    const trace = opts.bones === 'hunt' ? SKELETONS.flatMap((k) => k.layers).find((l) => l <= sim.unlocked && sim.boneTrace(l).state === 'trace') : undefined;
+    const want = trace ?? plan;
     if (want !== sim.layer) {
       sim.travel(want);
       m.timeline.push(`${(t / 60).toFixed(1)}m travel L${want + 1}`);

@@ -1,1 +1,1 @@
-New daily quests in the Events tab: coins for each, and a silver chest for all three. Light vibration on hits, with an on/off switch in the pause menu.
+Duels: one arrow each in turn, first to two rounds. Face five new rivals, or a friend on the same phone. Challenge a friend: play a run with the plain bow and send your score as a link. Also fixed: the game could sometimes freeze while starting.

@@ -40,7 +40,7 @@ export class Helper {
     this.lids = scene.add.image(0, -78, 'helper-eyelids').setVisible(false);
     this.tool = scene.add.image(18, 0, 'tool-1').setOrigin(0.12, 0.5);
     this.arm = scene.add.container(8, -44, [scene.add.image(0, 0, 'helper-arm').setOrigin(0.05, 0.5), this.tool]);
-    this.mark = scene.add.text(14, -122, '!', { fontFamily: '"Nunito", sans-serif', fontSize: '40px', fontStyle: '800', color: '#ffd23f', stroke: '#24160e', strokeThickness: 7 }).setOrigin(0.5).setVisible(false);
+    this.mark = scene.add.text(14, -122, '!', { fontFamily: '"Nunito", sans-serif', fontSize: '40px', fontStyle: '800', color: '#f2bd45', stroke: '#24160e', strokeThickness: 7 }).setOrigin(0.5).setVisible(false);
     this.zs = [0, 1, 2].map((i) => scene.add.text(20, -110, 'z', { fontFamily: '"Nunito", sans-serif', fontSize: `${26 + i * 6}px`, fontStyle: '800', color: '#cfd8ff', stroke: '#24160e', strokeThickness: 5 }).setOrigin(0.5).setVisible(false));
     this.root.add([this.lamp, this.body, this.arm, this.head, this.lids, this.mark, ...this.zs]);
     this.root.setScale(facing, 1);

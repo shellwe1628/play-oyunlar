@@ -18,15 +18,22 @@ export class PauseScene extends OyunScene {
 
   create(): void {
     const { cx, cy, width, height } = this.layout;
-    this.add.rectangle(0, 0, width, height, this.oyun.theme.colors.shadow, 0.72).setOrigin(0).setInteractive();
-    // 600 px tall stack fits the 720 px landscape height too.
-    const card = panel(this, cx, cy, 560, 600);
-    card.add(label(this, 0, -215, this.t('core.paused'), { size: 64 }));
-    this.juice.pop(card, 1.08);
-    this.resumeButton = button(this, cx, cy - 55, this.t('core.resume'), () => this.resumeGame(), { hotkey: 'ESC' });
-    this.quitButton = button(this, cx, cy + 85, this.t('core.quit'), () => this.quit(), { variant: 'secondary' });
-    muteButton(this, cx - 70, cy + 210);
-    vibrateButton(this, cx + 70, cy + 210);
+    const th = this.oyun.theme.colors;
+    this.add.rectangle(0, 0, width, height, th.shadow, 0.72).setOrigin(0).setInteractive();
+    // 640 px tall stack fits the 720 px landscape height too: resume, the two switches, then quit.
+    const card = panel(this, cx, cy, 580, 640);
+    card.add(label(this, 0, -248, this.t('core.paused'), { size: 58, color: th.onSurface, display: true }));
+    this.juice.pop(card, 1.06);
+    this.resumeButton = button(this, cx, cy - 122, this.t('core.resume'), () => this.resumeGame(), { hotkey: 'ESC', width: 460, height: 124, fontSize: 50 });
+    // each switch with its name under it
+    const names: [number, string][] = [
+      [-110, this.t('core.sound')],
+      [110, this.t('core.vibration')],
+    ];
+    for (const [dx, name] of names) label(this, cx + dx, cy + 98, name, { size: 26, color: th.onSurfaceDim });
+    muteButton(this, cx - 110, cy + 22);
+    vibrateButton(this, cx + 110, cy + 22);
+    this.quitButton = button(this, cx, cy + 218, this.t('core.quit'), () => this.quit(), { variant: 'secondary', width: 460, height: 100, fontSize: 38 });
     this.oyun.platform.gameplayStop();
   }
 

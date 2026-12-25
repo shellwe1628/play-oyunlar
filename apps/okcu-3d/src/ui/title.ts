@@ -3,9 +3,10 @@
  * the top bar, the side buttons and the tab bar, is shell.ts).
  *
  * Two states:
- * - menu:  the hanging wooden sign with the wobbly noodle letters, the chapter card (or the daily
- *          card) with the recommended power, a small Privacy link under it (the policy page in
- *          the system browser) and one big PLAY button sitting on the tab bar.
+ * - menu:  the game's name on a tournament banner hung from a pole (its O is a target with an arrow
+ *          in it), the signpost at the bottom: the chapter board (or the daily's) with the
+ *          recommended power, and PLAY in gold leaf hanging under it. The Privacy link (the policy
+ *          page in the system browser) sits at the left edge beside PLAY, Rate at the right one.
  * - ready: PLAY swept the menu away (the shell hides too); only the "pull back & let go" hint,
  *          the menu button and the sound button are left, so the whole field is free for the
  *          first shot.
@@ -25,10 +26,16 @@ import { dailyChallenge, liveStreak } from '@sim/progress';
 import type { World } from '@sim/world';
 import { externalLink, storeReviewUrl } from '@oyun/core/pure';
 import { calmMotion, EASE, el, fitText, iconCanvas, Label, pressable, roundButton, TAB_BAR_H } from './dom';
-import { css, type Gfx, rgba } from './gfx';
+import { dayName, num } from './fmt';
+import type { Gfx } from './gfx';
+import { svgIcon } from './icons';
+import { cloudSweep, shineLoop, sway, unfurl } from './juice';
+import { duelEmblem } from './duel';
+import { arrowSvg, injectKit, ropes, targetSvg } from './kit';
 import { PRIVACY_URL } from './online';
 import { todayKey } from './save';
 import type { Ui } from './screens';
+import { BOARD_BG, boardShadow, CARVED, CLOTH_BG, CREAM, CREAM_DIM, GOLD_TEXT, GOOD, HEM, LEAF_TEXT, OAK_BG, SLOT_BG, SLOT_SHADOW, WALNUT_BG } from './theme';
 
 const CX = 360;
 const INK = PALETTE.ink;
@@ -54,11 +61,9 @@ export interface TitleHooks {
   chapter: (dir: 1 | -1) => void;
   /** the menu button on a mode's ready screen: leave the mode (the menu comes back on the Events tab) */
   leaveMode: () => void;
+  /** the duel's lobby (duel.ts) */
+  duel: () => void;
 }
-
-/** Green "easy" / orange "tough" on the chapter card (the player's power against the chapter's recommended power). */
-export const EASY_COLOR = 0x7cf29c;
-export const TOUGH_COLOR = 0xffa23a;
 
 /** One colour per world (chapter theme order), for the chapter picker's island and rim. */
 // chapters 1-9, then endless (index 9)
@@ -66,39 +71,42 @@ const WORLD_TINT = [0x6fdc4f, 0x9fe8ff, 0xffb24a, 0x8f7bff, 0xff6b3a, 0xf5e27a, 
 
 const STYLE = `
 .ok-m-part{position:absolute;width:0;height:0}
-.ok-m-glass{background:${rgba(INK, 0.74)};box-shadow:inset 0 0 0 3px rgba(255,255,255,.16),0 6px 0 ${rgba(INK, 0.35)}}
-.ok-m-round{background:${rgba(INK, 0.74)}!important;box-shadow:inset 0 0 0 3px rgba(255,255,255,.16),0 6px 0 ${rgba(INK, 0.35)}!important}
-.ok-m-burger{position:absolute;left:28px;right:28px;height:7px;border-radius:4px;background:${css(PALETTE.cream)}}
-.ok-m-rope{position:absolute;width:10px;border-radius:5px;background:repeating-linear-gradient(160deg,#e8cf9f 0 9px,#b98d55 9px 13px);box-shadow:0 0 0 3px ${css(INK)}}
-.ok-m-board{position:absolute;border-radius:26px;border:6px solid ${css(INK)};background:
-  radial-gradient(circle at 22px 22px,${css(INK)} 0 5px,transparent 6px),
-  radial-gradient(circle at calc(100% - 22px) 22px,${css(INK)} 0 5px,transparent 6px),
-  repeating-linear-gradient(180deg,rgba(0,0,0,0) 0 64px,rgba(66,30,10,.45) 64px 69px),
-  repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 3px,rgba(0,0,0,.04) 3px 11px),
-  linear-gradient(180deg,#d08a48,#a9632e);box-shadow:0 12px 0 ${rgba(INK, 0.45)},inset 0 5px 0 rgba(255,236,190,.35),inset 0 -8px 0 rgba(60,25,8,.35)}
-.ok-m-card{position:absolute;border-radius:56px;display:flex;align-items:center;padding:0 12px}
-.ok-m-arrow{width:80px;height:80px;flex:none;border-radius:40px;background:${rgba(PALETTE.white, 0.14)};pointer-events:auto;cursor:pointer;touch-action:none;display:flex;align-items:center;justify-content:center;transition:transform .09s ease-out}
-.ok-m-arrow.down{transform:scale(.86)}
-.ok-m-arrow::before{content:'';width:22px;height:22px;border-left:8px solid ${css(PALETTE.cream)};border-bottom:8px solid ${css(PALETTE.cream)};border-radius:3px;transform:translateX(5px) rotate(45deg)}
-.ok-m-arrow.next::before{transform:translateX(-5px) rotate(-135deg)}
+.ok-m-burger{position:absolute;left:26px;right:26px;height:8px;border-radius:3px;background:${CREAM};box-shadow:0 2px 0 rgba(20,8,4,.7)}
+.ok-m-pole{position:absolute;left:-316px;top:-13px;width:632px;height:26px;border-radius:13px;background:${OAK_BG};box-shadow:${boardShadow(5)}}
+.ok-m-pole::before,.ok-m-pole::after{content:'';position:absolute;top:-7px;width:26px;height:40px;border-radius:9px;background:linear-gradient(180deg,#fff0ae,#f3ae2b 60%,#a8660f);box-shadow:0 4px 0 #7c450a}
+.ok-m-pole::before{left:-12px}.ok-m-pole::after{right:-12px}
+.ok-m-flag{position:absolute;left:-290px;top:4px;width:580px;height:236px;transform-origin:50% 0;filter:drop-shadow(0 12px 10px rgba(8,10,44,.38))}
+.ok-m-cloth{position:absolute;inset:0;background:${CLOTH_BG};clip-path:polygon(0 0,100% 0,100% 100%,92% 88%,8% 88%,0 100%)}
+.ok-m-hem{position:absolute;left:10px;right:10px;top:12px;bottom:40px;${HEM};outline-offset:0}
+.ok-m-logo{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding-top:22px;pointer-events:auto;cursor:pointer;touch-action:none;white-space:nowrap}
+.ok-m-logo small{font-size:46px;line-height:1;color:${CREAM};letter-spacing:.12em;margin-right:-.12em;${CARVED}}
+.ok-m-logo b{display:flex;align-items:center;font-weight:inherit;line-height:1;margin-top:4px}
+.ok-m-logo b>span{${LEAF_TEXT}}
+.ok-m-o{position:relative;display:inline-block;flex:none}
+.ok-m-o>i{position:absolute;left:50%;top:50%;transform-origin:0 50%;transform:translateY(-50%) rotate(38deg)}
+.ok-m-post{position:absolute;top:-40px;width:26px;height:420px;border-radius:6px 6px 0 0;background:var(--grain),linear-gradient(90deg,#8a5932,#5b371d 55%,#2b160a);box-shadow:0 0 0 1px rgba(20,8,4,.6),6px 0 12px rgba(8,6,30,.3)}
+.ok-m-card{position:absolute;left:-324px;top:-70px;width:648px;height:142px;border-radius:16px;display:flex;align-items:center;gap:4px;padding:0 18px;background:${BOARD_BG};box-shadow:${boardShadow(9)}}
+.ok-m-arrow{width:74px;height:84px;flex:none;border-radius:13px;display:grid;place-items:center;padding-bottom:3px;pointer-events:auto;cursor:pointer;touch-action:none}
 .ok-m-mid{flex:1;min-width:0;height:100%;display:flex;align-items:center;justify-content:center;gap:14px;pointer-events:auto;cursor:pointer;touch-action:none}
-.ok-m-mid .c1{font-size:24px;line-height:1;letter-spacing:2px;color:${css(PALETTE.cream)};opacity:.85;text-transform:uppercase}
-.ok-m-mid .c2{font-size:36px;line-height:1.05;margin-top:4px;white-space:nowrap}
-.ok-m-rec{display:inline-flex;align-items:center;gap:8px;margin-top:8px;height:34px;padding:0 14px;border-radius:17px;background:rgba(0,0,0,.28);font-size:22px;line-height:1;white-space:nowrap}
-.ok-m-rec>i{font-style:normal;padding:4px 10px;border-radius:12px;color:${css(INK)};font-size:20px}
-.ok-m-play{position:absolute;left:-250px;top:-72px;width:500px;height:144px;border-radius:72px;border:7px solid ${css(INK)};background:linear-gradient(180deg,#ffe27a 0%,#ffc93c 48%,#f7a823 100%);box-shadow:0 12px 0 ${css(INK)},inset 0 -10px 0 rgba(199,110,10,.45),inset 0 6px 0 rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;gap:16px;padding-right:20px;color:${css(INK)};font-size:70px;line-height:1;pointer-events:auto;cursor:pointer;touch-action:none;overflow:hidden;transition:transform .08s ease-out,box-shadow .08s ease-out;white-space:nowrap}
-.ok-m-play.down{transform:translateY(8px) scale(.97);box-shadow:0 4px 0 ${css(INK)},inset 0 -10px 0 rgba(199,110,10,.45),inset 0 6px 0 rgba(255,255,255,.55)}
-.ok-calm .ok-m-play::after{display:none}
-.ok-m-play::after{content:'';position:absolute;top:-20px;bottom:-20px;width:90px;left:-140px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.7),rgba(255,255,255,0));transform:skewX(-18deg);animation:okm-shine 3.4s ease-in-out 1.2s infinite;pointer-events:none}
-@keyframes okm-shine{0%,62%{left:-140px}88%,100%{left:560px}}
-.ok-m-daily{position:absolute;border-radius:40px;border:4px solid ${css(PALETTE.gold)}}
-.ok-m-priv{position:absolute;left:-90px;top:-26px;width:180px;height:52px;display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none;font-size:21px;color:${css(PALETTE.cream)};text-decoration:none;border-radius:26px;background:${rgba(INK, 0.42)};box-shadow:inset 0 0 0 2px ${rgba(0xffffff, 0.18)};white-space:nowrap}
+.ok-m-mid .c1{font-size:27px;line-height:1;color:${CREAM_DIM};${CARVED}}
+.ok-m-mid .c2{font-size:44px;line-height:1.05;white-space:nowrap;color:${CREAM};${CARVED}}
+.ok-m-rec{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:26px;line-height:1;white-space:nowrap;${CARVED}}
+.ok-m-rec>i{font-style:normal;padding:3px 10px 5px;border-radius:7px;background:${SLOT_BG};box-shadow:${SLOT_SHADOW}}
+.ok-m-play{position:absolute;left:-242px;top:-66px;width:366px;height:128px;border-radius:22px;display:flex;align-items:center;justify-content:center;gap:16px;padding:0 24px 5px 10px;font-size:76px;line-height:1;pointer-events:auto;cursor:pointer;touch-action:none;white-space:nowrap}
+.ok-m-duel{position:absolute;left:140px;top:-66px;width:208px;height:128px;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding-bottom:6px;line-height:1;pointer-events:auto;cursor:pointer;touch-action:none;white-space:nowrap}
+.ok-m-priv.two{top:-30px;height:58px;gap:1px;font-size:20px}
+.ok-m-facts{position:absolute;left:-300px;width:600px;display:flex;justify-content:center;gap:8px}
+.ok-m-facts>span{padding:7px 12px 9px;border-radius:9px;background:${WALNUT_BG};box-shadow:${boardShadow(4)};font-size:24px;line-height:1;color:${CREAM};white-space:nowrap;${CARVED}}
+.ok-m-daily{flex-direction:column;justify-content:center;gap:8px}
+.ok-m-daily>*{white-space:nowrap;line-height:1;${CARVED}}
+.ok-m-priv{position:absolute;left:-50px;top:-40px;width:100px;height:82px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border-radius:10px;background:${WALNUT_BG};box-shadow:${boardShadow(4)};pointer-events:auto;touch-action:none;font-size:22px;line-height:1;color:${CREAM};text-decoration:none;white-space:nowrap;${CARVED}}
 `;
 
 let styled = false;
 function injectTitleStyle(): void {
   if (styled) return;
   styled = true;
+  injectKit();
   const s = document.createElement('style');
   s.textContent = STYLE;
   document.head.appendChild(s);
@@ -164,7 +172,7 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     for (const p of Array.from(g.children) as HTMLElement[]) {
       const away = p.dataset.away;
       if (!away) continue;
-      p.animate([{ transform: away, opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: base + Number(p.dataset.delay ?? 0), duration: 560, easing: EASE.backOut, fill: 'backwards' });
+      p.animate([{ transform: away, opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: base + Number(p.dataset.delay ?? 0), duration: 300, easing: 'cubic-bezier(.25,1.25,.45,1)', fill: 'backwards' });
     }
   }
 
@@ -172,7 +180,7 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     for (const p of Array.from(g.children) as HTMLElement[]) {
       const away = p.dataset.away;
       if (!away) continue;
-      p.animate([{ transform: 'none', opacity: 1 }, { transform: away, opacity: 0 }], { duration: 300, easing: EASE.cubicIn, fill: 'forwards' });
+      p.animate([{ transform: 'none', opacity: 1 }, { transform: away, opacity: 0 }], { duration: 220, easing: EASE.cubicIn, fill: 'forwards' });
     }
   }
 
@@ -196,7 +204,7 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     leave(out);
     settle(inn, true);
     enter(inn, next === 'ready' ? 140 : 60);
-    swapTimer = window.setTimeout(() => settle(out, false), 320);
+    swapTimer = window.setTimeout(() => settle(out, false), 230);
   }
 
   // ---------------------------------------------------------------- build
@@ -216,49 +224,95 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     if (calm) root.classList.add('ok-calm');
     const chapter = Math.min(CHAPTERS, game.chapter);
     const played = game.mode;
-    const where = played ? `${t(`mode.${played}`)} · ${t('mode.arena')}` : daily ? t('title.dailyOn', { d: todayKey() }) : chapter >= CHAPTERS ? t(`chapter.${CHAPTERS}`) : `${t('title.chapter', { n: chapter + 1 })} · ${t(`chapter.${chapter}`)}`;
+    const dare = game.challenge;
+    const where = dare ? t('dare.name') : played ? t('mode.where', { m: t(`mode.${played}`), a: t('mode.arena') }) : daily ? t('title.dailyOn', { d: dayName(todayKey()) }) : chapter >= CHAPTERS ? t(`chapter.${CHAPTERS}`) : t('title.where', { n: chapter + 1, c: t(`chapter.${chapter}`) });
 
-    // ---- the logo: the first word small and spaced in gold, the name big in white-to-gold metal
-    const signTop = top + 112;
-    const BH = 250;
-    const logoP = part(menuG, CX, signTop + 44, 'translateY(-90px)', 40);
-    const logo = el('div', 'ok-m-logo', logoP);
-    const name = t('title.name');
+    // ---- the banner: the first word small, the name big in gold leaf, its first O a target
+    const lang = document.documentElement.lang || 'tr';
+    const poleY = top + 172;
+    const BH = 236;
+    const logoP = part(menuG, CX, poleY, 'translateY(-420px)', 0);
+    ropes(logoP, -290, 580, -4, 900);
+    el('div', 'ok-m-pole', logoP);
+    const flag = el('div', 'ok-m-flag', logoP);
+    el('div', 'ok-m-hem', el('div', 'ok-m-cloth', flag));
+    const logo = el('div', 'ok-m-logo', flag);
+    const name = t('title.name').toLocaleUpperCase(lang);
     const cut = name.indexOf(' ');
-    if (cut > 0) el('small', '', logo).textContent = name.slice(0, cut).toLocaleUpperCase(document.documentElement.lang || 'tr');
+    const words = cut > 0 ? [name.slice(0, cut), name.slice(cut + 1)] : [name];
+    const bull = words[words.length - 1]!.includes('O') ? words.length - 1 : 0;
+    let arrow: HTMLElement | null = null;
+    const letters = (host: HTMLElement, word: string, size: number, hit: boolean): void => {
+      host.style.fontSize = `${size}px`;
+      const at = hit ? word.indexOf('O') : -1;
+      if (at < 0) {
+        el('span', '', host).textContent = word;
+        return;
+      }
+      if (at > 0) el('span', '', host).textContent = word.slice(0, at);
+      const o = el('span', 'ok-m-o', host);
+      const d = Math.round(size * 0.8);
+      o.style.cssText = `width:${d}px;height:${d}px;margin:0 ${Math.round(size * 0.03)}px;background:none;filter:drop-shadow(0 4px 0 rgba(10,8,40,.5))`;
+      o.innerHTML = targetSvg(d);
+      arrow = el('i', '', o);
+      arrow.innerHTML = arrowSvg(Math.round(size * 0.92));
+      if (at + 1 < word.length) el('span', '', host).textContent = word.slice(at + 1);
+    };
+    if (words.length > 1) {
+      const small = el('small', '', logo);
+      small.style.cssText = 'display:flex;align-items:center';
+      letters(small, words[0]!, bull === 0 ? 62 : 48, bull === 0);
+    }
     const big = el('b', '', logo);
-    fitText(big, (cut > 0 ? name.slice(cut + 1) : name).toLocaleUpperCase(document.documentElement.lang || 'tr'), 124, 640);
-    el('i', '', logo);
-    if (!calm) logo.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-8px)' }], { duration: 2600, direction: 'alternate', iterations: Infinity, easing: EASE.sine });
-    // a tap on the logo: a little bounce
+    letters(big, words[words.length - 1]!, 128, bull === words.length - 1);
+    const wide = big.scrollWidth;
+    if (wide > 520) big.style.zoom = String(520 / wide);
+    const hit = arrow as HTMLElement | null;
+    const twang = (): void => {
+      hit?.animate([{ transform: 'translateY(-50%) rotate(38deg) translateX(260px)', opacity: 0 }, { transform: 'translateY(-50%) rotate(38deg)', opacity: 1, offset: 0.3 }, { transform: 'translateY(-50%) rotate(44deg)', offset: 0.42 }, { transform: 'translateY(-50%) rotate(34deg)', offset: 0.56 }, { transform: 'translateY(-50%) rotate(40deg)', offset: 0.74 }, { transform: 'translateY(-50%) rotate(38deg)' }], { duration: 520, easing: 'ease-out' });
+    };
+    if (!soft && mode === 'menu') unfurl(flag, 170, 380);
+    sway(flag, 6200, 0.6);
+    if (!calm && !soft && mode === 'menu') window.setTimeout(twang, 620);
+    // a tap on the banner: another arrow
     pressable(logo, on('menu'), ui.unlock, () => {
-      ui.audio.playPreset(SFX.boing, { volume: 0.5 });
-      big.animate([{ transform: 'scale(1.08, 0.92)' }, { transform: 'scale(0.97, 1.04)', offset: 0.4 }, { transform: 'none' }], { duration: 420, easing: EASE.backOut });
+      ui.audio.playPreset(SFX.thock, { volume: 0.6 });
+      if (!calm) twang();
     });
 
     // ---- the start deck at the bottom, in the thumb's reach: the chapter card (or the daily card)
     // right over PLAY, which sits on the tab bar; the sky and the archer stay clear between
-    const playY = bot - TAB_BAR_H - 96;
-    const cardY = playY - 168;
-    const infoY = signTop + BH + 10;
+    const playY = bot - TAB_BAR_H - 92;
+    const cardY = playY - 172;
+    const infoY = poleY + BH + 2;
+    // the signpost both boards hang on, standing behind the tab beam
+    const postP = part(menuG, CX, cardY, 'translateY(460px)', 60);
+    for (const x of [-276, 250]) el('div', 'ok-m-post', postP).style.left = `${x}px`;
     if (daily) {
       const ch = dailyChallenge(todayKey());
-      const dP = part(menuG, CX, cardY - 20, 'scale(0.6)', 160);
-      const box = el('div', 'ok-m-daily ok-m-glass', dP);
-      box.style.cssText = 'left:-320px;top:-92px;width:640px;height:184px';
-      L(new Label(dP, 0, -50, t('title.dailyOn', { d: todayKey() }), { size: 36, color: PALETTE.gold, stroke: 8 }));
-      const goal = L(new Label(dP, 0, 0, t('title.dailyGoal', { n: ch.goal, m: t(`mod.${ch.mod}`) }), { size: 30, color: PALETTE.cream }));
-      if (goal.width > 600) goal.setScale(600 / goal.width);
-      const info = L(new Label(dP, 0, 48, `${t('title.dailyInfo')} · ${t('title.dailyStreak', { n: liveStreak(save, todayKey()) })}`, { size: 26, color: PALETTE.cream }));
-      if (info.width > 600) info.setScale(600 / info.width);
+      const dP = part(menuG, CX, cardY, 'translateY(420px)', 60);
+      const box = el('div', 'ok-m-card ok-m-daily', dP);
+      const line = (text: string, size: number, color: string): void => {
+        const e = el('div', '', box);
+        e.style.color = color;
+        fitText(e, text, size, 580);
+      };
+      line(t('title.dailyOn', { d: dayName(todayKey()) }), 42, GOLD_TEXT);
+      line(t('title.dailyGoal', { n: ch.goal, m: t(`mod.${ch.mod}`) }), 31, CREAM);
+      line(t('title.dailyInfo'), 26, CREAM_DIM);
+      const st = liveStreak(save, todayKey());
+      if (st > 0) {
+        const f = el('div', 'ok-m-facts', part(menuG, CX, infoY, 'translateY(-20px)', 200));
+        el('span', '', f).textContent = t('title.dailyStreak', { n: st });
+      }
     } else {
       const tint = WORLD_TINT[chapter] ?? PALETTE.gold;
-      const cP = part(menuG, CX, cardY, 'scale(0.6)', 160);
-      const card = el('div', 'ok-m-card ok-m-glass', cP);
-      card.style.cssText = `left:-310px;top:-68px;width:620px;height:136px;box-shadow:inset 0 0 0 4px ${css(tint)},0 6px 0 ${rgba(INK, 0.35)}`;
+      const cP = part(menuG, CX, cardY, 'translateY(420px)', 60);
+      const card = el('div', 'ok-m-card', cP);
       const pick = save.chapter > 0;
       if (pick) {
-        const prev = el('div', 'ok-m-arrow', card);
+        const prev = el('div', 'ok-face ok-m-arrow', card);
+        prev.innerHTML = svgIcon('left', 40);
         prev.dataset.testid = 'title-chapter-prev';
         prev.setAttribute('aria-label', t('menu.chapterPrev'));
         pressable(prev, on('menu'), ui.unlock, tap(() => switchChapter(-1)));
@@ -269,70 +323,70 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
         // a chapter switch: the new world's name slides in the way the picker was turned, its island hops
         mid.animate([{ transform: `translateX(${turned * 70}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: EASE.cubicOut });
         isle.animate([{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-14px) scale(1.15)', offset: 0.4 }, { transform: 'translateY(0) scale(1)' }], { delay: 120, duration: 420, easing: EASE.backOut });
-        card.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.035)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 320, easing: EASE.cubicOut });
+        card.animate([{ transform: 'none' }, { transform: `rotate(${-turned * 1.6}deg)`, offset: 0.3 }, { transform: `rotate(${turned * 0.7}deg)`, offset: 0.65 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
       }
-      const words = el('div', '', mid);
-      words.style.minWidth = '0';
-      el('div', 'c1', words).textContent = chapter >= CHAPTERS ? '∞' : t('title.chapter', { n: chapter + 1 });
-      const c2 = el('div', 'c2', words);
-      c2.style.color = css(tint);
-      fitText(c2, t(`chapter.${chapter}`), 36, pick ? 300 : 440);
+      const txts = el('div', '', mid);
+      txts.style.minWidth = '0';
+      el('div', 'c1', txts).textContent = chapter >= CHAPTERS ? '' : t('title.chapter', { n: chapter + 1 });
+      const c2 = el('div', 'c2', txts);
+      fitText(c2, t(`chapter.${chapter}`), 44, pick ? 330 : 440);
       // the recommended power: green "easy" when the player's power reaches it, orange "tough" below
       const rec = RECOMMENDED_POWER[chapter];
       if (rec !== undefined) {
         const easy = powerOf(save) >= rec;
-        const color = easy ? EASY_COLOR : TOUGH_COLOR;
-        const row = el('div', 'ok-m-rec', words);
+        const color = easy ? GOOD : '#ffb45c';
+        const row = el('div', 'ok-m-rec', txts);
         row.dataset.testid = 'title-chapter-rec';
         const txt = el('span', '', row);
-        txt.style.color = css(color);
-        fitText(txt, t('shell.recommended', { n: rec }), 22, pick ? 210 : 300);
+        fitText(txt, t('shell.recommended', { n: num(rec) }), 26, pick ? 230 : 320);
         const tag = el('i', '', row);
-        tag.style.background = css(color);
+        tag.style.color = color;
         tag.textContent = t(easy ? 'shell.easy' : 'shell.tough');
       }
       if (pick) {
         mid.dataset.testid = 'title-chapter';
         pressable(mid, on('menu'), ui.unlock, tap(() => switchChapter(1)));
-        const next = el('div', 'ok-m-arrow next', card);
+        const next = el('div', 'ok-face ok-m-arrow', card);
+        next.innerHTML = svgIcon('right', 40);
         next.dataset.testid = 'title-chapter-next';
         next.setAttribute('aria-label', t('menu.chapterNext'));
         pressable(next, on('menu'), ui.unlock, tap(() => switchChapter(1)));
       }
       // the best wave, and the starting hand a later chapter deals
-      const facts = [save.best > 0 ? t('title.best', { n: save.best }) : '', w.startChapter > 0 ? t('title.hand', { n: w.cards.length }) : ''].filter(Boolean).join('  ·  ');
-      if (facts) {
-        const fP = part(menuG, CX, infoY, 'translateY(-20px)', 220);
-        const f = L(new Label(fP, 0, 0, facts, { size: 28, color: PALETTE.cream, stroke: 9 }));
-        if (f.width > 600) f.setScale(600 / f.width);
+      const facts = [save.best > 0 ? t('title.best', { n: num(save.best) }) : '', w.startChapter > 0 ? t('title.hand', { n: w.cards.length }) : ''].filter(Boolean);
+      if (facts.length > 0) {
+        const f = el('div', 'ok-m-facts', part(menuG, CX, infoY, 'translateY(-20px)', 200));
+        for (const x of facts) el('span', '', f).textContent = x;
       }
     }
 
     // ---- the privacy policy (App Store 5.1.1, Play user data policy): a plain link the native
     // app hands to the system browser (@oyun/core link.ts); a press on it never draws the bow
     const rateUrl = storeReviewUrl();
-    const prP = part(menuG, rateUrl ? CX - 100 : CX, infoY + 56, 'translateY(-20px)', 240);
-    const priv = externalLink(el('a', 'ok-m-priv', prP), PRIVACY_URL);
-    priv.textContent = t('core.privacy');
+    const prP = part(menuG, 58, rateUrl ? playY + 34 : playY, 'translateX(-140px)', 200);
+    const priv = externalLink(el('a', `ok-m-priv${rateUrl ? ' two' : ''}`, prP), PRIVACY_URL);
+    priv.innerHTML = svgIcon('lock', rateUrl ? 26 : 34);
+    fitText(el('span', '', priv), t('core.privacy'), 22, 88);
     priv.dataset.testid = 'title-privacy';
     priv.dataset.ui = '1';
     for (const type of ['pointerdown', 'pointerup'] as const) priv.addEventListener(type, (ev) => ev.stopPropagation());
     priv.addEventListener('pointerdown', () => ui.unlock());
-    // iOS store build: "Rate ★" (the App Store review page) beside Privacy
+    // iOS store build: "Rate" (the App Store review page) on a plate over it
     if (rateUrl) {
-      const rP = part(menuG, CX + 100, infoY + 56, 'translateY(-20px)', 260);
-      const rate = externalLink(el('a', 'ok-m-priv', rP), rateUrl);
-      rate.textContent = t('core.rate');
+      const rP = part(menuG, 58, playY - 36, 'translateX(-140px)', 200);
+      const rate = externalLink(el('a', 'ok-m-priv two', rP), rateUrl);
+      rate.innerHTML = svgIcon('star', 26);
+      fitText(el('span', '', rate), t('core.rate'), 22, 88);
       rate.dataset.ui = '1';
       for (const type of ['pointerdown', 'pointerup'] as const) rate.addEventListener(type, (ev) => ev.stopPropagation());
     }
 
     // ---- PLAY: the one big action, sitting on the tab bar
-    const pP = part(menuG, CX, playY, 'scale(0.3)', 260);
-    const breathe = el('div', 'ok-m-part', pP);
-    breathe.style.cssText = 'left:0;top:0';
-    if (!calm) breathe.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.045)' }], { duration: 900, direction: 'alternate', iterations: Infinity, easing: EASE.sine });
-    const play = el('div', 'ok-m-play', breathe);
+    const pP = part(menuG, CX, playY, 'translateY(420px)', 120);
+    ropes(pP, -250, 500, -52, 60);
+    ropes(pP, 130, 230, -52, 60);
+    const play = el('div', 'ok-face gold ok-m-play', pP);
+    shineLoop(play, 4200, 1400);
     play.dataset.testid = 'title-play';
     const label = el('span', '', play);
     const target = el('div', '', play);
@@ -340,7 +394,7 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     iconCanvas(target, 104, 104, (g) => drawTarget(g, 52, 52, 46));
     const dart = iconCanvas(target, 104, 104, (g) => drawDart(g, 52, 52));
     dart.style.cssText += ';position:absolute;left:0;top:0';
-    fitText(label, t('core.play'), 70, 300);
+    fitText(label, t('core.play'), 72, 216);
     playFace = play;
     const thunk = (): void => {
       if (mode !== 'menu') return;
@@ -348,6 +402,12 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
       target.animate([{ transform: 'none' }, { transform: 'none', offset: 0.6 }, { transform: 'scale(0.9)', offset: 0.68 }, { transform: 'none' }], { duration: 760 });
     };
     if (!calm) intervals.push(window.setInterval(thunk, 3600));
+    // ---- the duel beside it: one against one, the computer or a friend on the same phone
+    const duel = el('div', 'ok-face red ok-m-duel', pP);
+    duel.dataset.testid = 'title-duel';
+    duel.innerHTML = duelEmblem(74);
+    fitText(el('span', '', duel), t('duel.title'), 42, 180);
+    pressable(duel, on('menu'), ui.unlock, tap(hooks.duel));
     pressable(play, on('menu'), ui.unlock, () => {
       ui.audio.playPreset(SFX.whistle, { volume: 0.8 });
       setMode('ready');
@@ -355,22 +415,22 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
 
     // ---- ready: the menu button, the sound button; the hint over the field
     const mP = part(readyG, 62, top + 62, 'translateX(-140px)', 0);
-    const menuBtn = el('div', 'ok-round ok-m-round', mP);
+    const menuBtn = el('div', 'ok-round', mP);
     menuBtn.style.cssText = 'left:-46px;top:-46px;width:92px;height:92px';
     menuBtn.dataset.testid = 'title-menu';
     menuBtn.setAttribute('aria-label', t('core.menu'));
-    for (const y of [27, 42, 57]) el('div', 'ok-m-burger', menuBtn).style.top = `${y}px`;
-    pressable(menuBtn, on('ready'), ui.unlock, tap(() => (played ? hooks.leaveMode() : setMode('menu'))));
+    for (const y of [25, 41, 57]) el('div', 'ok-m-burger', menuBtn).style.top = `${y}px`;
+    pressable(menuBtn, on('ready'), ui.unlock, tap(() => (played || dare ? hooks.leaveMode() : setMode('menu'))));
     const hintY = Math.min(Math.max(top + 300, 250), 440);
     const hP = part(readyG, CX, hintY, 'scale(0.4)', 0);
     hint = L(new Label(hP, 0, 0, t('title.drag'), { size: 56, color: PALETTE.white, wrap: 640, stroke: 15 }));
     const sP = part(readyG, CX, hintY + hint.height / 2 + 30, 'translateY(-30px)', 120);
-    const sub = L(new Label(sP, 0, 0, where, { size: 34, color: played || daily ? PALETTE.gold : (WORLD_TINT[chapter] ?? PALETTE.cream), stroke: 10 }));
+    const sub = L(new Label(sP, 0, 0, where, { size: 34, color: played || dare || daily ? PALETTE.gold : (WORLD_TINT[chapter] ?? PALETTE.cream), stroke: 10 }));
     if (sub.width > 640) sub.setScale(640 / sub.width);
-    if (played) {
+    if (played || dare) {
       // a mode's rule in one line, under its name
       const rP = part(readyG, CX, hintY + hint.height / 2 + 30 + sub.height / 2 + 34, 'translateY(-30px)', 200);
-      const rule = L(new Label(rP, 0, 0, t(`mode.tip.${played}`), { size: 28, color: PALETTE.cream, stroke: 8 }));
+      const rule = L(new Label(rP, 0, 0, dare ? (dare.target === null ? t('dare.make') : t('dare.goal', { n: num(dare.target) })) : t(`mode.tip.${played}`), { size: 28, color: PALETTE.cream, stroke: 8 }));
       if (rule.width > 640) rule.setScale(640 / rule.width);
     }
     // in the menu state the sound button is the shell's (its top bar)
@@ -380,7 +440,6 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
       snd.setIcon(muted ? 'sound-off' : 'sound-on');
       if (!muted) ui.audio.play('pop');
     });
-    snd.el.classList.add('ok-m-round');
     snd.el.dataset.testid = 'title-sound';
     snd.el.setAttribute('aria-label', t(ui.audio.muted ? 'core.soundOff' : 'core.soundOn'));
 
@@ -398,16 +457,24 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
     fn();
   }
 
+  /** the clouds are closing: one island at a time */
+  let turning = false;
   function switchChapter(dir: 1 | -1): void {
-    turned = dir;
-    quietly(() => hooks.chapter(dir));
+    if (turning) return;
+    turning = true;
+    cloudSweep(parent, dir, () => {
+      turning = false;
+      if (!world || mode !== 'menu') return;
+      turned = dir;
+      quietly(() => hooks.chapter(dir));
+    });
   }
 
   function show(w: World, keepMode: boolean, quiet: boolean): void {
     drop();
     world = w;
     // (a mode world has no menu state: it is entered from the Events tab, ready to shoot)
-    if (ui.game.mode) mode = 'ready';
+    if (ui.game.mode || ui.game.challenge) mode = 'ready';
     else if (!keepMode) mode = ui.game.quick ? 'ready' : 'menu';
     soft = quiet;
     build(w);
@@ -467,33 +534,6 @@ export function createTitle(ui: Ui, parent: HTMLElement, hooks: TitleHooks): Tit
 }
 
 // ---------------------------------------------------------------------------- drawings
-
-/** The daily glyph (Events tab, daily side button): a calendar page with its rings and today's mark (a cross back to normal). */
-/** A globe (online ranking): an ink-ringed blue disc with a meridian and two parallels. */
-export function drawGlobeGlyph(g: Gfx, x: number, y: number): void {
-  g.fillStyle(INK, 1).fillCircle(x, y, 32);
-  g.fillStyle(0x4fb6ff, 1).fillCircle(x, y, 26);
-  g.lineStyle(4, INK, 1).strokeCircle(x, y, 26);
-  g.lineBetween(x - 26, y, x + 26, y);
-  g.lineBetween(x, y - 26, x, y + 26);
-  g.lineBetween(x - 22, y - 13, x + 22, y - 13).lineBetween(x - 22, y + 13, x + 22, y + 13);
-  // the meridian's sides: a lens of two arcs
-  g.lineStyle(3, INK, 1).beginPath().arc(x - 18, y, 31, -0.98, 0.98).strokePath();
-  g.beginPath().arc(x + 18, y, 31, Math.PI - 0.98, Math.PI + 0.98).strokePath();
-}
-
-export function drawCalendarGlyph(g: Gfx, x: number, y: number, exit: boolean): void {
-  g.fillStyle(INK, 1).fillRoundedRect(x - 28, y - 24, 56, 54, 10);
-  g.fillStyle(0xffffff, 1).fillRoundedRect(x - 23, y - 19, 46, 44, 7);
-  g.fillStyle(PALETTE.danger, 1).fillRect(x - 23, y - 19, 46, 13);
-  g.fillStyle(INK, 1).fillRoundedRect(x - 16, y - 32, 8, 18, 4).fillRoundedRect(x + 8, y - 32, 8, 18, 4);
-  if (exit) {
-    g.lineStyle(7, INK, 1).lineBetween(x - 10, y + 1, x + 10, y + 19).lineBetween(x + 10, y + 1, x - 10, y + 19);
-  } else {
-    g.fillStyle(PALETTE.gold, 1).fillCircle(x, y + 10, 9);
-    g.lineStyle(3, INK, 1).strokeCircle(x, y + 10, 9);
-  }
-}
 
 /** A floating island in a world's colour (the chapter picker's emblem). */
 function drawIsland(g: Gfx, x: number, y: number, chapter: number, tint: number): void {

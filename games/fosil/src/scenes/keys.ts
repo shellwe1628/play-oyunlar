@@ -6,4 +6,9 @@ export const SCENES = {
   ranks: 'ranks',
   map: 'map',
   quests: 'quests',
+  skills: 'skills',
+  hall: 'hall',
+  duel: 'duel',
+  versus: 'versus',
+  race: 'race',
 } as const;

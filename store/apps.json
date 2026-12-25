@@ -14,16 +14,16 @@
         "en-US": "Fossil Odds",
         "tr-TR": "Fosil Şansı"
       },
-      "versionName": "0.1.0",
+      "versionName": "1.2.0",
       "platform": "capacitor",
-      "background": "#1b1f3b",
+      "background": "#24160e",
       "icon": {
         "background": "#2a1e14",
         "accent": "#d99a3e"
       },
       "releaseNotes": {
-        "en-US": "First release. Dig thirteen layers for fossils stamped with their true odds, fill your museum and chase the one-in-a-million find.",
-        "tr-TR": "İlk sürüm. Gerçek şansı üstünde yazan fosiller için on üç katman kaz, müzeni doldur, milyonda bir gelen bulgunun peşine düş."
+        "en-US": "Hall of Giants: dig up giant bones, build six skeletons and bring them to life, each for a permanent bonus. Challenge a friend to a 60 second dig: the same blocks and the same tools for both, and your score goes out as a link.",
+        "tr-TR": "Devler Salonu: dev kemikleri kazıp çıkar, altı iskeleti kur ve canlandır; her biri kalıcı bir bonus verir. Arkadaşına 60 saniyelik kazıda meydan oku: ikinize de aynı bloklar, aynı aletler; puanın bir bağlantıyla gider."
       },
       "playGames": {
         "appId": "827157218292",
@@ -33,7 +33,7 @@
       },
       "ios": {
         "appleId": "6837638258",
-        "version": "1.0.4",
+        "version": "1.2.0",
         "gameCenter": {
           "boards": {
             "score": "com.playoyunlar.fossilodds.score"
@@ -58,16 +58,16 @@
         "en-US": "Sparkrise",
         "tr-TR": "Kıvılcım"
       },
-      "versionName": "0.1.0",
+      "versionName": "1.2.0",
       "platform": "capacitor",
-      "background": "#1b1f3b",
+      "background": "#1a0838",
       "icon": {
-        "background": "#1a0f2e",
-        "accent": "#ff4fa3"
+        "background": "#1a0838",
+        "accent": "#ff8a24"
       },
       "releaseNotes": {
-        "en-US": "First release. Fifty one-touch neon levels in five worlds, with Endless, Dive and a daily shaft.",
-        "tr-TR": "İlk sürüm. Beş dünyada elli tek dokunuşluk neon bölüm; Sonsuz, Dalış ve günlük kuyu modlarıyla."
+        "en-US": "Ghost race: your best run now flies beside you. Pass your own ghost to set a new best. Challenge a friend in Endless and Dive: send your run as a link and see who gets further in the very same shaft.",
+        "tr-TR": "Hayalet yarışı: en iyi koşun artık yanında uçuyor. Hayaletini geç, rekorunu kır. Sonsuz ve Dalış'ta arkadaşına meydan oku: koşunu bir bağlantıyla gönder, aynı kuyuda kim daha uzağa gidecek görün."
       },
       "playGames": {
         "appId": "219939713455",
@@ -78,7 +78,7 @@
       },
       "ios": {
         "appleId": "6837637999",
-        "version": "1.0.3",
+        "version": "1.2.0",
         "gameCenter": {
           "boards": {
             "rank": "com.playoyunlar.sparkrise.rank",
@@ -104,17 +104,17 @@
         "en-US": "Noodle Archers",
         "tr-TR": "Sallanan Okçular"
       },
-      "versionName": "0.1.0",
+      "versionName": "1.2.0",
       "source": "apps/okcu-3d",
       "platform": "capacitor",
-      "background": "#0d1018",
+      "background": "#22327d",
       "icon": {
-        "background": "#0f2233",
-        "accent": "#4fc3ff"
+        "background": "#22327d",
+        "accent": "#f3bd45"
       },
       "releaseNotes": {
-        "en-US": "First release. Knock wobbly 3D archers off their islands across six chapters, with six weapons to level up and two modes, Blitz and Boss Rush.",
-        "tr-TR": "İlk sürüm. Altı bölüm boyunca sallanan 3D okçuları adalarından düşür; geliştirilecek altı silah ve iki mod: Yıldırım ve Boss Akını."
+        "en-US": "Duels: one arrow each in turn, first to two rounds. Face five new rivals, or a friend on the same phone. Challenge a friend: play a run with the plain bow and send your score as a link. Also fixed: the game could sometimes freeze while starting.",
+        "tr-TR": "Düello: sırayla birer ok, iki raunt alan kazanır. Beş yeni rakibe karşı ya da aynı telefonda arkadaşınla kapış. Arkadaşına meydan oku: sade yayla oyna, skorunu bir bağlantıyla gönder. Ayrıca oyunun bazen açılırken donması düzeltildi."
       },
       "playGames": {
         "appId": "894259071727",
@@ -124,7 +124,7 @@
       },
       "ios": {
         "appleId": "6837637843",
-        "version": "1.0.5",
+        "version": "1.2.0",
         "gameCenter": {
           "boards": {
             "wave": "com.playoyunlar.noodlearchers.wave"

@@ -38,12 +38,10 @@ bow-and-arrow emblem) and unchanged from the 2D listing.
 
 ## Characters and art
 
-- The archers in the 3D scenes are the Mixamo character **"Erika Archer"** (with her bow and
-  arrow, and Mixamo animation clips), loaded from `apps/okcu-3d/public/assets/*.fbx`. Check
-  Mixamo's licence terms before publishing a build or images that contain them.
-- Everything else is code-drawn: the islands, skies, props, effects, HUD, menus, weapons and chests of
+- The archers are our own models, built in Blender from code (`apps/okcu-3d/art/`).
+- Everything else is code-drawn too: the islands, skies, props, effects, HUD, menus, weapons and chests of
   the 3D app, and the screenshot frames, captions, feature graphic and icons of the store pipeline.
-  Apart from the Mixamo character and its animations, no third-party or AI-generated art is used
+  No third-party or AI-generated art is used
   (text is set in Nunito, OFL).
 
 ## Known capture notes

@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import type { ArenaTheme as Theme } from './themes';
 import type { World } from '@sim/world';
 import { m, sx, sy } from '../../coords';
+import { SIDE } from '../archers/rivals';
 import { INK, LANTERN, easeOutBack, glowTexture, jitter, merge, mixHex, roundedBox, seeded, shadeHex, solid, tintHex } from './util';
 
 export type LedgeKind = 'player' | 'static' | 'slide' | 'swing' | 'bob' | 'orbit';
@@ -31,6 +32,8 @@ export const ROPE_Z = 0.52;
 export const solidMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 });
 const lanternMat = new THREE.MeshBasicMaterial({ color: LANTERN, toneMapped: false });
 const lanternGlowMat = new THREE.SpriteMaterial({ map: null, color: LANTERN, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 });
+/** a duel's flags: red on the left island, blue on the right one */
+const duelPennants = [SIDE[0].cloth, SIDE[1].cloth].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide }));
 const pennantMat = new THREE.MeshStandardMaterial({ color: 0x3f8cff, roughness: 0.7, side: THREE.DoubleSide });
 let lanternCore: THREE.BufferGeometry | null = null;
 /** the caldera's molten seams and the glow under a lava-borne island (self-lit, not shaded) */
@@ -519,7 +522,7 @@ export interface LedgesView {
 }
 
 function kindOf(w: World, i: number): LedgeKind {
-  if (i === 0) return 'player';
+  if (i === 0 || (w.duel && i === 1)) return 'player';
   for (const mv of w.movers) if (mv.index === i) return mv.kind;
   return 'static';
 }
@@ -593,6 +596,9 @@ export function createLedges(scene: THREE.Scene): LedgesView {
         }
         s.group.visible = k > 0;
         s.group.scale.setScalar(Math.max(0.001, 0.55 + 0.45 * k));
+        // (the right-hand island of a duel is the left one's mirror image: flag behind, crate in front)
+        if (w.duel && i === 1) s.group.scale.x *= -1;
+        if (s.pennant) s.pennant.material = w.duel && i < 2 ? duelPennants[i]! : pennantMat;
         s.group.position.set(sx(L.x + L.w / 2), sy(L.y) - (1 - k) * 0.35, 0);
         if (s.glow) s.glow.scale.setScalar(1.15 + Math.sin(time * 3 + i * 2) * 0.2);
         if (s.pennant) {

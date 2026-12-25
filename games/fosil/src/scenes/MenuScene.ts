@@ -1,8 +1,8 @@
-import { type Button, button, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, STORE_BUILD, vibrateButton } from '@oyun/core';
-import { storeReviewUrl, type PauseReason } from '@oyun/core/pure';
+import { badge, type Button, button, iconButton, label, linkLabel, MenuScene as MenuShell, muteButton, progressBar, skinImage, STORE_BUILD, vibrateButton } from '@oyun/core';
+import { challengeSeed, storeReviewUrl, type Challenge, type PauseReason } from '@oyun/core/pure';
 import Phaser from 'phaser';
 import { badgeKey } from '../art/badges';
-import { addCardLife } from '../fx/CardLife';
+import { addCardLife, amberLife } from '../fx/CardLife';
 import { Helper } from '../fx/Helper';
 import { countTo, fillBar, Motes } from '../fx/Motion';
 import { Particles } from '../fx/Particles';
@@ -11,10 +11,14 @@ import { openOnline, PRIVACY_URL } from '../online';
 import { backgroundAware, session } from '../session';
 import { claimableCount } from '../sim/challenges';
 import { at, FOSSIL_BY_ID, FOSSILS, LAYERS, RANKS, TIERS, type Fossil } from '../sim/data';
-import { fossilKey, PALETTE } from '../textures';
+import { LITH } from '../art/lithology';
+import { BAKED, CARVED_PAD, carvedText, cloudTexture, skyTexture, strataTexture } from '../art/skin';
+import { fossilKey, FRAME, PALETTE } from '../textures';
+import { SFX } from '../sfx';
+import { closeVersus } from '../versus';
 import { SCENES } from './keys';
 import { today } from './progress';
-import { big, fitText, fossilName, hitZone, oddsText, outlined } from './ui';
+import { big, fitText, fossilName, hitZone, newTag, oddsText, onPaper, outlined, engraved, whole } from './ui';
 
 /** Linear mix of two 0xRRGGBB colours. */
 function mix(a: number, b: number, t: number): number {
@@ -41,14 +45,17 @@ interface Cloud {
   speed: number;
 }
 
+/** Half the pit's width: a low pit (short phones) is a small one, not a slit. */
+const pitRadius = (h: number, width: number): number => Math.min(230, width / 2 - 70, h * 0.98);
+
 /**
- * Title screen: a cut-away of the dig site. A dusk sky over the surface (the title, the
+ * Title screen: a cut-away of the dig site. A morning sky over the surface (the title, the
  * assistant digging, a survey flag), and below it every stratum of the game in section, deeper
  * ones still dark until you open them. In the middle an excavation pit, strung with a survey
  * grid, holds your rarest find under a work light with a brass museum plaque; then one big
- * golden Play slab and two specimen drawers: Museum and Ranks; under them a small Privacy link
+ * golden Play slab, the live race and two specimen drawers: Museum and Ranks; under them a small Privacy link
  * (the policy page in the system browser, App Store 5.1.1 / Play user data policy).
- * Test actions: play, museum, ranks.
+ * Test actions: play, museum, ranks, map, quests, skills, duel, race, dare {false = not now}.
  */
 export class MenuScene extends MenuShell {
   protected readonly playScene = SCENES.dig;
@@ -58,45 +65,54 @@ export class MenuScene extends MenuShell {
   private clouds: Cloud[] = [];
   private museumButton!: Button;
   private ranksButton!: Button;
+  private raceButton!: Button;
+  private raceAt = { x: 0, y: 0 };
   private museumX = 0;
   private ranksX = 0;
   private motes: Motes[] = [];
   private mapAt = { x: 0, y: 0 };
   private privacyAt = { x: 0, y: 0 };
   private questsAt = { x: 0, y: 0 };
+  private skillsAt = { x: 0, y: 0 };
+  private duelAt = { x: 0, y: 0 };
+  private dare: { score: number; seed: number; play: Button; later: Button } | null = null;
 
   constructor() {
     super(SCENES.menu);
   }
 
   override create(): void {
+    closeVersus(this.oyun);
     session(this.oyun).boot(); // away time since the last save, shown on the dig screen
     const L = this.layout;
     const sim = session(this.oyun).sim;
     const motion = !this.oyun.reducedMotion;
-    this.cameras.main.setBackgroundColor(PALETTE.dirtDark);
+    this.cameras.main.setBackgroundColor(PALETTE.night);
     this.beat = 0;
     this.clouds = [];
     this.motes = [];
+    this.dare = null;
     // the museum's "New!" ribbons start counting from here (see fx/seen.ts)
     initSeen(this.oyun, FOSSILS.filter((f) => sim.discovered(f.id)).map((f) => f.id));
 
     // vertical plan, from the safe bottom up (the sky simply grows on tall screens)
     const surfaceY = L.top + 372;
-    const cardH = 196;
+    const cardH = 184;
     // the Privacy link's strip (a full touch height) under the drawers
     const linkY = L.bottom - 46;
     const cardsY = L.bottom - 104 - cardH / 2;
-    const playH = 150;
-    const playY = cardsY - cardH / 2 - 34 - playH / 2;
-    const plaqueH = 100;
-    const plaqueY = playY - playH / 2 - 38 - plaqueH / 2;
-    const pitTop = surfaceY + 40;
+    const raceH = 104;
+    const raceY = cardsY - cardH / 2 - 16 - raceH / 2;
+    const playH = 130;
+    const playY = raceY - raceH / 2 - 14 - playH / 2;
+    const plaqueH = 90;
+    const plaqueY = playY - playH / 2 - 22 - plaqueH / 2;
+    const pitTop = surfaceY + 30;
     const pitBottom = plaqueY - plaqueH / 2 + 18;
     const pitH = Math.max(180, Math.min(330, pitBottom - pitTop));
     const pitY = pitBottom - pitH / 2;
 
-    this.drawSky(surfaceY, motion);
+    this.drawSky(surfaceY);
     this.drawStrata(surfaceY, sim.unlocked, sim.layer, motion);
     this.chips = new Particles(this, 40, 60);
     this.drawSurface(surfaceY, motion);
@@ -104,14 +120,15 @@ export class MenuScene extends MenuShell {
 
     const best = sim.stats.bestId ? FOSSIL_BY_ID.get(sim.stats.bestId) : undefined;
     this.drawPit(L.cx, pitY, pitH, best, motion);
-    // idle life: fireflies over the grass at dusk, dust hanging in the work light of the pit
-    const pitRx = Math.min(230, L.width / 2 - 70);
+    // idle life: pollen over the grass, dust hanging in the work light of the pit
+    const pitRx = pitRadius(pitH, L.width);
     this.motes = [
-      new Motes(this, { x: 30, y: surfaceY - 170, w: L.width - 60, h: 160, count: 8, colors: [0xfff0a0, 0xd8ff9a], alpha: 0.85, texture: 'spark', scale: [0.25, 0.5], rise: -5, depth: -13, additive: true }),
+      new Motes(this, { x: 30, y: surfaceY - 170, w: L.width - 60, h: 160, count: 8, colors: [0xffffff, 0xfff3b0], alpha: 0.8, scale: [0.2, 0.4], rise: -5, depth: -13 }),
       new Motes(this, { x: L.cx - pitRx * 0.55, y: pitY - pitH / 2 + 10, w: pitRx * 1.1, h: pitH - 30, count: 10, colors: [0xfff3c0, 0xffffff], alpha: 0.55, scale: [0.18, 0.4], rise: -9, depth: 3, additive: true }),
     ];
     this.drawPlaque(L.cx, plaqueY, plaqueH, best, motion);
     this.drawPlay(L.cx, playY, playH, motion);
+    this.drawRace(L.cx, raceY, raceH, motion);
 
     const found = FOSSILS.filter((f) => sim.discovered(f.id)).length;
     const cardW = (L.width - 60 - 24) / 2;
@@ -121,6 +138,8 @@ export class MenuScene extends MenuShell {
     this.ranksX = Math.round(rightX);
     this.museumButton = this.drawer(leftX, cardsY, cardW, cardH, this.t('museum.title'), () => this.goTo(SCENES.museum), motion, -1);
     this.fillMuseum(this.museumButton, cardW, found, sim.layer);
+    // a bone waits for its place in the Hall of Giants
+    if (sim.looseBones > 0) this.museumButton.put([newTag(this, cardW / 2 - 82, -cardH / 2 + 2, this.t('hall.newBone'))]);
     this.ranksButton = this.drawer(rightX, cardsY, cardW, cardH, this.t('menu.ranks'), () => this.goTo(SCENES.ranks), motion, 1);
     this.fillRanks(this.ranksButton, cardW, sim.rank, sim.score.total);
 
@@ -130,68 +149,114 @@ export class MenuScene extends MenuShell {
     // iOS store build: "Rate ★" (the App Store review page) beside Privacy
     const rateUrl = storeReviewUrl();
     const privX = rateUrl ? L.cx - 120 : L.cx;
-    linkLabel(this, privX, linkY, this.t('core.privacy'), PRIVACY_URL, { size: 26, color: PALETTE.sand }).setDepth(50);
-    if (rateUrl) linkLabel(this, L.cx + 120, linkY, this.t('core.rate'), rateUrl, { size: 26, color: PALETTE.sand }).setDepth(50);
+    linkLabel(this, privX, linkY, this.t('core.privacy'), PRIVACY_URL, { size: 26, color: PALETTE.mist }).setDepth(50);
+    if (rateUrl) linkLabel(this, L.cx + 120, linkY, this.t('core.rate'), rateUrl, { size: 26, color: PALETTE.mist }).setDepth(50);
     this.privacyAt = { x: Math.round(privX), y: Math.round(linkY) };
     this.drawMapButton(L.left + 68, L.top + 62);
     // daily and weekly quests, in the sky under the map (clear of the title and its tag line)
-    this.drawQuestsButton(L.left + 68, L.top + 296);
-    vibrateButton(this, L.right - 76, L.top + 296, 88).setDepth(50);
+    this.drawQuestsButton(L.left + 68, L.top + 290);
+    this.drawSkillsButton(L.left + 184, L.top + 290);
+    this.drawDuelButton(L.right - 192, L.top + 290);
+    vibrateButton(this, L.right - 76, L.top + 290, 88).setDepth(50);
     // back on the menu after digging: a natural break (an interstitial only every ~15-20 min of play)
     // (not on the first menu after the app starts)
     if (session(this.oyun).menuVisits++ > 0) void this.oyun.ads.adBreak('fosil_menu');
   }
 
-  /** Quests: a clipboard with ticks; a red badge counts rewards waiting to be claimed. */
+  /** A round paper button in the sky: art, a caption under it, a count when something waits. */
+  private skyButton(x: number, y: number, art: Phaser.GameObjects.GameObject, captionKey: string, waiting: string, onTap: () => void): void {
+    const c = this.add.container(x, y).setDepth(50);
+    const caption = fitText(label(this, 0, 62, this.t(captionKey), { size: 25, color: PALETTE.ink }), 112).setShadow(0, 2, 'rgba(255,248,224,0.9)', 0, false, true);
+    c.add([skinImage(this, 0, -4, 88, 82, PALETTE.paper), art, caption]);
+    if (waiting) {
+      c.add(badge(this, 32, -30, waiting));
+      if (!this.oyun.reducedMotion) this.tweens.add({ targets: c, scale: 1.08, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeInOut' });
+    }
+    hitZone(this, x, y + 10, 100, 120, () => {
+      this.oyun.audio.play('tap');
+      this.oyun.platform.haptic('light');
+      onTap();
+    }).setDepth(51);
+  }
+
+  /** Quests: a clipboard with ticks; the badge counts rewards waiting to be claimed. */
   private drawQuestsButton(x: number, y: number): void {
     const sim = session(this.oyun).sim;
     sim.refreshChallenges(today());
     const ready = claimableCount(sim.challenges);
-    const c = this.add.container(x, y).setDepth(50);
     const g = this.add.graphics();
-    g.fillStyle(PALETTE.shadow, 0.5).fillCircle(0, 5, 42);
-    g.fillStyle(PALETTE.dirt, 1).fillCircle(0, 0, 42);
-    g.lineStyle(4, PALETTE.ochre, 1).strokeCircle(0, 0, 40);
-    g.fillStyle(PALETTE.cream, 1).fillRoundedRect(-18, -24, 36, 46, 5);
-    g.fillStyle(0x8a6226, 1).fillRoundedRect(-9, -29, 18, 9, 3);
-    g.lineStyle(4, 0x5a8a3a, 1);
+    g.fillStyle(PALETTE.gold, 1).fillRect(-19, -24, 38, 48);
+    g.fillStyle(0xffffff, 1).fillRect(-14, -18, 28, 37);
+    g.fillStyle(PALETTE.teal, 1).fillRect(-9, -29, 18, 10);
     for (let i = 0; i < 3; i++) {
-      const ly = -12 + i * 12;
-      g.lineBetween(-12, ly, -8, ly + 4).lineBetween(-8, ly + 4, -2, ly - 4);
-      g.lineStyle(3, PALETTE.ink, 0.6).lineBetween(2, ly, 12, ly).lineStyle(4, 0x5a8a3a, 1);
-    }
-    const caption = outlined(this, 0, 58, this.t('ch.menu'), 24, PALETTE.sand, 6);
-    fitText(caption, 110);
-    c.add([g, caption]);
-    if (ready > 0) {
-      const badge = this.add.graphics();
-      badge.fillStyle(0xd8402e, 1).fillCircle(30, -30, 17);
-      badge.lineStyle(3, 0xffffff, 1).strokeCircle(30, -30, 17);
-      c.add([badge, label(this, 30, -31, String(ready), { size: 22, color: 0xffffff })]);
-      if (!this.oyun.reducedMotion) this.tweens.add({ targets: c, scale: 1.08, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeInOut' });
+      const ly = -10 + i * 11;
+      g.lineStyle(4, PALETTE.mint, 1).lineBetween(-10, ly, -7, ly + 4).lineBetween(-7, ly + 4, -1, ly - 4);
+      g.lineStyle(3, PALETTE.ink, 0.6).lineBetween(3, ly, 11, ly);
     }
     this.questsAt = { x, y };
-    hitZone(this, x, y + 10, 100, 120, () => this.openQuests()).setDepth(51);
+    this.skyButton(x, y, g, 'ch.menu', ready > 0 ? String(ready) : '', () => this.openQuests());
+  }
+
+  /** The skill tree; the badge shows when a node can be learned. */
+  private drawSkillsButton(x: number, y: number): void {
+    const sim = session(this.oyun).sim;
+    this.skillsAt = { x, y };
+    this.skyButton(x, y, this.add.image(0, 0, 'ico-core').setScale(1.3), 'sk.menu', sim.canLearnAny ? '!' : '', () => this.openSkills());
+  }
+
+  /** The 60 second dig to dare a friend with: two crossed picks. */
+  private drawDuelButton(x: number, y: number): void {
+    this.duelAt = { x, y };
+    const art = this.add.container(0, -4, [-1, 1].map((k) => this.add.image(k * 9, 2, 'pick-3').setScale(k * 0.38, 0.38).setAngle(k * -8)));
+    this.skyButton(x, y, art, 'duel.menuButton', '', () => this.openDuel());
+  }
+
+  private openDuel(): void {
+    this.goTo(SCENES.duel, { seed: challengeSeed(this.oyun.rng.int(0, 2 ** 31 - 1)) });
+  }
+
+  /** The app was opened with a friend's link: the score to beat, play or not now. */
+  private showDare(c: Challenge): void {
+    const L = this.layout;
+    const h = 560;
+    const box = this.add.container(0, 0).setDepth(900);
+    const dim = this.add.rectangle(L.cx, L.height / 2, L.width + 60, L.height + 60, 0x0a0502, 0.74).setInteractive();
+    const p = this.add.container(L.cx, L.cy);
+    const score = label(this, 0, 6, whole(this, c.score), { size: 104, color: PALETTE.glint, display: true });
+    p.add([
+      skinImage(this, 0, 0, 620, h, PALETTE.paper),
+      fitText(label(this, 0, -h / 2 + 68, this.t('duel.link.title'), { size: 44, color: PALETTE.ink, display: true }), 560),
+      fitText(label(this, 0, -h / 2 + 128, this.t('duel.link.text'), { size: 29, color: PALETTE.inkSoft }), 560),
+      skinImage(this, 0, 4, 540, 156, 0x3a291d, 'face'),
+      fitText(score, 500),
+      label(this, 0, 116, this.t('duel.link.ask'), { size: 32, color: PALETTE.ink }),
+    ]);
+    const by = L.cy + h / 2 - 76;
+    const close = (): void => {
+      this.dare = null;
+      box.destroy();
+    };
+    const later = button(this, L.cx - 146, by, this.t('duel.link.later'), close, { width: 278, height: 104, fontSize: 34, variant: 'secondary' });
+    const play = button(this, L.cx + 146, by, this.t('duel.link.play'), () => this.goTo(SCENES.duel, { seed: c.seed, target: c.score }), { width: 278, height: 104, fontSize: 44 });
+    box.add([dim, p, later, play]);
+    this.dare = { score: c.score, seed: c.seed, play, later };
+    this.oyun.audio.playPreset(SFX.gong, { pitch: 5, volume: 0.6 });
+    this.oyun.platform.haptic('medium');
+    if (!this.oyun.reducedMotion) this.juice.pop(p, 0.84, 280);
+  }
+
+  private openSkills(): void {
+    this.goTo(SCENES.skills, { from: SCENES.menu });
   }
 
   private openQuests(): void {
-    this.oyun.audio.play('tap');
-    this.oyun.platform.haptic('light');
     this.goTo(SCENES.quests);
   }
 
   /** The depth map, top left: the whole dig in cross-section. */
   private drawMapButton(x: number, y: number): void {
-    const c = this.add.container(x, y).setDepth(50);
-    const g = this.add.graphics();
-    g.fillStyle(PALETTE.shadow, 0.5).fillCircle(0, 5, 42);
-    g.fillStyle(PALETTE.dirt, 1).fillCircle(0, 0, 42);
-    g.lineStyle(4, PALETTE.ochre, 1).strokeCircle(0, 0, 40);
-    const caption = outlined(this, 0, 58, this.t('map.menu'), 24, PALETTE.sand, 6);
-    fitText(caption, 110);
-    c.add([g, this.add.image(0, -1, 'ico-map').setScale(0.9), caption]);
     this.mapAt = { x, y };
-    hitZone(this, x, y + 10, 100, 120, () => this.openMap()).setDepth(51);
+    this.skyButton(x, y, this.add.image(0, -1, 'ico-map').setScale(0.95), 'map.menu', '', () => this.openMap());
   }
 
   private openMap(): void {
@@ -200,92 +265,49 @@ export class MenuScene extends MenuShell {
 
   // ---------------------------------------------------------------- backdrop
 
-  private drawSky(surfaceY: number, motion: boolean): void {
+  private drawSky(surfaceY: number): void {
     const { width } = this.layout;
-    const g = this.add.graphics().setDepth(-30);
-    const steps = 56;
-    for (let i = 0; i < steps; i++) {
-      const t = i / (steps - 1);
-      const c = t < 0.55 ? mix(0x141a33, 0x3d2b52, t / 0.55) : mix(0x3d2b52, 0xe08a52, (t - 0.55) / 0.45);
-      g.fillStyle(c, 1).fillRect(0, (surfaceY * i) / steps, width, surfaceY / steps + 1);
-    }
-    // a low sun behind the hills
-    const sunX = width * 0.74;
-    const sunY = surfaceY - 46;
-    this.add.image(sunX, sunY, 'glow').setTint(0xffa860).setScale(3.4).setAlpha(0.55).setDepth(-29);
-    g.fillStyle(0xffd27a, 1).fillCircle(sunX, sunY, 44);
-    g.fillStyle(0xfff0b8, 0.6).fillCircle(sunX - 10, sunY - 10, 24);
-    // stars in the high sky
-    const r = seeded(7);
-    for (let i = 0; i < 16; i++) {
-      const s = this.add
-        .image(20 + r() * (width - 40), 14 + r() * surfaceY * 0.42, 'spark')
-        .setScale(0.25 + r() * 0.35)
-        .setAlpha(0.35 + r() * 0.5)
-        .setDepth(-28);
-      if (motion) this.tweens.add({ targets: s, alpha: 0.08, duration: 900 + r() * 1400, delay: r() * 2000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    }
-    // drifting clouds
+    this.add.image(0, 0, skyTexture(this, Math.round(width), Math.round(surfaceY + 6))).setOrigin(0).setScale(BAKED).setDepth(-30);
     for (let i = 0; i < 3; i++) {
-      const c = this.add.container(width * (0.15 + i * 0.36), surfaceY * (0.28 + i * 0.17)).setDepth(-27);
-      const cg = this.add.graphics();
-      const tone = mix(0x6b4a6a, 0xf0a070, i / 2);
-      cg.fillStyle(tone, 0.55);
-      cg.fillEllipse(0, 0, 120, 30).fillEllipse(-34, -10, 60, 34).fillEllipse(22, -14, 70, 40);
-      c.add(cg);
-      c.setScale(0.8 + i * 0.2);
+      const c = this.add.container(width * (0.12 + i * 0.4), surfaceY * (0.14 + i * 0.2)).setDepth(-27);
+      c.add(this.add.image(0, 0, cloudTexture(this, i)).setScale(BAKED * (0.75 + i * 0.12)).setAlpha(0.92 - i * 0.12));
       this.clouds.push({ c, speed: 6 + i * 4 });
     }
-    // hills on the horizon
-    const hills = this.add.graphics().setDepth(-26);
-    const ridge = (base: number, amp: number, freq: number, phase: number, color: number): void => {
-      const pts: Phaser.Math.Vector2[] = [];
-      for (let k = 0; k <= 24; k++) {
-        const x = (width * k) / 24;
-        pts.push(new Phaser.Math.Vector2(x, base - amp * (0.6 + 0.4 * Math.sin(k * freq + phase)) - amp * 0.3 * Math.sin(k * freq * 2.7 + phase)));
-      }
-      pts.push(new Phaser.Math.Vector2(width, surfaceY + 2), new Phaser.Math.Vector2(0, surfaceY + 2));
-      hills.fillStyle(color, 1).fillPoints(pts, true);
-    };
-    ridge(surfaceY - 12, 70, 0.45, 1.3, 0x4a2f4e);
-    ridge(surfaceY + 2, 44, 0.7, 4.1, 0x2f2236);
+    if (this.oyun.reducedMotion) return;
+    // two pterosaurs ride the morning air
+    for (let i = 0; i < 2; i++) {
+      const g = this.add.graphics().setDepth(-28);
+      g.fillStyle(PALETTE.inkSoft, 0.8 - i * 0.2).fillPoints([[-30, -7], [-13, -9], [-2, -3], [3, -10], [17, -8], [5, -4], [3, 1], [14, -3], [33, -5], [12, 6], [0, 8], [-10, 5]].map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
+      g.setScale(0.8 - i * 0.28).setPosition(-60, surfaceY * (0.36 + i * 0.16));
+      this.tweens.add({ targets: g, scaleY: 0.3 - i * 0.08, duration: 340 + i * 60, yoyo: true, repeat: -1, repeatDelay: 500, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: g, x: width + 60, duration: 19000 + i * 7000, delay: 900 + i * 4200, repeat: -1, repeatDelay: 3000 });
+      this.tweens.add({ targets: g, y: g.y - 26, duration: 3100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
   }
 
   private drawStrata(surfaceY: number, unlocked: number, current: number, motion: boolean): void {
     const { width, height } = this.layout;
-    const g = this.add.graphics().setDepth(-20);
     const top = surfaceY + 12;
     const bandH = (height - top) / LAYERS.length;
     const r = seeded(11);
-    const edge = (y: number, i: number): Phaser.Math.Vector2[] => {
-      const pts: Phaser.Math.Vector2[] = [];
-      for (let k = 0; k <= 16; k++) pts.push(new Phaser.Math.Vector2((width * k) / 16, y + Math.sin(k * 0.8 + i * 1.7) * 6 + Math.sin(k * 2.3 + i) * 3));
-      return pts;
-    };
-    LAYERS.forEach((layer, i) => {
+    const colors = LAYERS.map((_, i) => (i <= unlocked ? at(FRAME, i) : mix(at(FRAME, i), PALETTE.night, 0.66)));
+    this.add.image(0, top, strataTexture(this, Math.round(width), Math.round(height - top), colors)).setOrigin(0).setScale(BAKED).setDepth(-21);
+    LAYERS.forEach((_, i) => {
       const y = top + i * bandH;
       const open = i <= unlocked;
-      const base = at(layer.bands, 1);
-      const depthDark = mix(base, PALETTE.shadow, 0.12 + (i / LAYERS.length) * 0.35);
-      const color = open ? depthDark : mix(base, PALETTE.shadow, 0.72);
-      const pts = edge(y, i);
-      pts.push(new Phaser.Math.Vector2(width, height), new Phaser.Math.Vector2(0, height));
-      g.fillStyle(color, 1).fillPoints(pts, true);
-      // a lighter seam along the top of each stratum
-      g.lineStyle(3, 0xffffff, open ? 0.12 : 0.04).strokePoints(edge(y, i), false);
-      // pebbles and grains
-      for (let k = 0; k < 9; k++) {
-        const px = r() * width;
-        const py = y + 10 + r() * (bandH - 16);
-        const tone = r() > 0.5 ? mix(color, 0xffffff, 0.18) : mix(color, PALETTE.shadow, 0.35);
-        g.fillStyle(tone, 0.9).fillEllipse(px, py, 8 + r() * 16, 5 + r() * 8);
-      }
+      const color = at(colors, i);
+      for (const t of engraved(this, 0, y + 16, width, bandH - 14, i, open ? 0.2 : 0.14, Math.min(1, (bandH - 14) / LITH))) t.setDepth(-20);
       // one buried fossil per stratum, at the edges where nothing covers it
       const f = FOSSILS.find((x) => x.layer === i);
       if (f) {
         const fx = i % 2 === 0 ? 76 + r() * 14 : width - 70 - r() * 14;
         const img = this.add.image(fx, y + bandH / 2, fossilKey(f.id)).setScale(0.3).setRotation((r() - 0.5) * 1.2).setDepth(-19);
-        if (open) img.setAlpha(0.42).setTint(mix(color, 0xffffff, 0.55));
+        if (open) {
+          // bedded in the rock: its upper side in shadow; now and then the lamp catches it
+          this.add.image(fx, y + bandH / 2 - 3, fossilKey(f.id)).setScale(0.3).setRotation(img.rotation).setTint(PALETTE.shadow).setTintMode(Phaser.TintModes.FILL).setAlpha(0.75).setDepth(-19.5);
+          img.setAlpha(0.62).setTint(mix(color, 0xffffff, 0.62));
+          if (motion) this.tweens.add({ targets: img, alpha: 1, duration: 700, yoyo: true, hold: 300, repeat: -1, delay: 1200 + i * 900, repeatDelay: 6000 + i * 700, ease: 'Sine.easeInOut' });
+        }
         else img.setTint(PALETTE.shadow).setAlpha(0.5);
       }
     });
@@ -294,16 +316,16 @@ export class MenuScene extends MenuShell {
     rule.fillStyle(PALETTE.shadow, 0.45).fillRect(0, top, 28, height - top);
     for (let y = top + 6, k = 0; y < height; y += 22, k++) {
       const long = k % 5 === 0;
-      rule.fillStyle(PALETTE.sand, long ? 0.75 : 0.4).fillRect(0, y, long ? 22 : 12, 3);
+      rule.fillStyle(PALETTE.paper, long ? 0.75 : 0.4).fillRect(0, y, long ? 22 : 12, 3);
     }
     const my = top + (current + 0.5) * bandH;
     const marker = this.add.graphics().setDepth(-17);
-    marker.fillStyle(PALETTE.ochreLight, 1).fillTriangle(0, -14, 0, 14, 22, 0);
+    marker.fillStyle(PALETTE.yellow, 1).fillTriangle(0, -14, 0, 14, 22, 0);
     marker.lineStyle(3, PALETTE.shadow, 0.8).strokeTriangle(0, -14, 0, 14, 22, 0);
     marker.setPosition(26, my);
     if (motion) this.tweens.add({ targets: marker, x: 34, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // twinkles in the rock
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 4; i++) {
       const sx = i % 2 === 0 ? 44 + r() * 50 : width - 44 - r() * 50;
       const sy = top + 40 + r() * (height - top - 80);
       const s = this.add.image(sx, sy, 'spark').setScale(0).setTint(i % 3 === 0 ? 0xbfe8ff : 0xfff0b0).setDepth(-16);
@@ -319,63 +341,67 @@ export class MenuScene extends MenuShell {
     const pts: Phaser.Math.Vector2[] = [];
     for (let k = 0; k <= 36; k++) pts.push(new Phaser.Math.Vector2((width * k) / 36, surfaceY - 6 - (k % 2) * 6 - Math.sin(k * 0.7) * 2));
     pts.push(new Phaser.Math.Vector2(width, surfaceY + 16), new Phaser.Math.Vector2(0, surfaceY + 16));
-    g.fillStyle(0x3f6b2e, 1).fillPoints(pts, true);
-    g.fillStyle(0x5d8f3a, 1).fillRect(0, surfaceY - 2, width, 8);
-    g.fillStyle(0x2c4a22, 1).fillRect(0, surfaceY + 10, width, 6);
+    g.fillStyle(0x6b7a34, 1).fillPoints(pts, true);
+    g.fillStyle(0x8c9a4a, 1).fillRect(0, surfaceY - 2, width, 8);
+    g.fillStyle(0x4f5a28, 1).fillRect(0, surfaceY + 10, width, 6);
     // a spoil heap where the assistant digs
-    g.fillStyle(0x7a4b2a, 1).fillEllipse(196, surfaceY + 2, 110, 40);
-    g.fillStyle(0x9b6a3f, 1).fillEllipse(190, surfaceY - 4, 76, 24);
+    g.fillStyle(0x7a4b2a, 1).fillEllipse(376, surfaceY + 2, 110, 40);
+    g.fillStyle(0x9b6a3f, 1).fillEllipse(370, surfaceY - 4, 76, 24);
     // survey stake with a flag
-    const sx = 612;
+    // (it flies to the left: the Challenge button hangs in the sky on the right)
+    const sx = 440;
     g.fillStyle(0x8a5a35, 1).fillRect(sx - 4, surfaceY - 110, 8, 116);
     g.fillStyle(PALETTE.shadow, 0.4).fillEllipse(sx, surfaceY + 6, 34, 10);
     const flag = this.add.graphics().setDepth(-14);
-    flag.fillStyle(0xe2553a, 1).fillTriangle(0, 0, 0, 40, 58, 20);
-    flag.fillStyle(0xffffff, 0.25).fillTriangle(0, 0, 0, 14, 26, 9);
-    flag.setPosition(sx + 4, surfaceY - 108);
+    flag.fillStyle(PALETTE.coral, 1).fillTriangle(0, 0, 0, 40, -58, 20);
+    flag.fillStyle(0xffffff, 0.25).fillTriangle(0, 0, 0, 14, -26, 9);
+    flag.setPosition(sx - 4, surfaceY - 108);
     if (motion) this.tweens.add({ targets: flag, scaleX: 0.78, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     // the assistant, digging on the menu at its own rhythm
-    this.helper = new Helper(this, 120, surfaceY + 4, 1, this.chips, { x: 176, y: surfaceY - 4 }, 20);
+    this.helper = new Helper(this, 300, surfaceY + 4, 1, this.chips, { x: 356, y: surfaceY - 4 }, 20);
   }
 
   private drawTitle(top: number, motion: boolean): void {
     const { cx, width } = this.layout;
-    const titleY = top + 136;
+    const titleY = top + 140;
     const c = this.add.container(cx, titleY).setDepth(30);
+    // the name in letters hewn from bone; they drop into place one by one, each in its puff of dust
     const text = this.t('menu.title');
-    const shadow = label(this, 0, 8, text, { size: 96, color: PALETTE.shadow }).setAlpha(0.55);
-    const main = label(this, 0, 0, text, { size: 96, color: 0xfff1d0 });
-    main.setStroke('#24160e', 14);
-    shadow.setStroke('#0d0805', 14);
-    const maxW = width - 250;
-    fitText(main, maxW);
-    fitText(shadow, maxW);
-    c.add([shadow, main]);
-    // field tag under the title: the promise of the game
-    const tagY = 88;
-    const tag = label(this, 14, tagY, this.t('menu.tagline'), { size: 28, color: PALETTE.ink });
-    fitText(tag, width - 150);
-    const tw = tag.displayWidth + 70;
-    const tg = this.add.graphics();
-    tg.fillStyle(PALETTE.shadow, 0.45).fillRoundedRect(-tw / 2, tagY - 26 + 5, tw, 52, 26);
-    tg.fillStyle(PALETTE.cream, 1).fillRoundedRect(-tw / 2, tagY - 26, tw, 52, 26);
-    tg.fillStyle(PALETTE.ochre, 1).fillCircle(-tw / 2 + 26, tagY, 9);
-    tg.fillStyle(PALETTE.cream, 1).fillCircle(-tw / 2 + 26, tagY, 4);
-    const tagC = this.add.container(0, 0, [tg, tag]);
-    c.add(tagC);
+    const size = 88;
+    const family = '"Alfa Slab One"';
+    const probe = document.createElement('canvas').getContext('2d')!;
+    probe.font = `${size}px ${family}`;
+    const whole = probe.measureText(text).width;
+    const word = this.add.container(0, 0).setScale(Math.min(1, (width - 280) / whole));
+    const letters: Phaser.GameObjects.Image[] = [];
+    [...text].forEach((ch, i) => {
+      if (ch === ' ') return;
+      const x = probe.measureText(text.slice(0, i)).width - whole / 2;
+      const cut = carvedText(this, ch, size, family);
+      letters.push(this.add.image(x - CARVED_PAD, -cut.h * 0.52 - CARVED_PAD, cut.key).setOrigin(0).setScale(BAKED));
+    });
+    word.add(letters);
+    const tag = fitText(label(this, 0, 80, this.t('menu.tagline'), { size: 31, color: PALETTE.ink }), width - 190);
+    tag.setShadow(0, 2, 'rgba(255,248,224,0.9)', 0, false, true);
+    c.add([word, tag]);
     if (!motion) return;
-    c.y = -160;
-    this.tweens.add({ targets: c, y: titleY, duration: 900, ease: 'Bounce.easeOut' });
-    tagC.setAlpha(0);
-    tagC.y = 24;
-    this.tweens.add({ targets: tagC, alpha: 1, y: 0, duration: 420, delay: 700, ease: 'Cubic.easeOut' });
-    this.tweens.add({ targets: [main, shadow], scale: main.scale * 1.03, duration: 1800, delay: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    tag.setAlpha(0);
+    this.tweens.add({ targets: tag, alpha: 1, delay: 480, duration: 220 });
+    letters.forEach((l, i) => {
+      const y = l.y;
+      l.setY(y - 210);
+      this.tweens.add({ targets: l, y, delay: 120 + i * 34, duration: 380, ease: 'Bounce.easeOut' });
+      // later, a small hop runs through the word
+      this.tweens.add({ targets: l, y: y - 9, delay: 6000 + i * 55, duration: 130, yoyo: true, repeat: -1, repeatDelay: 7000, ease: 'Sine.easeOut' });
+      const px = cx + (l.x + CARVED_PAD + 26) * word.scaleX;
+      if (i % 2 === 0) this.time.delayedCall(250 + i * 34, () => this.chips?.emit(px, titleY + 34, 3, { tint: PALETTE.sand, speed: [30, 110], angle: -Math.PI / 2, spread: 2.6, life: [0.35, 0.6], scale: [0.4, 0.8], endScale: 0.2, alpha: 0.8, gravity: 200 }));
+    });
   }
 
   // ---------------------------------------------------------------- hero: the excavation pit
 
   private drawPit(cx: number, cy: number, h: number, best: Fossil | undefined, motion: boolean): void {
-    const rx = Math.min(230, this.layout.width / 2 - 70);
+    const rx = pitRadius(h, this.layout.width);
     const ry = h / 2;
     const r = seeded(23);
     const jitter = Array.from({ length: 28 }, () => 0.93 + r() * 0.12);
@@ -402,32 +428,32 @@ export class MenuScene extends MenuShell {
     g.fillStyle(0x4e3220, 1).fillEllipse(cx, cy + ry * 0.55, rx * 0.9, ry * 0.3);
     // survey grid strung over the pit, with pegs on the rim
     const halfW = (y: number): number => rx * 0.97 * Math.sqrt(Math.max(0, 1 - (y / ry) ** 2));
-    g.lineStyle(2, PALETTE.cream, 0.5);
+    g.lineStyle(2, PALETTE.paper, 0.6);
     for (const fy of [-0.38, 0.32]) {
       const y = fy * ry;
       const w = halfW(y);
       g.lineBetween(cx - w, cy + y, cx + w, cy + y);
-      g.fillStyle(PALETTE.ochre, 1).fillCircle(cx - w, cy + y, 6).fillCircle(cx + w, cy + y, 6);
+      g.fillStyle(PALETTE.yellow, 1).fillCircle(cx - w, cy + y, 6).fillCircle(cx + w, cy + y, 6);
     }
     for (const fx of [-0.52, 0.52]) {
       const x = fx * rx;
       const hh = ry * 0.97 * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2));
       g.lineBetween(cx + x, cy - hh, cx + x, cy + hh);
-      g.fillStyle(PALETTE.ochre, 1).fillCircle(cx + x, cy - hh, 6).fillCircle(cx + x, cy + hh, 6);
+      g.fillStyle(PALETTE.yellow, 1).fillCircle(cx + x, cy - hh, 6).fillCircle(cx + x, cy + hh, 6);
     }
     // the find itself
     const show = this.add.container(cx, cy - 6).setDepth(4);
     const scale = Math.min(1.15, (h * 0.62) / 160);
     if (best) {
       const tier = at(TIERS, best.tier);
-      const glow = this.add.image(0, 0, 'glow').setTint(tier.color).setScale(2.4).setAlpha(0.55);
+      const glow = this.add.image(0, 0, 'glow').setTint(tier.color).setScale(2).setAlpha(0.4);
       show.add(glow);
       show.add(this.add.image(0, 0, fossilKey(best.id)).setScale(scale));
       addCardLife(this, show, best.tier, 160 * scale, 160 * scale, 1);
-      if (motion) this.tweens.add({ targets: glow, alpha: 0.85, scale: 2.7, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      if (motion) this.tweens.add({ targets: glow, alpha: 0.6, scale: 2.2, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     } else {
       show.add(this.add.image(0, 0, fossilKey('topsoil-12')).setScale(scale).setTint(0x120a06).setAlpha(0.9));
-      show.add(outlined(this, 0, 0, '?', 84, PALETTE.sand, 10).setAlpha(0.9));
+      show.add(outlined(this, 0, 0, '?', 84, PALETTE.paper, 10).setAlpha(0.9));
     }
     // a soft brush that keeps cleaning the find
     const brush = this.add.container(cx + rx * 0.42, cy - ry * 0.06).setDepth(5).setAngle(-35);
@@ -472,28 +498,15 @@ export class MenuScene extends MenuShell {
   private drawPlaque(cx: number, cy: number, h: number, best: Fossil | undefined, motion: boolean): void {
     const w = Math.min(540, this.layout.width - 140);
     const c = this.add.container(cx, cy).setDepth(8);
-    const g = this.add.graphics();
-    g.fillStyle(PALETTE.shadow, 0.55).fillRoundedRect(-w / 2, -h / 2 + 8, w, h, 18);
-    g.fillStyle(0x8a6226, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 18);
-    g.fillStyle(0xd9a94e, 1).fillRoundedRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, 14);
-    g.fillStyle(0xf2cf7a, 0.7).fillRoundedRect(-w / 2 + 12, -h / 2 + 10, w - 24, 14, 7);
-    g.lineStyle(2, 0x8a6226, 0.8).strokeRoundedRect(-w / 2 + 16, -h / 2 + 16, w - 32, h - 32, 10);
-    for (const sx of [-1, 1]) {
-      g.fillStyle(0x8a6226, 1).fillCircle(sx * (w / 2 - 30), 0, 7);
-      g.lineStyle(2, 0xf2cf7a, 0.9).lineBetween(sx * (w / 2 - 30) - 4, -4, sx * (w / 2 - 30) + 4, 4);
-    }
-    c.add(g);
-    const textW = w - 110;
+    c.add(skinImage(this, 0, 0, w, h, PALETTE.paper));
+    const textW = w - 56;
     if (best) {
-      const tier = at(TIERS, best.tier);
-      const head = label(this, 0, -20, this.t('menu.rarestTitle'), { size: 22, color: 0x5a3c12 });
-      const line = label(this, 0, 14, `${fossilName(this, best)} · ${oddsText(this, best.odds)}`, { size: 32, color: PALETTE.ink });
-      fitText(head, textW);
-      fitText(line, textW);
-      const dot = this.add.graphics();
-      dot.fillStyle(tier.color, 1).fillCircle(-head.displayWidth / 2 - 16, -20, 7);
-      dot.lineStyle(2, PALETTE.ink, 0.6).strokeCircle(-head.displayWidth / 2 - 16, -20, 7);
-      c.add([head, line, dot]);
+      // a specimen label: what it is on the left, how rare on the right
+      const odds = fitText(label(this, textW / 2, 0, oddsText(this, best.odds), { size: 34, color: best.tier === 0 ? PALETTE.ink : onPaper(at(TIERS, best.tier).color), display: true }).setOrigin(1, 0.5), 200);
+      const room = textW - odds.displayWidth - 24;
+      const head = fitText(label(this, -textW / 2, -22, this.t('menu.rarestTitle'), { size: 24, color: PALETTE.inkSoft }).setOrigin(0, 0.5), room);
+      const line = fitText(label(this, -textW / 2, 14, fossilName(this, best), { size: 34, color: PALETTE.ink }).setOrigin(0, 0.5), room);
+      c.add([head, line, odds]);
     } else {
       const line = label(this, 0, -2, this.t('menu.noFind'), { size: 28, color: PALETTE.ink, wrap: textW });
       if (line.height > h - 30) fitText(line, textW);
@@ -501,144 +514,100 @@ export class MenuScene extends MenuShell {
     }
     if (!motion) return;
     c.setAlpha(0);
-    c.y = cy + 40;
-    this.tweens.add({ targets: c, alpha: 1, y: cy, duration: 450, delay: 520, ease: 'Cubic.easeOut' });
+    c.y = cy + 20;
+    this.tweens.add({ targets: c, alpha: 1, y: cy, duration: 260, delay: 120, ease: 'Cubic.easeOut' });
   }
 
   // ---------------------------------------------------------------- buttons
 
-  /** Replace a core button's face with our own art (keeps its press squash, sound and hotkey). */
-  private skin(btn: Button, art: Phaser.GameObjects.Graphics): Phaser.GameObjects.Text | undefined {
-    const face = btn.list.find((o) => o instanceof Phaser.GameObjects.Graphics);
-    if (face) face.setVisible(false);
-    btn.addAt(art, 0);
-    return btn.list.find((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text);
-  }
-
   private drawPlay(cx: number, cy: number, h: number, motion: boolean): void {
     const w = Math.min(520, this.layout.width - 120);
-    const glow = this.add.image(cx, cy, 'glow').setTint(0xffc35a).setScale((w * 1.5) / 128, (h * 2.2) / 128).setAlpha(0.35).setDepth(9);
-    this.playButton = button(this, cx, cy, this.t('core.play'), () => this.play(), { hotkey: 'ENTER', width: w, height: h, fontSize: 68 });
+    this.playButton = button(this, cx, cy, '', () => this.play(), { hotkey: 'ENTER', width: w, height: h });
     this.playButton.setDepth(10);
-    const g = this.add.graphics();
-    const r = 40;
-    g.fillStyle(PALETTE.shadow, 0.6).fillRoundedRect(-w / 2, -h / 2 + 12, w, h, r);
-    g.fillStyle(0xa8661c, 1).fillRoundedRect(-w / 2, -h / 2, w, h, r);
-    g.fillStyle(0xf0b440, 1).fillRoundedRect(-w / 2, -h / 2, w, h - 12, r);
-    g.fillStyle(0xffd77a, 1).fillRoundedRect(-w / 2 + 10, -h / 2 + 8, w - 20, h * 0.4, r * 0.7);
-    g.lineStyle(3, 0xfff1c8, 0.6).strokeRoundedRect(-w / 2 + 9, -h / 2 + 9, w - 18, h - 30, r - 8);
-    const text = this.skin(this.playButton, g);
     const pick = this.add.image(-w / 2 + 92, -4, 'pick-0').setScale(0.78).setAngle(-15);
-    this.playButton.add(pick);
-    if (text) {
-      text.setPosition(46, -8);
-      text.setStroke('#fff1c8', 4);
-      fitText(text, w - 230);
-    }
-    const sheen = this.add.image(-w / 2, -6, 'sheen').setScale(0.9, (h * 0.8) / 420).setRotation(0.32).setAlpha(0);
-    this.playButton.add(sheen);
+    const text = fitText(label(this, 46, -4, this.t('core.play'), { size: 68, color: PALETTE.ink, display: true }), w - 230);
+    this.playButton.put([pick, text]);
+    amberLife(this, this.playButton, w, h);
     if (!motion) return;
-    this.tweens.add({ targets: glow, alpha: 0.7, scaleX: (w * 1.7) / 128, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    // the pick taps the slab, then a shine runs across it
+    // the pick taps the slab now and then
     this.tweens.add({ targets: pick, angle: -50, duration: 180, yoyo: true, repeat: 1, repeatDelay: 80, delay: 1800, loop: -1, loopDelay: 2200, ease: 'Quad.easeIn' });
-    this.tweens.addCounter({
-      from: 0,
-      to: 1,
-      duration: 900,
-      delay: 1300,
-      repeat: -1,
-      repeatDelay: 2500,
-      onUpdate: (tw) => {
-        const v = tw.getValue() ?? 0;
-        sheen.x = -w / 2 + 50 + v * (w - 100);
-        sheen.setAlpha(Math.sin(v * Math.PI) * 0.55);
-      },
-    });
-    this.playButton.setScale(0.2);
-    glow.setAlpha(0);
-    this.tweens.add({ targets: this.playButton, scale: 1, duration: 520, delay: 650, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: glow, alpha: 0.35, duration: 400, delay: 800 });
+    this.playButton.setScale(0.92).setAlpha(0);
+    this.tweens.add({ targets: this.playButton, scale: 1, alpha: 1, duration: 240, delay: 180, ease: 'Cubic.easeOut' });
   }
 
-  /** A specimen drawer: wooden front, brass pull, an icon well on the left. */
+  /** The live race: a brick slab with the two diggers at its ends, nodding at each other. */
+  private drawRace(cx: number, cy: number, h: number, motion: boolean): void {
+    const w = this.layout.width - 72;
+    this.raceAt = { x: Math.round(cx), y: Math.round(cy) };
+    this.raceButton = button(this, cx, cy, '', () => this.goTo(SCENES.versus), { width: w, height: h, color: PALETTE.coral }).setDepth(10);
+    const heads = ([-1, 1] as const).map((f) => this.add.image(f * (w / 2 - 66), -4, f < 0 ? 'racer-head-1' : 'racer-head-3').setScale(0.62).setFlipX(f > 0));
+    const room = w - 230;
+    this.raceButton.put([
+      ...heads,
+      fitText(label(this, 0, -23, this.t('versus.title'), { size: 40, color: 0xffffff, display: true }), room).setShadow(0, -2, 'rgba(60,16,6,0.8)', 0, false, true),
+      fitText(label(this, 0, 20, this.t('race.menu'), { size: 24, color: 0xffe2cf }), room),
+    ]);
+    if (!motion) return;
+    heads.forEach((o, i) => this.tweens.add({ targets: o, y: -14, angle: i ? -9 : 9, duration: 170, delay: 1500 + i * 420, yoyo: true, repeat: -1, repeatDelay: 1500, ease: 'Sine.easeOut' }));
+    this.raceButton.setAlpha(0).setY(cy + 26);
+    this.tweens.add({ targets: this.raceButton, alpha: 1, y: cy, duration: 240, delay: 230, ease: 'Cubic.easeOut' });
+  }
+
+  /** A chalk slab that is a button: art on the left, its title beside it. */
   private drawer(x: number, y: number, w: number, h: number, title: string, onTap: () => void, motion: boolean, side: -1 | 1): Button {
-    const btn = button(this, x, y, title, onTap, { width: w, height: h, fontSize: 32, variant: 'secondary' });
+    const btn = button(this, x, y, '', onTap, { width: w, height: h, color: PALETTE.paper });
     btn.setDepth(10);
-    const g = this.add.graphics();
-    const r = 26;
-    g.fillStyle(PALETTE.shadow, 0.6).fillRoundedRect(-w / 2, -h / 2 + 10, w, h, r);
-    g.fillStyle(0x4e3220, 1).fillRoundedRect(-w / 2, -h / 2, w, h, r);
-    g.fillStyle(0x7a5232, 1).fillRoundedRect(-w / 2, -h / 2, w, h - 8, r);
-    // wood grain
-    for (let k = 0; k < 5; k++) g.lineStyle(2, 0x5a3b24, 0.35).lineBetween(-w / 2 + 14, -h / 2 + 30 + k * 30, w / 2 - 14, -h / 2 + 24 + k * 31);
-    g.fillStyle(0xffffff, 0.12).fillRoundedRect(-w / 2 + 8, -h / 2 + 6, w - 16, 16, 8);
-    g.lineStyle(3, 0x3a2416, 0.8).strokeRoundedRect(-w / 2 + 8, -h / 2 + 8, w - 16, h - 24, r - 6);
-    // brass screws in the corners
-    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-      const px = sx * (w / 2 - 22);
-      const py = sy * (h / 2 - 26) - 4;
-      g.fillStyle(0x8a6226, 1).fillCircle(px, py, 6);
-      g.fillStyle(0xf2cf7a, 1).fillCircle(px - 1, py - 1, 3);
-    }
-    // icon well
-    g.fillStyle(0x2c1b10, 0.85).fillCircle(-w / 2 + 66, -14, 50);
-    g.lineStyle(3, 0xc9a06a, 0.6).strokeCircle(-w / 2 + 66, -14, 50);
-    const text = this.skin(btn, g);
-    if (text) {
-      text.setPosition(-w / 2 + 132, -56).setOrigin(0, 0.5);
-      text.setStroke('#24160e', 6);
-      fitText(text, w - 150);
-    }
+    const text = label(this, -w / 2 + 132, -54, title, { size: 31, color: PALETTE.ink, display: true }).setOrigin(0, 0.5);
+    btn.put([fitText(text, w - 152)]);
     if (motion) {
       btn.x = x + side * (this.layout.width * 0.6);
-      this.tweens.add({ targets: btn, x, duration: 560, delay: 820 + (side > 0 ? 90 : 0), ease: 'Cubic.easeOut' });
+      this.tweens.add({ targets: btn, x, duration: 300, delay: 240 + (side > 0 ? 50 : 0), ease: 'Cubic.easeOut' });
     }
     return btn;
   }
 
   private fillMuseum(btn: Button, w: number, found: number, layer: number): void {
     const ix = -w / 2 + 66;
-    const iy = -14;
+    const iy = -8;
     const g = this.add.graphics();
-    const c = PALETTE.cream;
+    const c = PALETTE.ink;
     g.fillStyle(c, 1).fillTriangle(ix - 40, iy - 14, ix + 40, iy - 14, ix, iy - 38);
-    g.fillStyle(0x2c1b10, 1).fillTriangle(ix - 24, iy - 18, ix + 24, iy - 18, ix, iy - 30);
+    g.fillStyle(PALETTE.paper, 1).fillTriangle(ix - 24, iy - 18, ix + 24, iy - 18, ix, iy - 30);
     g.fillStyle(c, 1).fillRect(ix - 38, iy - 14, 76, 7);
     for (let k = 0; k < 4; k++) g.fillRect(ix - 31 + k * 20, iy - 5, 8, 30);
     g.fillRect(ix - 40, iy + 25, 80, 6).fillRect(ix - 44, iy + 31, 88, 6);
-    g.fillStyle(PALETTE.ochreLight, 1).fillCircle(ix, iy - 23, 3);
-    btn.add(g);
+    g.fillStyle(PALETTE.ink, 1).fillCircle(ix, iy - 23, 4);
+    btn.put([g]);
     const left = -w / 2 + 132;
     const colW = w - 150;
-    const sub = label(this, left, -18, this.t('menu.species', { a: found, b: FOSSILS.length }), { size: 24, color: PALETTE.sand }).setOrigin(0, 0.5);
+    const sub = label(this, left, -18, this.t('menu.species', { a: found, b: FOSSILS.length }), { size: 24, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
     fitText(sub, colW);
     // the shelf fills up once the drawer has slid in
-    const bar = progressBar(this, left + colW / 2, 18, colW, 16, { color: PALETTE.ochreLight, background: 0x2c1b10, value: 0 });
-    fillBar(this, bar, found / FOSSILS.length, 700, 1450);
-    countTo(this, 0, found, 700, (v) => fitText(sub.setText(this.t('menu.species', { a: Math.round(v), b: FOSSILS.length })), colW), 16, 1450);
-    const where = label(this, left, 48, this.t(`layer.${at(LAYERS, layer).id}`), { size: 20, color: PALETTE.sand }).setOrigin(0, 0.5).setAlpha(0.85);
+    const bar = progressBar(this, left + colW / 2, 18, colW, 18, { color: PALETTE.mint, background: PALETTE.paperLine, value: 0 });
+    fillBar(this, bar, found / FOSSILS.length, 600, 560);
+    countTo(this, 0, found, 600, (v) => fitText(sub.setText(this.t('menu.species', { a: Math.round(v), b: FOSSILS.length })), colW), 16, 560);
+    const where = label(this, left, 48, this.t(`layer.${at(LAYERS, layer).id}`), { size: 22, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
     fitText(where, colW);
-    btn.add([sub, bar, where]);
+    btn.put([sub, bar, where]);
   }
 
   private fillRanks(btn: Button, w: number, rank: number, score: number): void {
     const ix = -w / 2 + 66;
-    const badge = this.add.image(ix, -14, badgeKey(this, rank)).setScale(0.56);
-    btn.add(badge);
+    const badge = this.add.image(ix, -8, badgeKey(this, rank)).setScale(0.56);
+    btn.put([badge]);
     this.tweens.add({ targets: badge, scale: 0.6, yoyo: true, repeat: -1, duration: 1100, ease: 'Sine.easeInOut' });
     const r = at(RANKS, rank);
     const next = RANKS[rank + 1];
     const left = -w / 2 + 132;
     const colW = w - 150;
-    const name = label(this, left, -18, this.t(`rank.${r.id}`), { size: 24, color: r.color }).setOrigin(0, 0.5);
-    name.setStroke('#24160e', 5);
+    const name = label(this, left, -18, this.t(`rank.${r.id}`), { size: 25, color: onPaper(r.color) }).setOrigin(0, 0.5);
     fitText(name, colW);
     const value = next ? (score - r.score) / (next.score - r.score) : 1;
-    const bar = progressBar(this, left + colW / 2, 18, colW, 16, { color: r.color, background: 0x2c1b10, value: 0 });
-    fillBar(this, bar, Math.max(0, Math.min(1, value)), 700, 1550);
-    const pts = label(this, left, 48, this.t('menu.points', { n: big(this, score) }), { size: 20, color: PALETTE.sand }).setOrigin(0, 0.5).setAlpha(0.85);
+    const bar = progressBar(this, left + colW / 2, 18, colW, 18, { color: r.color, background: PALETTE.paperLine, value: 0 });
+    fillBar(this, bar, Math.max(0, Math.min(1, value)), 600, 620);
+    const pts = label(this, left, 48, this.t('menu.points', { n: big(this, score) }), { size: 22, color: PALETTE.inkSoft }).setOrigin(0, 0.5);
     fitText(pts, colW);
-    btn.add([name, bar, pts]);
+    btn.put([name, bar, pts]);
   }
 
   // ---------------------------------------------------------------- loop & hooks
@@ -651,6 +620,12 @@ export class MenuScene extends MenuShell {
       if (cl.c.x > width + 120) cl.c.x = -120;
     }
     for (const m of this.motes) m.update(dt);
+    const ses = session(this.oyun);
+    if (ses.pendingChallenge && !this.dare) {
+      const c = ses.pendingChallenge;
+      ses.pendingChallenge = null;
+      this.showDare(c);
+    }
     if (!this.helper || !this.chips) return;
     this.beat += dt;
     if (this.beat > 0.9) {
@@ -681,6 +656,10 @@ export class MenuScene extends MenuShell {
       ranks: () => this.ranksButton.fire(),
       map: () => this.openMap(),
       quests: () => this.openQuests(),
+      skills: () => this.openSkills(),
+      duel: () => this.openDuel(),
+      race: () => this.raceButton.fire(),
+      dare: (p) => (p === false ? this.dare?.later : this.dare?.play)?.fire(),
     };
   }
 
@@ -694,7 +673,8 @@ export class MenuScene extends MenuShell {
       score: sim.score.total,
       rank: sim.rank,
       // where the buttons sit once the entrance settles (logical px), for real-touch tests
-      ui: { play: pos(this.playButton), museum: { x: this.museumX, y: Math.round(this.museumButton?.y ?? 0) }, ranks: { x: this.ranksX, y: Math.round(this.ranksButton?.y ?? 0) }, map: { ...this.mapAt }, privacy: { ...this.privacyAt }, quests: { ...this.questsAt } },
+      ui: { play: pos(this.playButton), museum: { x: this.museumX, y: Math.round(this.museumButton?.y ?? 0) }, ranks: { x: this.ranksX, y: Math.round(this.ranksButton?.y ?? 0) }, map: { ...this.mapAt }, privacy: { ...this.privacyAt }, quests: { ...this.questsAt }, skills: { ...this.skillsAt }, duel: { ...this.duelAt }, race: { ...this.raceAt }, dare: this.dare ? { play: pos(this.dare.play), later: pos(this.dare.later) } : null },
+      dare: this.dare ? { score: this.dare.score, seed: this.dare.seed } : null,
     };
   }
 }

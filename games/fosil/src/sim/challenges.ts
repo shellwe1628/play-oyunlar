@@ -40,7 +40,7 @@ export const CHALLENGES: readonly ChallengeDef[] = [
   { id: 'w-finds', period: 'week', metric: 'finds', target: 600, reward: 40 },
   { id: 'w-blocks', period: 'week', metric: 'blocks', target: 400, reward: 40 },
   { id: 'w-minutes', period: 'week', metric: 'minutes', target: 60, reward: 40 },
-  { id: 'w-streak', period: 'week', metric: 'streak', target: 5, reward: 35, absolute: true },
+  { id: 'w-streak', period: 'week', metric: 'streak', target: 5, reward: 35 },
   { id: 'w-species', period: 'week', metric: 'species', target: 5, reward: 45 },
   { id: 'w-layers', period: 'week', metric: 'layers', target: 2, reward: 40 },
   { id: 'w-golds', period: 'week', metric: 'golds', target: 3, reward: 50 },
@@ -101,8 +101,9 @@ export function challengeMetrics(s: Readonly<DigSave>, day: number): Record<Chal
     species: s.discovered.length,
     rushes: s.rush.count,
     precise: s.weak.hits,
-    streak: s.daily.streak,
-    daily: s.daily.day >= day && day > 0 ? 1 : 0,
+    // gifts taken from the weekly calendar
+    streak: s.week.claimed,
+    daily: s.week.last >= day && day > 0 ? 1 : 0,
     drills: s.stats.drills,
   };
 }

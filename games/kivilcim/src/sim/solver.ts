@@ -20,6 +20,7 @@
  *               holding every input at least K_REF (100 ms). Smaller = more precise steering.
  */
 import { DT, GEM_R, MINI_R, SHAFT_W, SPARK_R } from './constants';
+import { slowK, slowTick } from './powers';
 import { kinAdvance, kinSpeed, kinStart, RunSim, teleport } from './run';
 import { sdf, segmentAt, wallXAt, windAt, type Track } from './track';
 
@@ -72,6 +73,49 @@ export function kinematics(track: Track, maxTicks = Infinity): Timeline {
     if (pi < track.portals.length && track.portals[pi]!.y <= ys[j + 1]!) portal[j] = pi++;
   }
   return { n, y: Float64Array.from(ys), t, v: Float64Array.from(vs), r: Float32Array.from(rs), flipped: Uint8Array.from(fs), w, portal };
+}
+
+/** All that planning needs to know of a run: its shaft, and the part of its state no input changes. */
+export type Climb = Pick<RunSim, 'track' | 'climb'>;
+
+/**
+ * The timeline ahead of a run in progress: row 0 is its state now, whatever height and clock it
+ * has reached (slow time puts both behind its ticks). Slow time already running is played out;
+ * a pickup the plan may fly through is not foreseen, so plan again when one is taken.
+ */
+export function kinematicsFrom(sim: Climb, ticks: number): Timeline {
+  const track = sim.track;
+  const { kin: k, lag: lag0, slow } = sim.climb();
+  const tick0 = k.tick;
+  let lag = lag0;
+  let pi = 0;
+  while (pi < track.portals.length && track.portals[pi]!.y <= k.y) pi++;
+  const y = [k.y];
+  const t = [(k.tick - lag) * DT];
+  const v: number[] = [];
+  const r = [k.mini ? MINI_R : SPARK_R];
+  const flipped = [k.flipped ? 1 : 0];
+  const w: number[] = [];
+  const portal: number[] = [];
+  while (k.y < track.length && k.tick - tick0 < ticks) {
+    const tk = slowK(slow);
+    slowTick(slow);
+    lag += 1 - tk;
+    const vj = kinSpeed(track, k) * tk;
+    v.push(vj);
+    w.push(track.winds.length ? windAt(track, k.y) : 0);
+    kinAdvance(track, k, vj);
+    y.push(k.y);
+    t.push((k.tick - lag) * DT);
+    r.push(k.mini ? MINI_R : SPARK_R);
+    flipped.push(k.flipped ? 1 : 0);
+    portal.push(pi < track.portals.length && track.portals[pi]!.y <= k.y ? pi++ : -1);
+  }
+  const n = v.length;
+  v.push(v[n - 1] ?? 0);
+  w.push(0);
+  portal.push(-1);
+  return { n, y: Float64Array.from(y), t: Float64Array.from(t), v: Float64Array.from(v), r: Float32Array.from(r), flipped: Uint8Array.from(flipped), w: Float64Array.from(w), portal: Int16Array.from(portal) };
 }
 
 export interface ClearTable {
@@ -139,6 +183,38 @@ export interface Prepared {
 export function prepare(track: Track, window: { fromTick?: number; toTick?: number } = {}): Prepared {
   const tl = kinematics(track, window.toTick ?? Infinity);
   return { track, tl, table: clearTable(track, tl, Math.max(0, window.fromTick ?? 0)) };
+}
+
+/** Precompute `ticks` ahead of a run in progress (solve with `from: { tick: 0, … }`). */
+export function prepareFrom(sim: Climb, ticks: number): Prepared {
+  const tl = kinematicsFrom(sim, ticks);
+  return { track: sim.track, tl, table: clearTable(sim.track, tl) };
+}
+
+/** Two stretches prepared one after the other (the second starts on the first one's last row), as one. */
+export function joinPrepared(a: Prepared, b: Prepared): Prepared {
+  const n = a.tl.n + b.tl.n;
+  const one = <T extends Float64Array | Float32Array | Int16Array | Uint8Array>(out: T, x: T, y: T, wide = 1): T => {
+    out.set(x);
+    out.set(y, a.tl.n * wide);
+    return out;
+  };
+  const f64 = (x: Float64Array, y: Float64Array): Float64Array => one(new Float64Array(n + 1), x, y);
+  const i16 = (x: Int16Array, y: Int16Array): Int16Array => one(new Int16Array(n + 1), x, y);
+  return {
+    track: a.track,
+    tl: {
+      n,
+      y: f64(a.tl.y, b.tl.y),
+      t: f64(a.tl.t, b.tl.t),
+      v: f64(a.tl.v, b.tl.v),
+      w: f64(a.tl.w, b.tl.w),
+      r: one(new Float32Array(n + 1), a.tl.r, b.tl.r),
+      flipped: one(new Uint8Array(n + 1), a.tl.flipped, b.tl.flipped),
+      portal: i16(a.tl.portal, b.tl.portal),
+    },
+    table: { lo: i16(a.table.lo, b.table.lo), hi: i16(a.table.hi, b.table.hi), d: one(new Float32Array((n + 1) * BINS), a.table.d, b.table.d, BINS) },
+  };
 }
 
 /** Rows at which each gem must be overlapped (closest row to its y), or -1. */

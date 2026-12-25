@@ -116,6 +116,9 @@ for (const locale of LOCALES) {
 }
 
 // shared files
+// App Review notes: App Store Connect refuses more than 4000 characters
+const notes = read(join(AS, 'review_notes.txt'));
+add('review_notes.txt', 'all', notes === null ? 'missing' : `${len(notes)} chars`, '1–4000 chars', notes !== null && len(notes) >= 1 && len(notes) <= 4000);
 const copyright = read(join(META, 'copyright.txt'));
 add('copyright.txt', 'all', copyright ?? 'missing', '"<year> <owner>"', copyright !== null && /^(©\s?)?20\d\d\s+\S/.test(copyright));
 const primary = read(join(META, 'primary_category.txt'));

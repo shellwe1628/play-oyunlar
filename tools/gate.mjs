@@ -2,6 +2,7 @@
 // Quality gate (design doc §4, stage 4).
 //   npm run gate               core + every game in games/
 //   npm run gate -- <slug>     core + one game
+//   … --shard=2/4              that part of the browser tests only (CI runs all parts side by side)
 // Per game, in order, failing fast: typecheck → lint → unit → build → size → smoke.
 // Core runs first: template drift → README snippets → typecheck → lint → unit.
 import { spawnSync } from 'node:child_process';
@@ -22,6 +23,9 @@ export const BUDGET = {
 const BIN = join(ROOT, 'node_modules', '.bin');
 const bin = (name) => join(BIN, name);
 const results = [];
+/** Browser tests: null = all, else Playwright's "part/parts". */
+const shard = process.argv.find((a) => a.startsWith('--shard='))?.slice(8) ?? null;
+if (shard !== null && !/^[1-9]\d*\/[1-9]\d*$/.test(shard)) throw new Error(`--shard=${shard}: expected part/parts, like 2/4`);
 const t0 = Date.now();
 
 function freePort() {
@@ -139,7 +143,7 @@ async function gateGame(slug) {
   await stage(slug, 'size', () => bundleSize(join(dir, 'dist')));
   await stage(slug, 'smoke', async () => {
     const port = await freePort();
-    const r = run(bin('playwright'), ['test', '-c', `${rel}/playwright.config.ts`], { env: { OYUN_PORT: String(port) } });
+    const r = run(bin('playwright'), ['test', '-c', `${rel}/playwright.config.ts`, ...(shard ? ['--fully-parallel', `--shard=${shard}`] : [])], { env: { OYUN_PORT: String(port) } });
     const shots = existsSync(join(dir, 'tests', 'artifacts'))
       ? readdirSync(join(dir, 'tests', 'artifacts')).filter((f) => f.endsWith('.png'))
       : [];

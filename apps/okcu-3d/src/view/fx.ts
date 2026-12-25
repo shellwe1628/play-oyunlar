@@ -37,6 +37,8 @@ import { SpriteBatch } from './fx/batch';
 import { Particles } from './fx/particles';
 import { Ribbons } from './fx/ribbons';
 import { TextFx } from './fx/text';
+import { voice } from '../ui/voice';
+import { SIDE } from './archers/rivals';
 
 const ENEMY_TINT: Record<EnemyType, number> = {
   archer: PALETTE.archer,
@@ -56,6 +58,8 @@ const ENEMY_TINT: Record<EnemyType, number> = {
   splitter: 0x8fd05a,
   turtle: 0x5aa87a,
 };
+/** the colour an archer sheds when hit: its kind's, or its side's in a duel */
+const tintOf = (w: World, type: EnemyType, id: number): number => (w.duel ? SIDE[id === w.player.id ? 0 : 1].cloth : ENEMY_TINT[type]);
 
 const BEAMS = 8;
 const BEAM_LIFE = 0.45;
@@ -205,7 +209,7 @@ export function createFx(stage: Stage): FxView {
     stopT = Math.max(stopT, Math.min(150, ms) / 1000);
   };
   const callout = (label: string, color: number, size: number): void => {
-    if (!overlayOpen) text.callout(label, color, size);
+    if (!overlayOpen) voice.praise(label, color, size);
   };
 
   /** The other weapons' shots: what leaves the hand decides the muzzle. */
@@ -274,7 +278,7 @@ export function createFx(stage: Stage): FxView {
       }
       case 'hit': {
         const dir = Math.atan2(e.vy, e.vx);
-        const tint = ENEMY_TINT[e.enemy];
+        const tint = tintOf(w, e.enemy, e.id);
         if (e.extra && !e.ko) {
           // a barrage's extra arrow: a small flash and its number, no ring, words, shake or freeze
           // (a dozen of them a shot hid the archer behind white and shook the screen non-stop)
@@ -348,8 +352,8 @@ export function createFx(stage: Stage): FxView {
         text.word(-1, e.x, e.y + 60, t('hud.blocked'), PALETTE.bubble, 44);
         break;
       case 'ko': {
-        fx.feathers(e.x, e.y, ENEMY_TINT[e.enemy], e.enemy === 'boss' ? 10 : 4);
-        if (e.enemy !== 'boss' && (w.phase === 'play' || w.phase === 'clear') && w.enemies.every((x) => !x.alive)) {
+        fx.feathers(e.x, e.y, tintOf(w, e.enemy, e.id), e.enemy === 'boss' ? 10 : w.duel ? 12 : 4);
+        if (e.enemy !== 'boss' && (w.phase === 'play' || w.phase === 'clear') && (w.duel || w.enemies.every((x) => !x.alive))) {
           // the wave's last knockout: time sags and eases back, a gold burst, a call
           finishT = FINISH_T;
           hitStop(80);
@@ -359,7 +363,8 @@ export function createFx(stage: Stage): FxView {
           fx.flash(e.x, e.y, PALETTE.gold, 260, 0.35, 0.6);
           fx.sparks(e.x, e.y, 16, PALETTE.gold, 420);
           fx.streaks(e.x, e.y, 0, 6.28, 10, PALETTE.fireCore, 820);
-          callout(t('hud.lastKo'), PALETTE.gold, 66);
+          // (a duel's round is announced by its own board, ui/duel.ts)
+          if (!w.duel) callout(t('hud.lastKo'), PALETTE.gold, 66);
         }
         const word = e.cause === 'fall' ? t('hud.fell') : e.cause === 'burn' ? t('hud.burned') : e.cause === 'crush' ? t('hud.crushed') : e.cause === 'head' ? null : t('hud.ko');
         if (word) text.word(e.id, e.x, e.y, word, PALETTE.cream, 60);
@@ -603,6 +608,11 @@ export function createFx(stage: Stage): FxView {
         fx.sparks(e.x, e.y, 12, PALETTE.imp, 300);
         fx.flash(e.x, e.y, PALETTE.imp, 200, 0.3, 0.55);
         break;
+      case 'reinforce':
+        // a chest stage's extra archer drops onto the freed ledge
+        fx.puffs(e.x, e.y - 8, 5, PALETTE.white, 110);
+        fx.ring(e.x, e.y - 30, PALETTE.gold, 1.4, 0.32);
+        break;
       case 'reveal':
         // fog: an archer steps out of it
         fx.puffs(e.x, e.y + 30, 5, PALETTE.white, 90);
@@ -626,6 +636,36 @@ export function createFx(stage: Stage): FxView {
       case 'chill':
         fx.ring(e.x, e.y, PALETTE.frost, 1.1, 0.25);
         fx.sparks(e.x, e.y, 8, PALETTE.frost, 200);
+        break;
+      // the arena's power-ups (sim/arenaplay.ts); their names stand on its own layer (ui/arena)
+      case 'arenaUse': {
+        const y = e.y + 30;
+        for (const id of e.use) {
+          if (id === 'heal') {
+            fx.ring(e.x, y, PALETTE.heal, 2, 0.5);
+            fx.sparks(e.x, y, 16, PALETTE.heal, 260);
+            if (e.heal > 0) text.float(e.x, e.y - 60, `+${e.heal}`, PALETTE.heal, 46, 110, 1);
+          } else if (id === 'shield') {
+            fx.ring(e.x, y, PALETTE.bubble, 2.4, 0.45);
+            fx.sparks(e.x, y, 10, PALETTE.bubble, 240);
+          } else if (id === 'calm') {
+            fx.puffs(e.x, y, CALM ? 3 : 7, PALETTE.white, 260);
+          } else if (id === 'comet') {
+            fx.ring(e.x, y, PALETTE.gold, 3, 0.6);
+            fx.streaks(e.x, y, 0, 6.28, 16, PALETTE.gold, 620);
+            fx.flash(e.x, y, PALETTE.gold, 320, 0.3, 0.6);
+          } else {
+            const c = id === 'ice' ? PALETTE.frost : id === 'again' || id === 'triple' ? PALETTE.gold : PALETTE.fire;
+            fx.ring(e.x, y, c, 1.8, 0.4);
+            fx.sparks(e.x, y, 12, c, 320);
+          }
+        }
+        break;
+      }
+      case 'arenaIce':
+        fx.ring(e.x, e.y + 30, PALETTE.frost, 2.4, 0.5);
+        fx.shards(e.x, e.y + 40, -Math.PI / 2, 0xbfeaff, CALM ? 5 : 14, 380);
+        fx.puffs(e.x, e.y + 60, 4, 0xe6f8ff, 120);
         break;
       case 'rope':
         fx.shards(e.x, e.y, -Math.PI / 2, 0xd9b27a, 6, 260);
@@ -665,7 +705,7 @@ export function createFx(stage: Stage): FxView {
           slowT = Math.max(slowT, 0.18);
           callout(t('hud.focus'), PALETTE.focus, 90);
           // what it does, once, under the big word: the enemies slow, the arrows pierce
-          callout(t('hud.focusHint'), PALETTE.frost, 34);
+          voice.note(t('hud.focusHint'));
           const p = w.player.body;
           const cx = (p.x[PT.neck]! + p.x[PT.pelvis]!) / 2;
           const cy = (p.y[PT.neck]! + p.y[PT.pelvis]!) / 2 - 20;
@@ -694,9 +734,6 @@ export function createFx(stage: Stage): FxView {
           hitStop(120);
           fx.sparks(360, 560, 28, col, 420);
         }
-        break;
-      case 'cards':
-        text.clearCalls();
         break;
       case 'dying':
         slowT = 0.35;
@@ -891,10 +928,10 @@ export function createFx(stage: Stage): FxView {
       skyT += real;
       flashA = Math.max(0, flashA - real * 3);
       hurtFlash = Math.max(0, hurtFlash - real * 2.5);
-      overlayOpen = w.phase === 'cards' || w.phase === 'over';
-      if (overlayOpen) text.clearCalls();
+      overlayOpen = w.phase === 'cards' || w.phase === 'route' || w.phase === 'over';
 
       flavour = 0;
+      text.wide = w.duel?.arena != null;
       for (const e of events) handle(e, w);
       for (let i = later.length - 1; i >= 0; i--) {
         const job = later[i]!;

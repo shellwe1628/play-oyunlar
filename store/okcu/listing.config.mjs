@@ -1,7 +1,7 @@
 // Store listing config for Noodle Archers (Sallanan Okçular). Read by store/tools/*.mjs.
 //
 // The Play app ships the 3D build, apps/okcu-3d: the same simulation (games/okcu/src/sim) drawn
-// in side-view 3D with three.js and the Mixamo "Erika Archer" character, played on the 'hard'
+// in side-view 3D with three.js, played on the 'hard'
 // enemy curve. So the shots capture that app (`app`), built unchanged and driven through its own
 // test hook `window.__okcu3d` (w, game, stage, shoot, skip).
 //
@@ -231,18 +231,20 @@ export default {
   htmlLang: true,
 
   look: {
-    bg: ['#2fa8f5', '#a9e6ff'],
-    band: ['#ffffff', '#e6f7ff'],
-    accent: '#ffb233',
-    ink: '#2a1838',
+    bg: ['#2f4fae', '#1b2566'],
+    band: ['#3a58b4', '#2c4596'],
+    accent: '#f3bd45',
+    ink: '#1a1030',
     text: '#ffffff',
     pattern: 'clouds',
+    hills: ['#3b5fb8', '#2f7d6b'],
+    font: { family: 'Grenze', weight: 800, files: { latin: 'apps/okcu-3d/src/ui/font/grenze-latin-800.woff2', 'latin-ext': 'apps/okcu-3d/src/ui/font/grenze-latin-ext-800.woff2' } },
     stroke: 12,
-    frame: '#ffffffaa',
+    frame: '#f3c766aa',
   },
 
-  // Icon: a drawn bow with its arrow on the game's sky, in the family frame (unchanged).
-  icon: { emblem: 'bow', bg: ['#4fc3ff', '#1d6fd1'], glow: '#fff2a8', mono: true },
+  // Icon: a drawn bow with its arrow on the game's sky, on the pavilion's navy cloth.
+  icon: { emblem: 'bow', bg: ['#3f63c4', '#1b2566'], glow: '#ffd67a', mono: true },
 
   async stage(load) {
     const { save, at, log } = await stageCareer(load, { bowTarget: 10, snapshots: [4, 7] });
@@ -283,21 +285,14 @@ export default {
       },
     },
     {
-      id: 'blitz',
-      // Blitz in Sunset Canyon (the Events tab's card); the camera button turned to Angled
-      save: 'full',
-      caption: { 'en-US': 'Blitz: 60 seconds, endless archers', 'tr-TR': 'Yıldırım: 60 saniye, bitmeyen okçular' },
+      id: 'route',
+      // the adventure map after stage 2: where to go next
+      save: 'mid',
+      caption: { 'en-US': 'Choose your path: elite, treasure or rest', 'tr-TR': 'Yolunu seç: seçkin, hazine ya da dinlenme' },
       async run(g) {
         await g.animRate(0.08);
-        await startMode(g, 'blitz', 21);
-        await cameraTo(g, 'angled');
-        await playMode(g, (w) => w.phase === 'play' && w.time > 8 && w.enemies.filter((e) => e.alive && e.brain !== 'spawn').length >= 2);
-        // archers keep dropping in during Blitz, so wait only for the bow to be ready again
-        await g.run(300, 66);
-        await g.until((H) => H.w.phase === 'play' && H.w.reload === 0 && !H.w.arrows.some((a) => a.active && a.owner === 'player'), { step: 66, frame: 66, max: 8000, what: 'bow ready' });
-        const aim = await g.eval(() => window.__storeBot.aimAt('head'));
-        await holdAim(g, { angle: aim.angle - 0.04, power: aim.power * 0.95 });
-        await g.run(200, 33);
+        await playTo(g, 1, (w) => w.phase === 'route', { seed: 5 });
+        await g.run(2600, 100);
       },
     },
     {

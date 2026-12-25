@@ -12,13 +12,16 @@ store/<slug>/
   metadata/android/<en-US|tr-TR>/
     title.txt  short_description.txt  full_description.txt  changelogs/default.txt   (elle yazılır)
     images/icon.png  images/featureGraphic.png  images/phoneScreenshots/1.png … N.png (üretilir)
+  posters.mjs                        ekran görüntüsü afişleri + tanıtım görseli (`feature`): yerleşim ve başlıklar, iki dilde
+  heroes.mjs  studio/                afişlerdeki figürler ve onları çizen sayfa (yayımlanmaz)
   .raw/<locale>/NN-<id>.png          ham 1440×2560 çekimler (git'e girmez, .gitignore)
+  .heroes/<id>.png                   saydam figürler (git'e girmez)
 ```
 
 ## Oyun değişince her şeyi yeniden üret
 
 ```bash
-node store/tools/all.mjs <slug>        # capture → compose → art → validate, sırayla
+node store/tools/all.mjs <slug>        # capture → heroes → poster → art → validate, sırayla
 ```
 
 Tek tek adımlar:
@@ -26,7 +29,9 @@ Tek tek adımlar:
 | Komut | Ne yapar |
 |---|---|
 | `node store/tools/capture.mjs <slug> [--locale tr-TR] [--only id,id]` | Oyunu 2× çözünürlükte derler, oyunun kendi sim'iyle kayıt (save) hazırlar, her çekimi `?test=1` kancasıyla oynatır, ham görüntüyü `.raw/` içine yazar. |
-| `node store/tools/compose.mjs <slug> [--locale …]` | Ham çekimleri 1080×1920 çerçeveye koyar: oyunun renginde arka plan, üstte o dilde altyazı. |
+| `node store/tools/heroes.mjs <slug> [--only id,id] [--scale 0.5]` | Afişlerin dev figürlerini çizer: `heroes.mjs` listesini `store/<slug>/studio/` sayfasında oyunun kendi çizim koduyla (Okçular'da 3D modeller) saydam PNG'ye döker → `.heroes/`. |
+| `node store/tools/poster.mjs <slug> [--locale …] [--only id,id] [--to play\|ios]` | Ekran görüntülerini üretir: `posters.mjs` içindeki her afişi iki mağazanın boyutunda (Play 1080×1920, App Store 1320×2868) ve iki dilde çizer. |
+| `node store/tools/compose.mjs <slug> [--locale …]` | `posters.mjs`'i olmayan oyun için yedek: ham çekimi düz bir çerçeveye koyar, üstte altyazı. |
 | `node store/tools/art.mjs <slug> [--only icon\|feature]` | Play simgesi (512), adaptive ön/arka/tek renk katmanlar (432), eski tip simge, SVG kaynaklar ve her dil için 1024×500 tanıtım görseli. |
 | `node store/tools/validate.mjs <slug> [--text]` | Play kurallarını denetler (boyut, biçim, alfa, dosya boyutu, adet, metin uzunlukları, sıralama/fiyat iddiaları), tablo basar; hata varsa 1 ile çıkar. `--text` yalnızca metinler. |
 | `node store/tools/new.mjs <slug>` | Yeni oyun için başlangıç `listing.config.mjs` ve boş metin dosyaları yazar. |
@@ -57,7 +62,8 @@ ilerletilir, her çekim aynı kareye düşer. Betikler açtıkları sunucu ve ta
   (ör. Sallanan Okçular'ın `god`'u) yalnızca bir çekime giden yolda oyuncuyu ayakta tutmak için
   kullanılır.
 - **Dil.** Her çekim `&lang=en` veya `&lang=tr` ile ayrı açılır; tr-TR görüntülerinde oyun Türkçe.
-- **Yazı tipi.** Altyazı ve başlıklar oyunların kendi Nunito'su (OFL, `@fontsource/nunito`).
+- **Yazı tipi.** Altyazı ve başlıklar `look.font` ile oyunun kendi yazı tipidir (OFL, oyunun kaynağındaki woff2);
+  verilmezse Nunito (`@fontsource/nunito`).
 - **Simge ailesi.** Her oyun aynı çerçeveyi kullanır (oyunun renginde degrade, yumuşak parıltı,
   ince halka) ve tek bir kalın amblem (`lib/icons.mjs` → `EMBLEMS`): Fosil Şansı amonit,
   Sallanan Okçular yay ve ok, Kıvılcım zikzak izli kıvılcım.
@@ -85,6 +91,18 @@ Betikler Windows'ta da çalışır (Git Bash veya PowerShell, boşluklu yollar d
 headless modu kendi "headless shell"ini kullanır; tam Chromium açılmazsa (ör. "side-by-side
 configuration" hatası) sorun olmaz. O da açılmazsa kurulu Chrome (`channel: 'chrome'`) denenir.
 
+## Afişler
+
+Her ekran görüntüsü bir oyun afişidir: tam ekran sahne, çerçeveden taşan dev bir figür, iki satırlık
+iri başlık, her slaytta başka renk ve düzen. `posters.mjs` 1320 birim genişlikte çalışır; `H` App
+Store'da 2868, Play'de 2347'dir (`tall` ikisini ayırır). Parçalar `lib/poster.mjs`'tedir: `title`
+(satırları genişliğe oturtur), `art`, `phone` (gerçek çekim, eğik ekran), `rays`, `glow`, `shade`, `tag`.
+
+- Apple (kural 2.3.3) oyunu oynanırken görmek ister: slaytların çoğunda `phone(raw('<çekim>'))` olsun.
+- Başlıklar yalnızca oyunda gerçekten olanı söyler (ör. Ateş Amoniti gerçekten 15.000'de 1).
+- Reklam düğmesi, fiyat, ödül ve başka platform adı afişe girmez.
+- Fosil figürleri `relief` ile taş gibi ışıklandırılır; Kıvılcım izleri `trails.mjs`'te çizilir.
+
 ## Çekimi değiştirmek
 
 `store/<slug>/listing.config.mjs` → `shots`: her çekimin `id`'si, `save`'i (stage'den), iki dilde
@@ -92,7 +110,7 @@ configuration" hatası) sorun olmaz. O da açılmazsa kurulu Chrome (`channel: '
 `g.run(ms, kare)` sahte saati ilerletir (her kare bir çizim), `g.until(fn)` koşul gerçekleşene
 kadar ilerler, `g.data()` sahnenin `testState()`'ini döndürür. Sıra = ekran görüntüsü sırası
 (önce ana eylem, sonra en heyecanlı an, gelişim, çeşitlilik, koleksiyon). 6–8 çekim olmalı.
-Bir çekimi düzelttikten sonra: `capture.mjs <slug> --only <id>`, ardından `compose.mjs` ve
+Bir çekimi düzelttikten sonra: `capture.mjs <slug> --only <id>`, ardından `poster.mjs` ve
 `validate.mjs`.
 
 ## Metinler

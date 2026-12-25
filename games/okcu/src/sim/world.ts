@@ -10,13 +10,17 @@
  * hold no rules.
  * `createWorld({ mode })` makes a mode world instead of a run of chapters (modes.ts: Blitz, Boss
  * Rush; `w.mode`, `w.blitz`, `w.rush`): its own arena theme, its own end, and no chapter progress.
+ * `createWorld({ routes: true })` opens the adventure map (routes.ts): a `route` phase after the card
+ * picks of stages 2 and 5, whose pick (`pickRoute`) decides how the next stage is played.
  */
 import { createRng, type Rng } from '@oyun/core/pure';
 import { flyArrow, hitParts, sweepCapsule } from './arrow';
 import { addVelocity, createBody, stepBody, translateBody, type Body, type Ledge } from './body';
 import { draftPick, drawOffer, FINISHER_HP, HARVEST_HEAD, statsFor, type CardId, type PlayerStats } from './cards';
 import { FOCUS } from './focus';
-import { AFFIX, bonusAfter, bossBase, CHAPTERS, chapterStart, eliteAffixes, ENDLESS_WAVE, fieldSpan, fieldTop, growLayout, levelOf, objectiveFor, ORBIT_SQUASH, RECOMMENDED_POWER, STAGES, stageDef, stageEnemies, stageOf, type BonusKind, type BossKind, type EliteAffix, type LedgeDef, type ObjectiveKind, type StageMod } from './chapters';
+import { AFFIX, bonusAfter, bossBase, CHAPTERS, chapterStart, eliteAffixes, ENDLESS_WAVE, fieldSpan, fieldTop, growLayout, levelOf, objectiveFor, ORBIT_SQUASH, RECOMMENDED_POWER, STAGES, stageDef, stageEnemies, stageOf, type BonusKind, type BossKind, type EliteAffix, type LedgeDef, type ObjectiveKind, type PropDef, type StageMod } from './chapters';
+import type { PowerId } from './arena';
+import { duelAim, duelAngle, duelArrowHits, duelCanAim, duelCanShoot, duelKnockOut, duelOrigin, duelShoot, newDuel, shooter, spawnDuel, tickDuel, type DuelOptions, type DuelState, type GroundId, type Side } from './duel';
 import { armourShare, ENEMY_DAMAGE, resolveHit, SHELL, shellBlocks, type EnemyType, type HitPart } from './combat';
 import { clamp, solveLaunchAngle, sweepAabb } from './geom';
 import { NO_META, type MetaLevels, type RunBank } from './meta';
@@ -26,9 +30,10 @@ import { BOSS_PARTS, bowOrigin, createRagdoll, LEG_HEIGHT, PARTS, PT, setPose, t
 import { PLAYER_LEDGE, PLAYER_SCALE, PLAYER_X, TUNING } from './tuning';
 import { bossHp, enemyAccuracy, enemyDamageMul, enemyHp, enemyScale, enemyTiming, enemyWeight, graceStep, HARD_COIN_MUL, helmetChance, waveGrace, type Difficulty } from './waves';
 import { POWER_BASE } from './arsenal';
+import { drawStops, eliteLevels, newRoute, ROUTE, routeAfter, withElite, type RouteState, type StopId } from './routes';
 import { WEAPONS, weaponDamage, weaponPerks, type Projectile } from './weapons';
 
-export type Phase = 'title' | 'play' | 'clear' | 'bonus' | 'cards' | 'dying' | 'over';
+export type Phase = 'title' | 'play' | 'clear' | 'bonus' | 'cards' | 'route' | 'dying' | 'over';
 export type ArcherType = EnemyType | 'player';
 export type KoCause = 'shot' | 'head' | 'fall' | 'burn' | 'bomb' | 'blast' | 'crush';
 type BrainState = 'wait' | 'draw' | 'cool' | 'jump' | 'spawn';
@@ -296,7 +301,7 @@ export type GameEvent =
   | { t: 'apple'; x: number; y: number; heal: number }
   | { t: 'burn'; id: number; x: number; y: number; dmg: number }
   | { t: 'heal'; amount: number }
-  | { t: 'waveStart'; wave: number; chapter: number; stage: number; boss: BossKind | null; elite: boolean; wind: number; objective: ObjectiveKind | null; limit: number; affixes?: readonly EliteAffix[] }
+  | { t: 'waveStart'; wave: number; chapter: number; stage: number; boss: BossKind | null; elite: boolean; wind: number; objective: ObjectiveKind | null; limit: number; affixes?: readonly EliteAffix[]; stop?: StopId }
   | { t: 'waveClear'; wave: number; coins: number }
   | { t: 'objective'; kind: ObjectiveKind; ok: boolean; coins: number }
   | { t: 'caught'; id: number; x: number; y: number }
@@ -333,7 +338,14 @@ export type GameEvent =
   | { t: 'bonusStart'; kind: BonusKind }
   | { t: 'bonusHit'; x: number; y: number; coins: number; bull: boolean; kind: Target['kind'] }
   | { t: 'bonusEnd'; kind: BonusKind; hits: number; grade: 'gold' | 'silver' | 'bronze' | 'none'; coins: number }
-  | { t: 'cards'; treasure: boolean }
+  /** a card offer opens (`extra`: the elite stop's second pick; `lean`: the short offer after a rest) */
+  | { t: 'cards'; treasure: boolean; extra?: boolean; lean?: boolean }
+  /** the road forks (routes.ts): `offer` for the stage named here, the next one */
+  | { t: 'route'; wave: number; chapter: number; stage: number; offer: readonly StopId[] }
+  /** chest stop: the extra archer drops onto the ledge at x, y in the middle of the wave (a ledge got free) */
+  | { t: 'reinforce'; id: number; x: number; y: number }
+  /** a stop was picked for the stage named here (its 'heal' and 'waveStart' follow) */
+  | { t: 'stop'; stop: StopId; wave: number; chapter: number; stage: number }
   /** a mode run begins (its first arrow flies) */
   | { t: 'modeStart'; mode: Mode }
   /** Blitz: the player was hit; `cost` seconds came off the clock (no health is lost) */
@@ -342,6 +354,26 @@ export type GameEvent =
   | { t: 'land'; id: number; x: number; y: number }
   /** a mode run ended by its own rule (Blitz: the clock; Boss Rush: the last boss); a rush lost to a knockout ends with 'dead' */
   | { t: 'modeEnd'; mode: Mode; score: number }
+  /** a duel's round begins (duel.ts): its ground, and who shoots first */
+  | { t: 'duelRound'; round: number; ground: GroundId; first: Side }
+  /** the string is handed over: `side`'s `shot`-th shot of the round */
+  | { t: 'duelTurn'; side: Side; golden: boolean; shot: number }
+  /** the golden arrow begins: any hit is a knockout, the islands close in */
+  | { t: 'duelGolden'; side: Side }
+  /** the shot was not loosed in time */
+  | { t: 'duelLate'; side: Side }
+  /** an arrow just missed `side`'s head (at x, y) */
+  | { t: 'duelNear'; side: Side; x: number; y: number }
+  /** a round is over (and with it the match) */
+  | { t: 'duelDown'; winner: Side; cause: KoCause | 'points'; match: boolean }
+  /** the arena (arenaplay.ts): a turn begins (`bonus`: the second shot of the same side) */
+  | { t: 'arenaTurn'; side: Side; bonus: boolean }
+  /** power-ups are used, before the shot; `heal`: health they gave */
+  | { t: 'arenaUse'; side: Side; use: readonly PowerId[]; heal: number; x: number; y: number }
+  /** a turn went by without a shot */
+  | { t: 'arenaPass'; side: Side }
+  /** an arrow of a power-up landed on `side` */
+  | { t: 'arenaIce'; side: Side; x: number; y: number }
   | { t: 'dying' }
   | { t: 'dead' };
 
@@ -466,6 +498,10 @@ export interface World {
   blitz: BlitzState | null;
   /** Boss Rush's progress, null in every other world */
   rush: RushState | null;
+  /** the adventure map (routes.ts), null in a world without it */
+  route: RouteState | null;
+  /** a duel (duel.ts), null in every other world */
+  duel: DuelState | null;
 }
 
 export interface BlitzState {
@@ -592,7 +628,7 @@ export function playerX(w: World): number {
   return PLAYER_X + w.baseX;
 }
 
-function makeArcher(w: World, type: ArcherType, x: number, ledgeTop: number, facing: number, ledge: number): Archer {
+export function makeArcher(w: World, type: ArcherType, x: number, ledgeTop: number, facing: number, ledge: number): Archer {
   const scale = type === 'player' ? PLAYER_SCALE : enemyScale(type);
   const ay = ledgeTop - LEG_HEIGHT * scale;
   const body = createRagdoll(x, ay, facing, scale);
@@ -690,6 +726,10 @@ export interface WorldOptions {
   difficulty?: Difficulty;
   /** a mode world (modes.ts) instead of a run of chapters: no chapter start, no daily modifier */
   mode?: Mode | null;
+  /** the adventure map's forks (routes.ts; the 3D build's normal runs). A mode or a daily modifier has none. */
+  routes?: boolean;
+  /** a duel (duel.ts) instead of a run: no waves, upgrades, cards or weapons */
+  duel?: DuelOptions | null;
 }
 
 /** Cards in a hand drafted for a chapter-select start: five per chapter skipped. */
@@ -796,6 +836,8 @@ export function createWorld(opts: WorldOptions): World {
     mode,
     blitz: mode === 'blitz' ? { left: BLITZ.time, t: 0, score: 0, heads: 0, hits: 0 } : null,
     rush: mode === 'bossrush' ? { boss: 0, beaten: 0, times: [] } : null,
+    route: opts.routes && !mode && !opts.mod ? newRoute(rng.fork('routes')) : null,
+    duel: opts.duel ? newDuel(opts.duel, opts.seed) : null,
   } as unknown as World;
   w.layoutRot = w.waveRng.int(0, 2);
   if (w.stats.starterCard) {
@@ -814,7 +856,8 @@ export function createWorld(opts: WorldOptions): World {
   w.rerollsLeft = w.stats.rerolls;
   w.player = makeArcher(w, 'player', PLAYER_X, PLAYER_LEDGE.y, 1, 0);
   w.player.hp = w.player.maxHp = w.stats.maxHp;
-  if (w.blitz) spawnBlitz(w);
+  if (w.duel) spawnDuel(w);
+  else if (w.blitz) spawnBlitz(w);
   else if (w.rush) spawnRush(w, true);
   else spawnWave(w, chapterStart(w.startChapter), true);
   return w;
@@ -883,8 +926,13 @@ export function bossHurtMul(w: World): number {
   return Math.min(BOSS_POWER_HURT_MAX, powerGap(w) ** BOSS_POWER_GATE);
 }
 
+/** The level a stage pays by: its own, without what an elite stop adds (its gold is ROUTE.eliteCoins). */
+function payLevel(w: World): number {
+  return w.route?.now === 'elite' ? levelOf(w.wave, w.difficulty) : w.level;
+}
+
 function coinMul(w: World): number {
-  return w.stats.coinMul * (w.mod === 'giants' ? 1.5 : 1) * (w.difficulty === 'hard' ? HARD_COIN_MUL : 1);
+  return w.stats.coinMul * (w.mod === 'giants' ? 1.5 : 1) * (w.difficulty === 'hard' ? HARD_COIN_MUL : 1) * (w.route?.now === 'elite' ? ROUTE.eliteCoins : 1);
 }
 
 function clearProps(w: World): void {
@@ -917,6 +965,8 @@ function spawnWave(w: World, wave: number, instant: boolean): void {
   // a mode world is played on its own arena; a rush boss's archers have the rush's level
   w.theme = w.mode ? MODE_THEME : pos.theme;
   w.level = w.rush ? rushLevel(w.rush.boss, w.difficulty) : levelOf(wave, w.difficulty);
+  const stop = enterStop(w);
+  if (stop === 'elite') w.level += eliteLevels(pos.chapter);
   const def = stageDef(wave, w.waveRng, w.difficulty);
   w.stageMod = w.difficulty === 'hard' ? def.mod ?? null : null;
   w.span = fieldSpan(wave, w.difficulty);
@@ -954,7 +1004,9 @@ function spawnWave(w: World, wave: number, instant: boolean): void {
   w.wind = windBase > 0 ? windBase * (w.waveRng.chance(0.5) ? 1 : -1) : 0;
   w.gustEvery = w.wind !== 0 ? def.gust ?? 0 : 0;
   w.gustT = w.gustEvery;
-  stageEnemies(wave, def, w.layout.length, w.difficulty).forEach((type, i) => {
+  const types = stageEnemies(wave, def, w.layout.length, w.difficulty);
+  const lineup = stop === 'elite' ? withElite(types, w.layout.map((l) => Math.hypot(l.x + l.w / 2 - PLAYER_X, l.y - PLAYER_LEDGE.y))) : types;
+  lineup.forEach((type, i) => {
     const L = w.ledges[i + 1]!;
     const e = makeArcher(w, type, L.x + L.w / 2, L.y, -1, i + 1);
     e.helmet = type === 'elite' || (type !== 'boss' && w.waveRng.chance(helmetChance(w.level)));
@@ -1000,13 +1052,14 @@ function spawnWave(w: World, wave: number, instant: boolean): void {
       if (L) addProp(w, 'rock', L.x + L.w / 2, Math.max(fieldTop(w.span) + 150, L.y - 250));
     }
   }
+  if (stop === 'chest') treasureStage(w, def.props ?? [], instant);
   w.shieldLeft = w.stats.shieldCharges;
   w.shieldRegenT = 0;
   // calm: every wave starts with some focus in the meter
   if (w.stats.focusStart > 0 && w.focusT <= 0 && w.focus < w.stats.focusStart) gainFocus(w, (w.stats.focusStart - w.focus) / w.stats.focusGain);
   const kind = objectiveFor(wave, w.waveRng);
   // (a mode has no objectives: it pays for knockouts only; the draw above keeps the rng in step)
-  w.objective = kind && !w.mode ? { kind, limit: 10 + 5 * w.enemies.length, hit: false, heads: 0, multi: false } : null;
+  w.objective = kind && !w.mode ? { kind, limit: 10 + 5 * (w.enemies.length + (w.route?.reserve ?? 0)), hit: false, heads: 0, multi: false } : null;
   // (a mode world never reports chapter progress)
   if (!pos.endless && !w.mode) w.run.chapterStage[pos.chapter] = Math.max(w.run.chapterStage[pos.chapter]!, pos.stage);
   w.waveT0 = w.time;
@@ -1043,6 +1096,7 @@ function pushWaveStart(w: World): void {
     wind: w.wind,
     objective: w.objective?.kind ?? null,
     limit: w.objective?.limit ?? 0,
+    ...(w.route?.now ? { stop: w.route.now } : {}),
   });
 }
 
@@ -1089,6 +1143,94 @@ export function startBonusNow(w: World, kind: BonusKind): void {
   for (const e of w.enemies) if (!e.gone) poof(w, e);
   w.enemies.length = 0;
   startBonus(w, kind);
+}
+
+// ---------------------------------------------------------------- the adventure map (routes.ts)
+
+/** The stop the wave being spawned was picked as (null: no fork led to it); what it owes is set here. */
+function enterStop(w: World): StopId | null {
+  const r = w.route;
+  if (!r) return null;
+  const last = r.log[r.log.length - 1];
+  r.now = last && last.wave === w.wave ? last.stop : null;
+  r.picks = r.now === 'elite' ? ROUTE.eliteCards - 1 : 0;
+  r.reserve = r.now === 'chest' ? ROUTE.chestArchers : 0;
+  return r.now;
+}
+
+/** Chest: treasure chests over islands with nothing hanging above them yet, and the extra archer. */
+function treasureStage(w: World, props: readonly PropDef[], instant: boolean): void {
+  const r = w.route!;
+  const free: number[] = [];
+  for (let i = 1; i < w.ledges.length; i++) if (!props.some((p) => p.kind !== 'barrel' && p.above === i - 1)) free.push(i);
+  for (let n = 0; n < ROUTE.chests && free.length > 0; n++) {
+    const [at] = free.splice(r.rng.int(0, free.length - 1), 1);
+    const L = w.ledges[at!]!;
+    // (under a cave's ceiling, in reach of an arrow)
+    addProp(w, 'chest', L.x + L.w / 2 + 40, Math.max(fieldTop(w.span) + 120, w.ceiling + CHEST.radius + CHEST.bob + 10, L.y - CHEST.lift));
+  }
+  while (r.reserve > 0 && reinforce(w, instant));
+}
+
+/**
+ * Chest: the next extra archer drops onto a free ledge (one that is not falling); false when every
+ * ledge is taken, then it comes as soon as an archer falls (`tick`).
+ */
+function reinforce(w: World, instant = false): boolean {
+  const r = w.route!;
+  const free: number[] = [];
+  for (let i = 1; i < w.ledges.length; i++) if (!w.movers.some((m) => m.index === i && m.cut) && !w.enemies.some((e) => e.alive && e.ledge === i)) free.push(i);
+  if (free.length === 0) return false;
+  const at = free[r.rng.int(0, free.length - 1)]!;
+  const L = w.ledges[at]!;
+  const e = makeArcher(w, 'archer', L.x + L.w / 2, L.y, -1, at);
+  e.helmet = r.rng.chance(helmetChance(w.level));
+  e.timer = waveGrace(w.level, w.difficulty) + graceStep(w.level, w.difficulty) + r.rng.range(0, 0.4);
+  if (w.stageMod === 'fog') e.veil = fogVeil(w, L);
+  if (!instant) {
+    e.brain = 'spawn';
+    e.anchorY -= 900;
+    translateBody(e.body, 0, -900);
+  }
+  w.enemies.push(e);
+  r.reserve -= 1;
+  return true;
+}
+
+/** The card picks are done: the fork if the road has one here, else the next wave. */
+function leaveCards(w: World): void {
+  w.phase = 'play';
+  w.phaseT = 0;
+  const r = w.route;
+  if (!r || !routeAfter(w.wave)) {
+    nextWave(w);
+    return;
+  }
+  const next = stageOf(w.wave + 1);
+  r.offer = drawStops(r.rng, w.player.hp / w.player.maxHp);
+  w.phase = 'route';
+  // (cards maxed out: no pick has cleared the air yet)
+  calmAir(w);
+  w.events.push({ t: 'route', wave: w.wave + 1, chapter: next.chapter, stage: next.stage, offer: [...r.offer] });
+}
+
+/** Take the stop at `index` of `w.route.offer` and go on to the next wave. False outside the fork. */
+export function pickRoute(w: World, index: number): boolean {
+  const r = w.route;
+  const stop = r?.offer[index];
+  if (!r || w.phase !== 'route' || !stop) return false;
+  const next = stageOf(w.wave + 1);
+  r.offer = [];
+  r.log.push({ wave: w.wave + 1, chapter: next.chapter, stage: next.stage, stop });
+  w.events.push({ t: 'stop', stop, wave: w.wave + 1, chapter: next.chapter, stage: next.stage });
+  if (stop === 'rest') {
+    heal(w, Math.round(w.player.maxHp * ROUTE.restHeal));
+    r.lean = true;
+  }
+  w.phase = 'play';
+  w.phaseT = 0;
+  nextWave(w);
+  return true;
 }
 
 // ---------------------------------------------------------------- modes (modes.ts)
@@ -1225,6 +1367,7 @@ function endMode(w: World): void {
 
 /** Aim pose while the string is drawn (power 0..1); no rules change. */
 export function aimAt(w: World, angle: number, power: number): void {
+  if (w.duel) return duelAim(w, angle, power);
   const p = w.player;
   if (!p.alive) return;
   p.aim = clamp(angle, -Math.PI * 0.62, Math.PI * 0.3);
@@ -1240,8 +1383,15 @@ export function twitch(w: World): void {
   p.body.muscle = Math.min(p.body.muscle, 0.5);
 }
 
+/** The string goes slack: a pull let go without a shot. */
+export function slack(w: World): void {
+  if (!w.duel) w.player.draw = 0;
+  else if (duelCanAim(w)) shooter(w).draw = 0;
+}
+
 /** The angle actually fired for an intended angle (arm hits make the aim wobble). */
 export function effectiveAngle(w: World, angle: number): number {
+  if (w.duel) return duelAngle(w, angle);
   const p = w.player;
   if (p.wobble <= 0) return angle;
   return angle + Math.sin(w.time * 9) * 0.07 * Math.min(1, p.wobble);
@@ -1252,10 +1402,12 @@ export function arrowSpeed(power: number): number {
 }
 
 export function playerOrigin(w: World, angle: number): { x: number; y: number } {
+  if (w.duel) return duelOrigin(w, angle);
   return bowOrigin(playerX(w), playerPelvisY(), angle, PLAYER_SCALE);
 }
 
 export function canShoot(w: World): boolean {
+  if (w.duel) return duelCanShoot(w);
   return (w.phase === 'title' || w.phase === 'play' || w.phase === 'clear' || w.phase === 'bonus') && w.player.alive && w.reload <= 0;
 }
 
@@ -1264,6 +1416,7 @@ export const OVERDRAW_POWER = 0.92;
 
 /** Release the string. In the title this fires and starts the first wave. */
 export function shoot(w: World, angle: number, power: number): boolean {
+  if (w.duel) return duelShoot(w, angle, power);
   if (!canShoot(w)) return false;
   if (w.phase === 'title') startRun(w);
   const a = effectiveAngle(w, clamp(angle, -Math.PI * 0.62, Math.PI * 0.3));
@@ -1319,7 +1472,7 @@ function fireVolley(w: World, angle: number, power: number, first: boolean): voi
   }
 }
 
-function spawnArrow(w: World, owner: 'player' | 'enemy', kind: Arrow['kind'], x: number, y: number, vx: number, vy: number): Arrow | null {
+export function spawnArrow(w: World, owner: 'player' | 'enemy', kind: Arrow['kind'], x: number, y: number, vx: number, vy: number): Arrow | null {
   let pick: Arrow | null = null;
   for (const a of w.arrows) {
     if (!a.active) {
@@ -1459,9 +1612,11 @@ export function pickCard(w: World, index: number): boolean {
     w.events.push({ t: 'heal', amount: gain });
   }
   w.offer = [];
-  w.phase = 'play';
-  w.phaseT = 0;
-  nextWave(w);
+  if (w.route && w.route.picks > 0) {
+    // elite: one more pick before the road goes on
+    w.route.picks -= 1;
+    openCards(w, true);
+  } else leaveCards(w);
   return true;
 }
 
@@ -1503,7 +1658,7 @@ export function revive(w: World): boolean {
       e.draw = 0;
     }
   }
-  w.phase = w.bonus ? 'bonus' : w.enemies.some((e) => e.alive) ? 'play' : 'clear';
+  w.phase = w.bonus ? 'bonus' : w.enemies.some((e) => e.alive) || (w.route?.reserve ?? 0) > 0 ? 'play' : 'clear';
   w.phaseT = 0;
   return true;
 }
@@ -1543,6 +1698,7 @@ export function takeEvents(w: World): GameEvent[] {
 function tick(w: World): void {
   w.time += DT;
   w.phaseT += DT;
+  if (w.duel) return tickDuel(w);
   if (w.reload > 0) w.reload = Math.max(0, w.reload - DT);
   if (w.focusT > 0) {
     w.focusT -= DT;
@@ -1581,8 +1737,17 @@ function tick(w: World): void {
   switch (w.phase) {
     case 'play':
       // Blitz has no waves: its field is refilled until the clock runs out
-      if (w.blitz) updateBlitz(w);
-      else if (w.enemies.every((e) => !e.alive)) clearWave(w);
+      if (w.blitz) {
+        updateBlitz(w);
+        break;
+      }
+      // chest: the extra archer comes once a ledge is free, before the wave can end
+      if (w.route && w.route.reserve > 0 && reinforce(w)) {
+        const e = w.enemies[w.enemies.length - 1]!;
+        const L = w.ledges[e.ledge]!;
+        w.events.push({ t: 'reinforce', id: e.id, x: L.x + L.w / 2, y: L.y });
+      }
+      if (w.enemies.every((e) => !e.alive)) clearWave(w);
       break;
     case 'clear':
       if (w.phaseT >= TUNING.clearDelay) {
@@ -1613,7 +1778,7 @@ function clearWave(w: World): void {
   w.phase = 'clear';
   w.phaseT = 0;
   // a mode pays for knockouts only (modes.ts)
-  const coins = w.mode ? 0 : Math.round((2 + w.level) * coinMul(w));
+  const coins = w.mode ? 0 : Math.round((2 + payLevel(w)) * coinMul(w));
   w.run.coins += coins;
   heal(w, clearHeal(w));
   w.events.push({ t: 'waveClear', wave: w.wave, coins });
@@ -1659,26 +1824,31 @@ function pickChapter(w: World): number {
   return stageOf(w.wave + 1).chapter;
 }
 
-function openCards(w: World): void {
-  const n = w.treasure ? 4 : 3;
+/** Opens a card offer; `extra`: the elite stop's second one, right after the first pick. */
+function openCards(w: World, extra = false): void {
   const treasure = w.treasure;
+  const lean = !extra && !treasure && (w.route?.lean ?? false);
+  const n = treasure ? 4 : lean ? ROUTE.restCards : 3;
   w.treasure = false;
+  if (w.route && !extra) w.route.lean = false;
   w.bonus = null;
   for (const t of w.targets) t.active = false;
   w.offerExtra = false;
   w.offer = drawOffer(w.cardRng, w.cards, n, pickChapter(w), w.stats.weapon, w.difficulty === 'hard');
   if (w.offer.length === 0) {
-    // every card is maxed out: straight on to the next wave
-    w.phase = 'play';
-    w.phaseT = 0;
-    nextWave(w);
+    // every card is maxed out: straight on
+    leaveCards(w);
     return;
   }
   w.phase = 'cards';
   w.phaseT = 0;
-  // nothing still in the air may land while the player is choosing
+  calmAir(w);
+  w.events.push({ t: 'cards', treasure, ...(extra ? { extra } : {}), ...(lean ? { lean } : {}) });
+}
+
+/** Nothing still in the air may land while the player is choosing. */
+function calmAir(w: World): void {
   for (const a of w.arrows) if (a.active && a.state === 0) a.active = false;
-  w.events.push({ t: 'cards', treasure });
 }
 
 function heal(w: World, amount: number): void {
@@ -1890,7 +2060,7 @@ function poseArcher(a: Archer, time: number): void {
   }
 }
 
-function setFeetPinned(a: Archer, on: boolean): void {
+export function setFeetPinned(a: Archer, on: boolean): void {
   a.body.pin[PT.footF] = on ? 1 : 0;
   a.body.pin[PT.footB] = on ? 1 : 0;
 }
@@ -1899,7 +2069,7 @@ function enemyLedge(w: World, a: Archer): Ledge | undefined {
   return w.ledges[a.ledge];
 }
 
-function updateArcher(w: World, a: Archer): void {
+export function updateArcher(w: World, a: Archer): void {
   if (a.gone) return;
   const b = a.body;
   a.hurt += DT;
@@ -2014,7 +2184,7 @@ function poof(w: World, a: Archer): void {
   w.events.push({ t: 'poof', id: a.id, x: a.body.x[PT.pelvis]!, y: a.body.y[PT.pelvis]! - 20 * a.scale, enemy: a.type === 'player' ? 'archer' : a.type });
 }
 
-function knockOut(w: World, a: Archer, cause: KoCause): void {
+export function knockOut(w: World, a: Archer, cause: KoCause): void {
   if (!a.alive) return;
   // Blitz: the player cannot be knocked out (a hit costs time, damagePlayer)
   if (a.type === 'player' && w.blitz) {
@@ -2030,6 +2200,7 @@ function knockOut(w: World, a: Archer, cause: KoCause): void {
   setFeetPinned(a, false);
   a.mayDangle = w.rng.chance(a.type === 'boss' ? 0.3 : 0.7);
   if (a.shield && a.shieldOn) dropShield(w, a, a.facing * 120);
+  if (w.duel) return duelKnockOut(w, a, cause);
   if (a.type === 'player') {
     w.phase = 'dying';
     w.phaseT = 0;
@@ -2044,7 +2215,7 @@ function knockOut(w: World, a: Archer, cause: KoCause): void {
     w.blitz.score += head ? 2 : 1;
     if (head) w.blitz.heads += 1;
   }
-  let coins = 3 + Math.floor(w.level / 2) + (head ? (w.mod === 'heads' ? 4 : 2) : 0);
+  let coins = 3 + Math.floor(payLevel(w) / 2) + (head ? (w.mod === 'heads' ? 4 : 2) : 0);
   // (Blitz: a share of it; its knockouts come fast, modes.ts)
   coins = Math.round(coins * coinMul(w) * (w.blitz ? BLITZ.coinShare : 1));
   r.coins += coins;
@@ -2741,7 +2912,7 @@ function release(w: World, a: Archer): void {
 
 // ---------------------------------------------------------------- arrows
 
-function stickTo(a: Arrow, host: Archer, body: Body, part: Part, hx: number, hy: number, state: 2 | 3): void {
+export function stickTo(a: Arrow, host: Archer, body: Body, part: Part, hx: number, hy: number, state: 2 | 3): void {
   const ra = part.a;
   const rb = part.a === part.b || part.u !== undefined ? (part.a === PT.head ? PT.neck : part.b) : part.b;
   const ax = body.x[ra]!;
@@ -2785,7 +2956,7 @@ function archerById(w: World, id: number): Archer | undefined {
   return undefined;
 }
 
-function pushBody(body: Body, hx: number, hy: number, vx: number, vy: number, k: number, radius: number): void {
+export function pushBody(body: Body, hx: number, hy: number, vx: number, vy: number, k: number, radius: number): void {
   for (let i = 0; i < body.n; i++) {
     const dx = body.x[i]! - hx;
     const dy = body.y[i]! - hy;
@@ -2795,7 +2966,7 @@ function pushBody(body: Body, hx: number, hy: number, vx: number, vy: number, k:
   }
 }
 
-function trimStuck(w: World, hostId: number): void {
+export function trimStuck(w: World, hostId: number): void {
   let count = 0;
   let oldest: Arrow | null = null;
   for (const a of w.arrows) {
@@ -2858,7 +3029,7 @@ function homeOrb(w: World, a: Arrow, dt: number): void {
 /** A sling pebble keeps 70% of its normal speed off ledges, walls and shields. */
 export const PEBBLE_REST = 0.7;
 
-function updateArrows(w: World): void {
+export function updateArrows(w: World): void {
   for (const a of w.arrows) {
     if (!a.active) continue;
     a.age += DT;
@@ -2877,6 +3048,8 @@ function updateArrows(w: World): void {
       if (a.life <= 0) a.active = false;
       continue;
     }
+    // (the arena's arrows follow the path its referee worked out: arenaplay.ts)
+    if (w.duel?.arena) continue;
     // flying (focus: the enemies' arrows, orbs and bombs fly in slow motion, on the same paths)
     const x0 = a.x;
     const y0 = a.y;
@@ -2910,7 +3083,8 @@ function updateArrows(w: World): void {
       a.active = false;
       continue;
     }
-    if (a.owner === 'player') playerArrowHits(w, a, x0, y0);
+    if (w.duel) duelArrowHits(w, a, x0, y0);
+    else if (a.owner === 'player') playerArrowHits(w, a, x0, y0);
     else enemyArrowHits(w, a, x0, y0);
   }
 }
@@ -2985,7 +3159,7 @@ export function rocketRadius(w: World): number {
 const boomReturning = (a: Arrow): boolean => a.kind === 'boomerang' && a.age >= a.turnT;
 
 /** Ledge (or wall) test for a flying arrow from (x0,y0) to its current tip; returns true if it stopped. */
-function ledgeHit(w: World, a: Arrow, x0: number, y0: number): boolean {
+export function ledgeHit(w: World, a: Arrow, x0: number, y0: number): boolean {
   let best: { t: number; nx: number; ny: number } | null = null;
   let bestIdx = -1;
   for (let i = 0; i < w.ledges.length; i++) {
@@ -3722,7 +3896,7 @@ export function targetPoint(e: Archer, where: 'head' | 'chest' | 'weak'): { x: n
 export function reachedWave(w: World): number {
   // a mode world reaches no wave of any chapter
   if (w.mode) return 0;
-  return w.phase === 'clear' || w.phase === 'cards' || w.phase === 'bonus' ? w.wave + 1 : w.wave;
+  return w.phase === 'clear' || w.phase === 'cards' || w.phase === 'route' || w.phase === 'bonus' ? w.wave + 1 : w.wave;
 }
 
 /**

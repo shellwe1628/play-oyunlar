@@ -7,7 +7,7 @@
  * HUD shapes are drawn in logical px exactly as the 2D game draws them; world-anchored shapes get
  * their position from `stage.toScreen` so they sit on the 3D scene.
  */
-import { DRAG_DEAD } from '@okcu/scenes/keys';
+import { DRAG_DEAD, DRAG_FULL } from '@okcu/scenes/keys';
 import { drawHeart } from '@okcu/scenes/icons';
 import { drawWind } from '@okcu/scenes/props';
 import { PALETTE, TEXTURES } from '@okcu/textures';
@@ -17,8 +17,10 @@ import { TUNING } from '@sim/tuning';
 import { WEAPONS } from '@sim/weapons';
 import { arrowSpeed, BOOM, canShoot, effectiveAngle, OVERDRAW_POWER, PEBBLE_REST, playerOrigin, ROCKET, rocketRadius, type World } from '@sim/world';
 import type { AimState, Stage } from '../contract';
-import { el, H, W } from './dom';
-import { Gfx } from './gfx';
+import { SIDE } from '../view/archers/rivals';
+import { calmMotion, el, H, W } from './dom';
+import { css, Gfx } from './gfx';
+import { CANVAS } from './theme';
 
 const COIN = TEXTURES.find((t) => t.key === 'coin');
 
@@ -65,6 +67,8 @@ export interface Painter {
   aim(w: World, aim: AimState | null, pull: PullState | null): void;
   markers(w: World, time: number): void;
   hud(w: World, coinIconX: number, alpha: number): void;
+  /** a duel's drawn pieces: the wind sock and the pennon over whoever shoots */
+  duel(w: World, alpha: number): void;
   thumbHint(): void;
   coins(real: number, tx: number): void;
   flyCoins(x: number, y: number, n: number, onEach: () => void): void;
@@ -107,6 +111,23 @@ export function createPainter(stage: Stage): Painter {
       ctx.translate(-COIN.width / 2, -COIN.height / 2);
       COIN.draw(g.phaser);
     });
+  }
+
+  /** a small oak plate with a lit upper edge and a thick side (the DOM boards' look, theme.ts) */
+  function board(x: number, y: number, w: number, h: number, r: number): void {
+    const plate = (dy: number, fill: string | CanvasGradient): void => {
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.roundRect(x, y + dy, w, h, r);
+      ctx.fill();
+    };
+    plate(5, '#1c0e06');
+    const f = ctx.createLinearGradient(0, y, 0, y + h);
+    f.addColorStop(0, '#8a5932');
+    f.addColorStop(0.3, css(CANVAS.oak));
+    f.addColorStop(1, css(CANVAS.oakDark));
+    plate(0, f);
+    g.lineStyle(2, 0xffe8be, 0.3).strokeRoundedRect(x + 1.5, y + 1.5, w - 3, h - 3, r - 1);
   }
 
   return {
@@ -183,6 +204,16 @@ export function createPainter(stage: Stage): Painter {
       const wpn = WEAPONS[w.stats.weapon];
       const speed = arrowSpeed(shot.power) * w.stats.speedMul;
       const o = playerOrigin(w, ang);
+      // a duel: where this side's last pull ended, to correct from
+      const last = w.duel?.last[w.duel.side];
+      if (last) {
+        const len = DRAG_DEAD + last.power * (DRAG_FULL - DRAG_DEAD);
+        around(pull.x0, pull.y0);
+        ctx.setLineDash([7, 6]);
+        g.lineStyle(7, PALETTE.ink, 0.4).strokeCircle(-Math.cos(last.angle) * len, -Math.sin(last.angle) * len, 17);
+        g.lineStyle(3.5, PALETTE.cream, 0.95).strokeCircle(-Math.cos(last.angle) * len, -Math.sin(last.angle) * len, 17);
+        ctx.setLineDash([]);
+      }
       let vx = Math.cos(ang) * speed;
       let vy = Math.sin(ang) * speed;
       const steps = Math.round(15 * w.stats.previewMul);
@@ -304,7 +335,7 @@ export function createPainter(stage: Stage): Painter {
 
     /** Health pills and "!" telegraphs over enemies, the reload ring at the bow hand (art.ts drawArcher, GameScene.render). */
     markers(w, time) {
-      if (w.phase === 'cards' || w.phase === 'over') return;
+      if (w.phase === 'cards' || w.phase === 'route' || w.phase === 'over' || w.duel) return;
       for (const a of w.enemies) {
         if (a.gone || !a.alive) continue;
         const s = a.scale;
@@ -341,6 +372,24 @@ export function createPainter(stage: Stage): Painter {
       }
     },
 
+    duel(w, alpha) {
+      const d = w.duel;
+      if (!d || d.stage === 'lobby' || d.stage === 'intro') return;
+      hudSpace();
+      ctx.globalAlpha = alpha;
+      if (w.wind !== 0 && d.stage !== 'won') drawWind(g.phaser, W / 2, 198, w.wind, skyT);
+      const a = d.side === 0 ? w.player : w.enemies[0]!;
+      if ((d.stage === 'turn' || d.stage === 'aim') && a.draw < 0.15) {
+        const p = stage.toScreen(a.body.x[PT.head]!, a.body.y[PT.head]!);
+        around(p.x, p.y);
+        const y = -74 - (calmMotion() ? 0 : Math.abs(Math.sin(skyT * 4.2)) * 14);
+        g.fillStyle(PALETTE.ink, 1).fillTriangle(-29, y - 38, 29, y - 38, 0, y + 6);
+        g.fillStyle(SIDE[d.side].cloth, 1).fillTriangle(-21, y - 33, 21, y - 33, 0, y - 3);
+        g.fillStyle(PALETTE.white, 0.35).fillTriangle(-21, y - 33, 0, y - 33, -4, y - 10);
+      }
+      ctx.globalAlpha = 1;
+    },
+
     hud(w, coinIconX, alpha) {
       hudSpace();
       ctx.globalAlpha = alpha;
@@ -352,14 +401,25 @@ export function createPainter(stage: Stage): Painter {
       const bw = 210 + Math.min(80, (p.maxHp - 100) * 0.5);
       const pop = 1 + hpPop * 0.12;
       const h = 24 * pop;
-      // a night-glass capsule with a thin gold rim (theme.ts), the bar inset in it
-      g.fillStyle(0x0e112a, 0.82).fillRoundedRect(x - 30, top - h / 2 - 12, bw + 42, h + 24, (h + 24) / 2);
-      g.lineStyle(2, 0xffd678, 0.45).strokeRoundedRect(x - 30, top - h / 2 - 12, bw + 42, h + 24, (h + 24) / 2);
-      g.fillStyle(0x262b55, 1).fillRoundedRect(x, top - h / 2, bw, h, h / 2);
+      // a carved oak frame, the bar a red vein sunk into it
+      board(x - 34, top - h / 2 - 11, bw + 47, h + 22, 13);
+      g.fillStyle(0x1c0e06, 1).fillRoundedRect(x - 1, top - h / 2 - 1, bw + 2, h + 3, 7);
+      const vein = (len: number, lit: number, deep: number): void => {
+        const f = ctx.createLinearGradient(0, top - h / 2, 0, top + h / 2);
+        f.addColorStop(0, css(lit));
+        f.addColorStop(1, css(deep));
+        ctx.fillStyle = f;
+        ctx.beginPath();
+        ctx.roundRect(x, top - h / 2, len, h, 6);
+        ctx.fill();
+      };
       // white trail then the real bar
-      if (hpShown > r + 0.005) g.fillStyle(PALETTE.white, 0.9).fillRoundedRect(x, top - h / 2, Math.max(h, bw * hpShown), h, h / 2);
-      if (r > 0) g.fillStyle(r > 0.3 ? PALETTE.hp : PALETTE.danger, 1).fillRoundedRect(x, top - h / 2, Math.max(h, bw * r), h, h / 2);
-      if (r > 0) g.fillStyle(PALETTE.white, 0.3).fillRoundedRect(x + 6, top - h / 2 + 4, Math.max(8, bw * r - 12), h * 0.3, 4);
+      if (hpShown > r + 0.005) g.fillStyle(PALETTE.white, 0.9).fillRoundedRect(x, top - h / 2, Math.max(8, bw * hpShown), h, 6);
+      if (r > 0) {
+        if (r > 0.3) vein(Math.max(8, bw * r), 0xff7d86, 0xc21f3a);
+        else vein(Math.max(8, bw * r), 0xffa24a, 0xd8341e);
+        g.fillStyle(PALETTE.white, 0.32).fillRoundedRect(x + 4, top - h / 2 + 3, Math.max(4, bw * r - 8), h * 0.24, 3);
+      }
       // heart (the game's own; GameScene's private copy is 0.92 of it)
       const hs = 1 + hpPop * 0.3 + (r < 0.3 && p.alive ? Math.abs(Math.sin(skyT * 6.25)) * 0.15 : 0);
       drawHeart(g.phaser, x - 18, top, hs * 0.92);
@@ -374,14 +434,17 @@ export function createPainter(stage: Stage): Painter {
       const b = w.bonus;
       if (b && b.t >= 0 && b.grade === null) {
         const left = Math.max(0, b.dur - b.t);
-        g.fillStyle(PALETTE.ink, 1).fillRoundedRect(HUD.bonusX - 6, HUD.bonusY - 14, 412, 28, 14);
-        g.fillStyle(PALETTE.gold, 1).fillRoundedRect(HUD.bonusX, HUD.bonusY - 8, 400 * (left / b.dur), 16, 8);
+        board(HUD.bonusX - 14, HUD.bonusY - 20, 428, 40, 12);
+        g.fillStyle(0x1c0e06, 1).fillRoundedRect(HUD.bonusX - 2, HUD.bonusY - 10, 404, 20, 6);
+        g.fillStyle(PALETTE.gold, 1).fillRoundedRect(HUD.bonusX, HUD.bonusY - 8, 400 * (left / b.dur), 16, 5);
       }
-      const cs = 1.15 + coinPop * 0.3;
-      drawCoin(coinIconX, top, cs, cs);
+      if (coinIconX > 0) {
+        const cs = 1.15 + coinPop * 0.3;
+        drawCoin(coinIconX, top, cs, cs);
+      }
 
       // the focus meter: a gauge in the bottom-right corner
-      const live = w.phase !== 'cards' && p.alive;
+      const live = w.phase !== 'cards' && w.phase !== 'route' && p.alive;
       focusReady = false;
       if (!live) {
         ctx.globalAlpha = 1;
@@ -395,12 +458,17 @@ export function createPainter(stage: Stage): Painter {
       const t = skyT;
       const R = 48 + (ready ? Math.sin(t * 8) * 4 : 0);
       if (ready) g.fillStyle(PALETTE.focus, 0.25 + Math.sin(t * 8) * 0.1).fillCircle(fx, fy, R + 22);
-      g.fillStyle(0x0e112a, 0.85).fillCircle(fx, fy, R + 8);
-      g.lineStyle(2, 0xffd678, 0.45).strokeCircle(fx, fy, R + 8);
-      g.fillStyle(0x262b55, 1).fillCircle(fx, fy, R);
+      // a round shield: an oak rim with iron studs, the charge rising in its face
+      board(fx - R - 12, fy - R - 12, (R + 12) * 2, (R + 12) * 2, R + 12);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        g.fillStyle(0x1c0e06, 1).fillCircle(fx + Math.cos(a) * (R + 6), fy + Math.sin(a) * (R + 6) + 1, 3.6);
+        g.fillStyle(0xb9bccb, 1).fillCircle(fx + Math.cos(a) * (R + 6), fy + Math.sin(a) * (R + 6), 2.8);
+      }
+      g.fillStyle(0x18255f, 1).fillCircle(fx, fy, R);
       const f = w.focusT > 0 ? w.focusT / w.stats.focusTime : focusShown;
       if (f > 0.01) g.fillStyle(PALETTE.focus, 1).slice(fx, fy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, f), false).fillPath();
-      g.fillStyle(0x0e112a, 1).fillCircle(fx, fy, R * 0.55);
+      g.fillStyle(0x121a46, 1).fillCircle(fx, fy, R * 0.55);
       // an eye: focus
       g.fillStyle(ready || w.focusT > 0 ? PALETTE.white : PALETTE.locked, 1).fillEllipse(fx, fy, R * 0.8, R * 0.46);
       g.fillStyle(PALETTE.ink, 1).fillCircle(fx, fy, R * 0.16);

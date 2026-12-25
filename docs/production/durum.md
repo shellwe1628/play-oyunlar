@@ -1,6 +1,42 @@
 # Durum
 
-Tarih: 2026-11-18 · Dal: `claude/charming-bardeen-la6n4e`
+Tarih: 2026-12-25, dal: `claude/intelligent-lamport-pqmifl` (hedefi `retention-gorevler`)
+
+## 1.3: canlı maçlar (hazırlanıyor, yayında değil)
+
+| Oyun | Yeni |
+|---|---|
+| Sallanan Okçular | Arena: yatay ekranda, uzak iki adada sırayla atış; her tur rüzgâr değişir, enerjiyle güçlendirme alınır |
+| Fosil Şansı | Canlı kazı yarışı: aynı zemin, aynı 60 saniye |
+| Kıvılcım | Canlı tırmanış: aynı kuyu, rakip hayalet olarak görünür, iki raunt alan kazanır |
+
+- Üçünde de hızlı eşleşme, oda koduyla arkadaş maçı ve dört seviyeli bilgisayar rakip. Hesap ve yazışma yok.
+- Sunucu `apps/online` (Cloudflare Workers). Henüz kurulmadı: adresi yokken yalnız bilgisayar rakipler görünür.
+- Yayına alma adımları ve sınırlar: `docs/production/canli-mac.md`.
+
+## 1.2 güncellemesi
+
+| Oyun | Yeni |
+|---|---|
+| Fosil Şansı | Devler Salonu: 6 iskelet, 46 kemik, canlanan devler ve kalıcı bonuslar. 60 saniyelik meydan okuma kazısı. Kayıt v5 |
+| Kıvılcım | Hayalet yarışı: en iyi koşun yanında uçar. Sonsuz ve Dalış'ta meydan okuma |
+| Sallanan Okçular | Düello: beş rakibe karşı ya da tek telefonda iki kişi. Sade yayla meydan okuma koşusu |
+
+- **Meydan okuma bağlantısı** (`packages/core/src/challenge.ts`): 12 karakterlik kod; oyun, mod, tohum ve skor taşır. İsim ya da serbest metin yoktur, kod sahte olabileceği için ödül vermez. Sayfaları `docs/meydan/` altındadır ve oyunlar.carsihani.me üzerinden yayımlanır: 24 Aralık 2026'da siteye eklendi (`d8d59a7`). Site varsayılan daldan yayımlanır: sayfalar değişirse oraya da girmeli.
+- Google Play sayfaları herkese açılınca `docs/meydan/meydan.js` içindeki `PLAY_LIVE` bayrakları açılır.
+- Paylaşım ve bağlantı eklentisi: `tools/ipa/LinkPlugin.swift`, `tools/aab/LinkPlugin.java`. Gerçek telefonda denenmedi.
+- Mağaza afişlerine her oyun için yeni özelliğin afişi eklendi (2. sırada). Sürümler `store/apps.json` içinde 1.2.0. App Store: üç oyunun 1.2.0 sürümü 24 Aralık 2026'da incelemeye gönderildi (fosil 515223, kıvılcım 515227, okçu 515230; onaylanınca kendiliğinden yayına girer). Google Play'e 1.2 henüz yüklenmedi.
+
+## 1.1 güncellemesi (App Store'da yayında)
+
+| Oyun | Yeni görünüm | Yeni oynanış |
+|---|---|---|
+| Fosil Şansı | Taş, kemik ve kehribar; bulgu kazı ekranını kapatmaz | Beceri ağacı, 3,5 sn matkap (sert damarı da deler), haftalık hediyeler |
+| Sallanan Okçular | Turnuva çadırı: meşe, kumaş, halat; Blender'da baştan modellenen karakterler, kostümler ve yüz ifadeleri; yeni Rütbeler sekmesi | Macera haritası (seçkin, sandık, dinlenme), haftalık hediyeler |
+| Kıvılcım | Havai fişek atölyesi: sıcak tüp düğmeler, yanan fitil çubuklar, yanan kâğıt kartlar | Kalkan, mıknatıs, yavaş zaman (Sonsuz ve Dalış), haftalık hediyeler |
+
+Eski kayıtlar korunur; uygulama, reklam ve sıralama kimlikleri aynıdır. 1.1.0, App Store'da üç oyun için yayında;
+Google Play'de alpha kanalında taslak. Gerçek telefonda deneme yapılmadı. Aşağıdaki bölümler 2026-11-18 tarihlidir.
 
 ## Yayındaki üç oyun
 

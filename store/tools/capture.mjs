@@ -20,7 +20,7 @@ const only = flag('only')?.split(',') ?? null;
 const t0 = Date.now();
 const log = (m) => console.log(`[capture ${slug} ${((Date.now() - t0) / 1000).toFixed(0)}s] ${m}`);
 
-writeFileSync(join(storeDir(slug), '.gitignore'), '# raw hi-res captures (regenerate with store/tools/capture.mjs)\n.raw/\n');
+writeFileSync(join(storeDir(slug), '.gitignore'), '# raw hi-res captures (regenerate with store/tools/capture.mjs)\n.raw/\n# poster cut-outs (regenerate with store/tools/heroes.mjs)\n.heroes/\n');
 
 // --cached-saves: reuse the saves staged by the previous run (while iterating on shots)
 const savesCache = tmp(`saves-${slug}.json`);

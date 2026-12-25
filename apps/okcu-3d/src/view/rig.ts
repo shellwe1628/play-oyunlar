@@ -1,51 +1,25 @@
 /**
- * The Mixamo archer as a puppet of the simulation's ragdoll.
+ * An archer as a puppet of the simulation's ragdoll.
  *
- * Everything the simulation does lies in the view plane, so the character is posed without any
- * joint solver: a reference pose is sampled once from the "aim" clip (character turned sideways,
- * chest to the camera, bow arm along +x) and every frame each limb SEGMENT gets one affine map
- * that carries its reference joints onto the ragdoll points: a rotation about the view axis, a
- * stretch along the limb so the segment spans exactly point to point (the noodle archer's
- * proportions differ from the rig's) and a thickness. A bone's world matrix is simply
- * `segmentMap × referenceWorldMatrix`, so the clip's roll, finger curls, shoulder and hip depth
- * all survive, joints stay welded (neighbouring maps agree at the shared joint) and a hit, a
- * tumble or a heap look exactly like the physics: nothing is keyframed on top.
+ * Everything the simulation does lies in the view plane, so the character is posed without a
+ * keyframe: it is modelled once in a reference pose (art/archer.py: arms straight out, turned three
+ * quarters toward the aim, in simulation px, with the ragdoll's own bone lengths) and every frame
+ * each SEGMENT gets one map that carries its reference joints onto the ragdoll points. The model has
+ * the ragdoll's proportions, so the maps turn and hardly ever stretch, and a hit, a tumble or a heap
+ * look exactly like the physics. On top of that the elbows are solved from the shoulder to the hand,
+ * and the cape, the scarf and the headband's tails are small chains with a weight of their own.
  *
- * The bones are a flat list whose world matrices are written directly (no hierarchy, no mixer).
- * An archer facing −1 is the same pose mirrored in x, so the bow arm is always the F side.
+ * A bone's world matrix IS its segment's map (the model is stored in the reference pose, so the
+ * inverse bind matrices are identities). An archer facing −1 is the same pose mirrored in x: the
+ * bow arm is always the F side.
  */
 import * as THREE from 'three';
 import { PT } from '@sim/ragdoll';
-import type { Assets } from '../assets';
 import { PX_PER_M, sx, sy } from '../coords';
-import { bodyMaterial, newBodyUniforms, type BodyUniforms } from './archers/looks';
+import { archerMaterial, newBodyUniforms, type BodyUniforms } from './archers/looks';
 
-/** Tunables. Lengths in "px at scale 1 per rig centimetre" unless noted. */
-export const RIG = {
-  /** size of the unstretched rig: sim px (at scale 1) per rig cm; sets how chunky everything is */
-  unit: 0.78,
-  thickTorso: 1.15,
-  thickNeck: 1.3,
-  thickArm: 1.25,
-  thickLeg: 1.15,
-  head: 2.2,
-  hand: 1.15,
-  foot: 1.15,
-  /** how far the chest is turned from "square to the camera" toward the aim, radians */
-  chestTwist: 0.85,
-  hipTwist: 0.2,
-  /** the head turns back toward the camera by this much (it looks along the aim in the clip) */
-  headTurn: 0.5,
-  /**
-   * The bow, both hands and the arrow live in the gameplay plane z = 0; the neck stands this far
-   * (rig cm) behind it, so the string is drawn in front of the chest, not into it.
-   */
-  bowPlane: 12,
-  /** how far the string arm's elbow is swung from "at the camera" to "straight back", radians */
-  elbowBack: 0.75,
-};
-
-const SEG = {
+/** Segment numbers, the order of SEG in art/lib.py. */
+export const SEG = {
   torso: 0,
   neck: 1,
   head: 2,
@@ -61,313 +35,157 @@ const SEG = {
   thighB: 12,
   shinB: 13,
   footB: 14,
-  count: 15,
+  cape1: 15,
+  cape2: 16,
+  cape3: 17,
+  scarf1: 18,
+  scarf2: 19,
+  band1: 20,
+  band2: 21,
+  padF: 22,
+  padB: 23,
+  count: 24,
 } as const;
 
-/** Which bone an accessory rides on (see `ArcherRig.bone`). */
-export type BoneName =
-  | 'Hips'
-  | 'Spine'
-  | 'Spine1'
-  | 'Spine2'
-  | 'Neck'
-  | 'Head'
-  | 'LeftShoulder'
-  | 'LeftArm'
-  | 'LeftForeArm'
-  | 'LeftHand'
-  | 'RightShoulder'
-  | 'RightArm'
-  | 'RightForeArm'
-  | 'RightHand'
-  | 'LeftUpLeg'
-  | 'LeftLeg'
-  | 'LeftFoot'
-  | 'RightUpLeg'
-  | 'RightLeg'
-  | 'RightFoot';
+const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
-const PREFIX = 'mixamorig';
-
-function segOf(name: string): number {
-  if (name === 'Neck') return SEG.neck;
-  if (name === 'Head' || name === 'HeadTop_End' || name.endsWith('Eye')) return SEG.head;
-  if (name === 'LeftArm') return SEG.armF;
-  if (name === 'LeftForeArm') return SEG.foreF;
-  if (name.startsWith('LeftHand')) return SEG.handF;
-  if (name === 'RightArm') return SEG.armB;
-  if (name === 'RightForeArm') return SEG.foreB;
-  if (name.startsWith('RightHand')) return SEG.handB;
-  if (name === 'LeftUpLeg') return SEG.thighF;
-  if (name === 'LeftLeg') return SEG.shinF;
-  if (name.startsWith('LeftFoot') || name.startsWith('LeftToe')) return SEG.footF;
-  if (name === 'RightUpLeg') return SEG.thighB;
-  if (name === 'RightLeg') return SEG.shinB;
-  if (name.startsWith('RightFoot') || name.startsWith('RightToe')) return SEG.footB;
-  return SEG.torso; // Hips, Spine*, shoulders (clavicles)
+/** a point built facing the camera, turned by `a` toward the aim (art/lib.py `yaw`) */
+function yaw(a: number, x: number, y: number, z: number): THREE.Vector3 {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return V(x * c + z * s, y, z * c - x * s);
 }
 
-interface MeshTemplate {
-  geometry: THREE.BufferGeometry;
-  material: THREE.Material;
-  bindMatrix: THREE.Matrix4;
-  skel: number;
-  /** the outfit takes the type's dye; skin and eyes do not */
-  cloth: boolean;
+// ---- the reference pose (the constants of art/archer.py; change both together)
+const TY = 0.5;
+const LY = 0.3;
+const UPPER = 17;
+const FORE = 20;
+const R = {
+  pelvis: V(0, 0, 0),
+  neck: V(0, 46, 0),
+  head: V(1, 75, 0),
+  armF: yaw(TY, 12, 40, 0),
+  armB: yaw(TY, -12, 40, 0),
+  elbowF: V(0, 0, 0),
+  elbowB: V(0, 0, 0),
+  handF: V(0, 0, 0),
+  handB: V(0, 0, 0),
+  hipF: yaw(LY, 7, -2, 0),
+  hipB: yaw(LY, -7, -2, 0),
+  kneeF: V(0, 0, 0),
+  kneeB: V(0, 0, 0),
+  ankleF: V(0, 0, 0),
+  ankleB: V(0, 0, 0),
+  soleF: V(0, 0, 0),
+  soleB: V(0, 0, 0),
+};
+R.elbowF.copy(R.armF).setX(R.armF.x + UPPER);
+R.elbowB.copy(R.armB).setX(R.armB.x - UPPER);
+R.handF.copy(R.elbowF).setX(R.elbowF.x + FORE);
+R.handB.copy(R.elbowB).setX(R.elbowB.x - FORE);
+R.kneeF.copy(R.hipF).setY(-26);
+R.kneeB.copy(R.hipB).setY(-26);
+R.ankleF.copy(R.hipF).setY(-44);
+R.ankleB.copy(R.hipB).setY(-44);
+R.soleF.copy(R.hipF).setY(-52);
+R.soleB.copy(R.hipB).setY(-52);
+
+/** the bow, both hands and the arrow live in the plane z = 0; the body stands this far (px) behind it */
+const BOW_PLANE = 15;
+/** from the middle of the string hand to the fingers that hold the string, px */
+const FINGERS = 5;
+
+interface ChainDef {
+  /** the segment the first joint hangs from */
+  root: number;
+  first: number;
+  joints: THREE.Vector3[];
+  /** px / s² */
+  gravity: number;
+  wind: number;
+  /** a link may not swing further forward than this from straight down (radians, + = toward the aim) */
+  front: number;
 }
+const CHAINS: readonly ChainDef[] = [
+  { root: SEG.torso, first: SEG.cape1, joints: [44, 25, 6, -16].map((y) => yaw(TY, 0, y, -9)), gravity: 1500, wind: 420, front: 0.02 },
+  { root: SEG.torso, first: SEG.scarf1, joints: [V(-13, 47, -6), V(-30, 47, -6), V(-49, 47, -6)], gravity: 620, wind: 900, front: -0.35 },
+  { root: SEG.head, first: SEG.band1, joints: [V(-14, 84, -16.5), V(-31, 84, -16.5), V(-43, 84, -16.5)], gravity: 700, wind: 860, front: -0.4 },
+];
 
-interface SkelDef {
-  order: number[];
-  inverses: THREE.Matrix4[];
-}
+class Chain {
+  private readonly x: number[];
+  private readonly y: number[];
+  private readonly px: number[];
+  private readonly py: number[];
+  private readonly len: number[];
+  private live = false;
 
-/** Reference joints, in the reference frame (cm, x = aim, y = up, z = toward the camera). */
-interface RefPoints {
-  pelvis: THREE.Vector3;
-  neck: THREE.Vector3;
-  /** where the neck bone ends / where the head bone sits (they are turned by different amounts) */
-  neckEnd: THREE.Vector3;
-  headBone: THREE.Vector3;
-  headCentre: THREE.Vector3;
-  /** shoulder and hip joints as the twisted torso carries them (the limb maps use the plain ones) */
-  armFT: THREE.Vector3;
-  armBT: THREE.Vector3;
-  hipFT: THREE.Vector3;
-  hipBT: THREE.Vector3;
-  armF: THREE.Vector3;
-  elbowF: THREE.Vector3;
-  wristF: THREE.Vector3;
-  grip: THREE.Vector3;
-  armB: THREE.Vector3;
-  elbowB: THREE.Vector3;
-  /** the string arm's elbow as its (re-aimed) upper arm bone sees it */
-  elbowBU: THREE.Vector3;
-  wristB: THREE.Vector3;
-  /** what of the string hand sits on the hand point, and where its fingers hold the string */
-  palm: THREE.Vector3;
-  pinch: THREE.Vector3;
-  hipF: THREE.Vector3;
-  kneeF: THREE.Vector3;
-  ankleF: THREE.Vector3;
-  soleF: THREE.Vector3;
-  hipB: THREE.Vector3;
-  kneeB: THREE.Vector3;
-  ankleB: THREE.Vector3;
-  soleB: THREE.Vector3;
-  /** angle of the Mixamo bow's limb axis (bottom → top) in the view plane: how the fist is turned */
-  bowAxis: number;
-}
-
-export interface RigKit {
-  names: string[];
-  index: Map<string, number>;
-  seg: Int8Array;
-  /** reference world matrix per bone, torso twist and head turn already applied */
-  pre: THREE.Matrix4[];
-  p: RefPoints;
-  meshes: MeshTemplate[];
-  skels: SkelDef[];
-  /** T-pose world → bone space, per bone: accessories are authored around the T-pose */
-  bindInv: THREE.Matrix4[];
-}
-
-const tmpV = new THREE.Vector3();
-
-function about(point: THREE.Vector3, axis: THREE.Vector3, angle: number): THREE.Matrix4 {
-  const m = new THREE.Matrix4().makeTranslation(point.x, point.y, point.z);
-  m.multiply(new THREE.Matrix4().makeRotationAxis(axis, angle));
-  m.multiply(new THREE.Matrix4().makeTranslation(-point.x, -point.y, -point.z));
-  return m;
-}
-
-/**
- * Which cloth takes the type's colour: 1 on the torso, hood and sleeves, 0 on what is skinned to
- * the shins, feet, forearms and hands (trousers below the knee, boots, bracers, gloves).
- */
-function dyeMask(mesh: THREE.SkinnedMesh): THREE.BufferAttribute {
-  const leather = mesh.skeleton.bones.map((b) => (/(Leg|Foot|Toe|ForeArm|Hand)/.test(b.name) && !/UpLeg/.test(b.name) ? 1 : /UpLeg/.test(b.name) ? 0.75 : 0));
-  const si = mesh.geometry.getAttribute('skinIndex');
-  const sw = mesh.geometry.getAttribute('skinWeight');
-  const out = new Float32Array(si.count);
-  for (let i = 0; i < si.count; i++) {
-    let l = 0;
-    for (let k = 0; k < 4; k++) l += sw.getComponent(i, k) * leather[si.getComponent(i, k)]!;
-    out[i] = 1 - Math.min(1, l);
+  constructor(readonly def: ChainDef) {
+    const n = def.joints.length;
+    this.x = new Array<number>(n).fill(0);
+    this.y = new Array<number>(n).fill(0);
+    this.px = new Array<number>(n).fill(0);
+    this.py = new Array<number>(n).fill(0);
+    this.len = def.joints.slice(1).map((j, i) => Math.hypot(j.x - def.joints[i]!.x, j.y - def.joints[i]!.y));
   }
-  return new THREE.BufferAttribute(out, 1);
-}
 
-/** Sample the reference pose and collect what every archer shares. */
-export function createRigKit(assets: Assets): RigKit {
-  const root = assets.archer;
-  // FBXLoader nests one copy of every bone per skinned mesh; the outermost carries the transform
-  const first = new Map<string, THREE.Bone>();
-  root.traverse((o) => {
-    if ((o as THREE.Bone).isBone && !first.has(o.name)) first.set(o.name, o as THREE.Bone);
-  });
-  // the aim clip's first key is the pose: bow up, string hand at the chin
-  for (const track of assets.clips.aim.tracks) {
-    const dot = track.name.lastIndexOf('.');
-    const bone = first.get(track.name.slice(0, dot));
-    if (!bone) continue;
-    const prop = track.name.slice(dot + 1);
-    if (prop === 'quaternion') bone.quaternion.fromArray(track.values, 0);
-    else if (prop === 'position') bone.position.fromArray(track.values, 0);
+  reset(): void {
+    this.live = false;
   }
-  root.updateMatrixWorld(true);
 
-  const names: string[] = [];
-  const index = new Map<string, number>();
-  const ref: THREE.Matrix4[] = [];
-  const yaw = new THREE.Matrix4().makeRotationY(Math.PI / 2); // she aims along +z in the clip
-  for (const [full, bone] of first) {
-    const name = full.startsWith(PREFIX) ? full.slice(PREFIX.length) : full;
-    index.set(name, names.length);
-    names.push(name);
-    ref.push(new THREE.Matrix4().multiplyMatrices(yaw, bone.matrixWorld));
+  /** `unit` metres per px; `upright` 1 … 0 as the archer stands or tumbles */
+  step(m: THREE.Matrix4[], unit: number, dt: number, t: number, upright: number): void {
+    const { def, x, y, px, py, len } = this;
+    tmpV.copy(def.joints[0]!).applyMatrix4(m[def.root]!);
+    const rz = tmpV.z;
+    const jump = Math.hypot(tmpV.x - x[0]!, tmpV.y - y[0]!) > 90 * unit;
+    x[0] = tmpV.x;
+    y[0] = tmpV.y;
+    const restA = Math.atan2(-def.wind, def.gravity); // from straight down, − = behind the archer
+    if (!this.live || jump) {
+      for (let i = 1; i < x.length; i++) {
+        x[i] = px[i] = x[i - 1]! + Math.sin(restA) * len[i - 1]! * unit;
+        y[i] = py[i] = y[i - 1]! - Math.cos(restA) * len[i - 1]! * unit;
+      }
+      this.live = true;
+    }
+    const n = Math.min(4, Math.max(0, Math.round(dt * 60)));
+    const h = 1 / 60;
+    for (let k = 0; k < n; k++) {
+      const gust = 1 + 0.55 * Math.sin(t * 2.3 + def.first) + 0.35 * Math.sin(t * 5.1 + def.first * 2);
+      for (let i = 1; i < x.length; i++) {
+        const vx = (x[i]! - px[i]!) * 0.93;
+        const vy = (y[i]! - py[i]!) * 0.93;
+        px[i] = x[i]!;
+        py[i] = y[i]!;
+        const flutter = Math.sin(t * 7 - i * 1.4 + def.first) * 0.22;
+        x[i] = x[i]! + vx - def.wind * gust * unit * h * h;
+        y[i] = y[i]! + vy + (flutter * def.wind - def.gravity) * unit * h * h;
+      }
+      this.links(unit, upright);
+    }
+    if (n === 0) this.links(unit, upright);
+    for (let i = 0; i + 1 < x.length; i++) two(m[def.first + i]!, def.joints[i]!, def.joints[i + 1]!, x[i]!, y[i]!, rz, x[i + 1]!, y[i + 1]!, rz, unit);
   }
-  const seg = new Int8Array(names.length);
-  names.forEach((n, i) => (seg[i] = segOf(n)));
-  const at = (name: string): THREE.Vector3 => {
-    const i = index.get(name);
-    if (i === undefined) throw new Error(`rig: bone ${name} is missing`);
-    return new THREE.Vector3().setFromMatrixPosition(ref[i]!);
-  };
 
-  // --- meshes, their skeleton layouts and the bow / arrow landmarks
-  const meshes: MeshTemplate[] = [];
-  const skels: SkelDef[] = [];
-  let bowMesh: THREE.SkinnedMesh | null = null;
-  let bowSkel = 0;
-  root.traverse((o) => {
-    const mesh = o as THREE.SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
-    const material = Array.isArray(mesh.material) ? mesh.material[0]! : mesh.material;
-    const order = mesh.skeleton.bones.map((b) => {
-      const i = index.get(b.name.startsWith(PREFIX) ? b.name.slice(PREFIX.length) : b.name);
-      if (i === undefined) throw new Error(`rig: unknown bone ${b.name}`);
-      return i;
-    });
-    const inverses = mesh.skeleton.boneInverses;
-    let skel = skels.findIndex((s) => s.order.length === order.length && s.order.every((v, i) => v === order[i]) && s.inverses.every((m, i) => m.elements.every((e, k) => Math.abs(e - inverses[i]!.elements[k]!) < 1e-4)));
-    if (skel < 0) {
-      skel = skels.length;
-      skels.push({ order, inverses: inverses.map((m) => m.clone()) });
-    }
-    if (material.name === 'Bow_MAT') {
-      bowMesh = mesh;
-      bowSkel = skel;
-    }
-    // the model's own bow and arrow are a hair wide at phone size (gear.ts models chunky ones);
-    // the eyelash cards are not worth a transparent draw call
-    if (material.name === 'Bow_MAT' || material.name === 'Arrow_MAT' || material.name === 'phong1') return;
-    const cloth = material.name === 'Akai_MAT1';
-    if (cloth) mesh.geometry.setAttribute('aDye', dyeMask(mesh));
-    meshes.push({ geometry: mesh.geometry, material, bindMatrix: mesh.bindMatrix.clone(), skel, cloth });
-  });
-  if (!bowMesh) throw new Error('rig: bow mesh not found');
-  const bow: THREE.SkinnedMesh = bowMesh;
-
-  // the Mixamo bow's limb axis tells how the bow hand is turned in the clip
-  const iBow = index.get('Left_arch1')!;
-  const bowDef = skels[bowSkel]!;
-  const slotBow = bowDef.order.indexOf(iBow);
-  const toRef = new THREE.Matrix4().multiplyMatrices(ref[iBow]!, bowDef.inverses[slotBow]!).multiply(bow.bindMatrix);
-  const pos = bow.geometry.getAttribute('position');
-  const box = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute);
-  const size = box.getSize(new THREE.Vector3());
-  const axis = size.x > size.y && size.x > size.z ? 'x' : size.y > size.z ? 'y' : 'z';
-  const lo = new THREE.Vector3();
-  const hi = new THREE.Vector3();
-  let loV = Infinity;
-  let hiV = -Infinity;
-  for (let i = 0; i < pos.count; i++) {
-    tmpV.fromBufferAttribute(pos, i);
-    const v = tmpV[axis];
-    if (v < loV) {
-      loV = v;
-      lo.copy(tmpV);
-    }
-    if (v > hiV) {
-      hiV = v;
-      hi.copy(tmpV);
+  /**
+   * The links keep their length, and cloth never swings through the body of a standing archer. After
+   * every substep: put off to the end of a slow frame, the pull would throw the cloth upwards.
+   */
+  private links(unit: number, upright: number): void {
+    const { def, x, y, len } = this;
+    for (let i = 1; i < x.length; i++) {
+      let a = Math.atan2(x[i]! - x[i - 1]!, y[i - 1]! - y[i]!);
+      if (upright > 0.5) {
+        if (a > Math.PI / 2 + def.front) a -= Math.PI * 2;
+        a = Math.max(-2.7, Math.min(def.front, a));
+      }
+      const l = len[i - 1]! * unit;
+      x[i] = x[i - 1]! + Math.sin(a) * l;
+      y[i] = y[i - 1]! - Math.cos(a) * l;
     }
   }
-  lo.applyMatrix4(toRef);
-  hi.applyMatrix4(toRef);
-  const tipTop = lo.y > hi.y ? lo : hi;
-  const tipBottom = lo.y > hi.y ? hi : lo;
-
-  const hipF = at('LeftUpLeg');
-  const hipB = at('RightUpLeg');
-  const headBone = at('Head');
-  const headTop = at('HeadTop_End');
-  const eyes = at('LeftEye').add(at('RightEye')).multiplyScalar(0.5);
-  const sole = (ankle: THREE.Vector3, toe: THREE.Vector3): THREE.Vector3 => new THREE.Vector3(ankle.x + (toe.x - ankle.x) * 0.35, 0, ankle.z + (toe.z - ankle.z) * 0.35);
-  const p: RefPoints = {
-    pelvis: hipF.clone().add(hipB).multiplyScalar(0.5),
-    neck: at('Neck'),
-    neckEnd: headBone.clone(),
-    headBone,
-    armFT: at('LeftArm'),
-    armBT: at('RightArm'),
-    hipFT: hipF.clone(),
-    hipBT: hipB.clone(),
-    // the middle of the skull: halfway up, a little toward the face
-    headCentre: headBone.clone().lerp(headTop, 0.5).lerp(eyes, 0.25),
-    armF: at('LeftArm'),
-    elbowF: at('LeftForeArm'),
-    wristF: at('LeftHand'),
-    grip: at('Left_arch1'),
-    armB: at('RightArm'),
-    elbowB: at('RightForeArm'),
-    elbowBU: at('RightForeArm'),
-    wristB: at('RightHand'),
-    palm: at('RightHand').lerp(at('RightHandIndex1').lerp(at('RightHandMiddle1'), 0.5), 0.55),
-    pinch: at('RightHandIndex2').lerp(at('RightHandMiddle2'), 0.5),
-    hipF,
-    kneeF: at('LeftLeg'),
-    ankleF: at('LeftFoot'),
-    soleF: sole(at('LeftFoot'), at('LeftToeBase')),
-    hipB,
-    kneeB: at('RightLeg'),
-    ankleB: at('RightFoot'),
-    soleB: sole(at('RightFoot'), at('RightToeBase')),
-    bowAxis: Math.atan2(tipTop.y - tipBottom.y, tipTop.x - tipBottom.x),
-  };
-
-  // --- twist the torso toward the aim (three-quarter view) and turn the head to the camera
-  const spineAxis = p.neck.clone().sub(p.pelvis).normalize();
-  const twist = (k: number) => about(p.pelvis, spineAxis, RIG.hipTwist + (RIG.chestTwist - RIG.hipTwist) * k);
-  const twists: Record<string, THREE.Matrix4> = {
-    Hips: twist(0),
-    Spine: twist(0.35),
-    Spine1: twist(0.7),
-    Spine2: twist(1),
-    LeftShoulder: twist(1),
-    RightShoulder: twist(1),
-  };
-  // in the clip the string elbow points at the camera; the ragdoll's points back along the arrow,
-  // so the upper arm is re-aimed about the shoulder to lie nearer the view plane
-  twists.RightArm = about(p.armB, new THREE.Vector3(0, 1, 0), -RIG.elbowBack);
-  p.elbowBU.applyMatrix4(twists.RightArm);
-  const up = new THREE.Vector3(0, 1, 0);
-  const headTurn = about(p.headCentre, up, -RIG.headTurn);
-  const neckTurn = about(p.neck, up, -RIG.headTurn * 0.5);
-  const pre = ref.map((m, i) => {
-    const name = names[i]!;
-    const t = seg[i] === SEG.head ? headTurn : seg[i] === SEG.neck ? neckTurn : twists[name];
-    return t ? new THREE.Matrix4().multiplyMatrices(t, m) : m.clone();
-  });
-  // joints that hang off the twisted torso move with it
-  p.armFT.applyMatrix4(twists.LeftShoulder!);
-  p.armBT.applyMatrix4(twists.RightShoulder!);
-  p.hipFT.applyMatrix4(twists.Hips!);
-  p.hipBT.applyMatrix4(twists.Hips!);
-  p.neckEnd.applyMatrix4(neckTurn);
-  p.headBone.applyMatrix4(headTurn);
-  const bindInv = names.map((_, i) => skels[0]!.inverses[skels[0]!.order.indexOf(i)]!);
-  return { names, index, seg, pre, p, meshes, skels, bindInv };
 }
 
 export interface PoseInput {
@@ -381,160 +199,174 @@ export interface PoseInput {
   /** the simulation's aim angle and how much the bow obeys it (0 = it follows the forearm) */
   aim: number;
   aimed: number;
+  /** seconds since the last pose and a running clock (cloth) */
+  dt: number;
+  t: number;
 }
 
-/** One archer's skinned meshes and flat bone list. */
+const tmpV = new THREE.Vector3();
+const IDENTITY = new THREE.Matrix4();
+
+/** One archer: a body mesh and a face mesh on one flat list of bones. */
 export class ArcherRig {
   readonly group = new THREE.Group();
-  readonly bones: THREE.Bone[];
-  readonly meshes: THREE.SkinnedMesh[] = [];
+  readonly body: THREE.SkinnedMesh;
+  readonly face: THREE.SkinnedMesh;
   readonly uniforms: BodyUniforms = newBodyUniforms();
   /** results of the last `pose`, in the archer's own frame (metres, x mirrored so it faces +x) */
   readonly hand = { x: 0, y: 0, z: 0, angle: 0 };
   /** where the string hand's fingers are (the string and the arrow's nock go here) */
   readonly pinch = { x: 0, y: 0 };
-  /** metres per rig centimetre in the last pose */
-  unit = 0.01;
-  private readonly skeletons: THREE.Skeleton[];
-  private readonly materials: THREE.Material[] = [];
+  private readonly bones: THREE.Bone[] = [];
+  private readonly skeleton: THREE.Skeleton;
   private readonly m: THREE.Matrix4[] = [];
+  private readonly chains = CHAINS.map((d) => new Chain(d));
+  private lastFacing = 0;
 
-  constructor(private readonly kit: RigKit) {
-    this.bones = kit.names.map((name) => {
+  constructor(renderer: THREE.WebGLRenderer) {
+    const inverses: THREE.Matrix4[] = [];
+    for (let i = 0; i < SEG.count; i++) {
       const b = new THREE.Bone();
-      b.name = name;
       b.matrixAutoUpdate = false;
       b.matrixWorldAutoUpdate = false;
-      return b;
-    });
-    for (const b of this.bones) this.group.add(b);
-    this.skeletons = kit.skels.map((d) => new THREE.Skeleton(d.order.map((i) => this.bones[i]!), d.inverses));
-    for (const t of kit.meshes) {
-      const material = bodyMaterial(t.material, this.uniforms, t.cloth);
-      this.materials.push(material);
-      const mesh = new THREE.SkinnedMesh(t.geometry, material);
-      mesh.bind(this.skeletons[t.skel]!, t.bindMatrix);
-      mesh.frustumCulled = false;
-      mesh.castShadow = true;
-      mesh.receiveShadow = false;
-      this.meshes.push(mesh);
-      this.group.add(mesh);
+      this.bones.push(b);
+      this.group.add(b);
+      this.m.push(new THREE.Matrix4());
+      inverses.push(IDENTITY);
     }
-    for (let i = 0; i < SEG.count; i++) this.m.push(new THREE.Matrix4());
+    this.skeleton = new THREE.Skeleton(this.bones, inverses);
+    const material = archerMaterial(renderer, this.uniforms);
+    const mesh = (shadow: boolean): THREE.SkinnedMesh => {
+      const s = new THREE.SkinnedMesh(new THREE.BufferGeometry(), material);
+      s.bind(this.skeleton, IDENTITY);
+      s.frustumCulled = false;
+      s.castShadow = shadow;
+      this.group.add(s);
+      return s;
+    };
+    this.body = mesh(true);
+    this.face = mesh(false);
   }
 
-  /**
-   * Hang an accessory on a bone. It is authored around the T-pose in the model's own space
-   * (cm, x = the character's left, y = up, z = forward), exactly where it should sit on the
-   * unposed character, and from then on moves and stretches with that bone like skin does.
-   */
-  attach(bone: BoneName, obj: THREE.Object3D): void {
-    const i = this.kit.index.get(bone)!;
-    obj.updateMatrix();
-    obj.matrix.premultiply(this.kit.bindInv[i]!);
-    obj.matrixAutoUpdate = false;
-    this.bones[i]!.add(obj);
+  /** a puppet taken from the pool: its cloth starts at rest */
+  reset(): void {
+    for (const c of this.chains) c.reset();
   }
 
   dispose(): void {
-    for (const s of this.skeletons) s.dispose();
-    for (const m of this.materials) m.dispose();
+    this.skeleton.dispose();
+    (this.body.material as THREE.Material).dispose();
   }
 
-  /** Put every bone where the ragdoll says. */
+  /** Put every segment where the ragdoll says. */
   pose(inp: PoseInput): void {
-    const { kit, m } = this;
-    const p = kit.p;
+    const m = this.m;
     const f = inp.facing >= 0 ? 1 : -1;
-    const unit = (RIG.unit * inp.scale) / PX_PER_M; // metres per rig cm
-    this.unit = unit;
+    const u = inp.scale / PX_PER_M; // metres per model px
+    const back = -BOW_PLANE * u;
     // points in the archer's own frame: metres, x mirrored so it always faces +x
     const X = (i: number): number => f * sx(inp.x[i]!);
     const Y = (i: number): number => sy(inp.y[i]!);
 
-    // --- torso: pelvis → neck
-    const tT = unit * RIG.thickTorso;
-    const neckZ = -unit * RIG.bowPlane;
-    two(m[SEG.torso]!, p.pelvis, p.neck, X(PT.pelvis), Y(PT.pelvis), neckZ - tT * (p.neck.z - p.pelvis.z), X(PT.neck), Y(PT.neck), neckZ, tT, tT);
     const torso = m[SEG.torso]!;
+    two(torso, R.pelvis, R.neck, X(PT.pelvis), Y(PT.pelvis), back, X(PT.neck), Y(PT.neck), back, u);
+    const nod = Math.atan2(Y(PT.head) - Y(PT.neck), X(PT.head) - X(PT.neck)) - Math.atan2(R.head.y - R.neck.y, R.head.x - R.neck.x);
+    rigid(m[SEG.head]!, R.head, X(PT.head), Y(PT.head), back, nod, u);
+    m[SEG.neck]!.copy(m[SEG.head]!);
 
-    // --- head (rigid, scaled, centred on the head point) and the neck up to it
-    const hs = unit * RIG.head;
-    const headTilt = Math.atan2(Y(PT.head) - Y(PT.neck), X(PT.head) - X(PT.neck)) - Math.atan2(p.headCentre.y - p.neck.y, p.headCentre.x - p.neck.x);
-    rigid(m[SEG.head]!, p.headCentre, X(PT.head), Y(PT.head), neckZ + unit * RIG.thickNeck * (p.headCentre.z - p.neck.z), headTilt, hs);
-    tmpV.copy(p.headBone).applyMatrix4(m[SEG.head]!);
-    two(m[SEG.neck]!, p.neck, p.neckEnd, X(PT.neck), Y(PT.neck), neckZ, tmpV.x, tmpV.y, tmpV.z, unit * RIG.thickNeck, unit * RIG.thickNeck);
-
-    // --- string arm: the palm sits on the hand point, in the bow's plane
-    const tA = unit * RIG.thickArm;
-    const hand = unit * RIG.hand;
-    tmpV.copy(p.armFT).applyMatrix4(torso);
-    const sFx = tmpV.x;
-    const sFy = tmpV.y;
-    const sFz = tmpV.z;
-    // the bow arm reaches from the far shoulder into the bow's plane
-    const gripZ = 0;
-    const eFz = sFz * 0.45;
-    tmpV.copy(p.armBT).applyMatrix4(torso);
-    const sBx = tmpV.x;
-    const sBy = tmpV.y;
-    const sBz = tmpV.z;
-    const eBz = sBz + tA * (p.elbowBU.z - p.armB.z);
-    two(m[SEG.armB]!, p.armB, p.elbowBU, sBx, sBy, sBz, X(PT.elbowB), Y(PT.elbowB), eBz, tA, tA);
-    const foreB = Math.atan2(Y(PT.handB) - Y(PT.elbowB), X(PT.handB) - X(PT.elbowB));
-    rigid(m[SEG.handB]!, p.palm, X(PT.handB), Y(PT.handB), gripZ + unit * 2, foreB - Math.atan2(p.palm.y - p.elbowB.y, p.palm.x - p.elbowB.x), hand);
-    tmpV.copy(p.wristB).applyMatrix4(m[SEG.handB]!);
-    two(m[SEG.foreB]!, p.elbowB, p.wristB, X(PT.elbowB), Y(PT.elbowB), eBz, tmpV.x, tmpV.y, tmpV.z, tA, tA);
-    tmpV.copy(p.pinch).applyMatrix4(m[SEG.handB]!);
-    this.pinch.x = tmpV.x;
-    this.pinch.y = tmpV.y;
-
-    // --- bow arm: shoulder (on the torso) → elbow → wrist. The fist (and so the bow) is square
-    // to the forearm, flopping with it; while the string is drawn it squares up to the true aim
-    two(m[SEG.armF]!, p.armF, p.elbowF, sFx, sFy, sFz, X(PT.elbowF), Y(PT.elbowF), eFz, tA, tA);
-    const foreF = Math.atan2(Y(PT.handF) - Y(PT.elbowF), X(PT.handF) - X(PT.elbowF));
     const aim = Math.atan2(-Math.sin(inp.aim), f * Math.cos(inp.aim));
-    const bowAngle = foreF + wrap(aim - foreF) * inp.aimed;
-    rigid(m[SEG.handF]!, p.grip, X(PT.handF), Y(PT.handF), gripZ, bowAngle + Math.PI / 2 - p.bowAxis, hand);
-    tmpV.copy(p.wristF).applyMatrix4(m[SEG.handF]!);
-    two(m[SEG.foreF]!, p.elbowF, p.wristF, X(PT.elbowF), Y(PT.elbowF), eFz, tmpV.x, tmpV.y, tmpV.z, tA, tA);
-    this.hand.x = X(PT.handF);
-    this.hand.y = Y(PT.handF);
-    this.hand.z = gripZ;
-    this.hand.angle = bowAngle;
+    const limp = 1 - inp.flat;
 
-    // --- legs: hip (on the torso) → knee → ankle; the foot is rigid on the foot point
-    const tL = unit * RIG.thickLeg;
-    this.leg(SEG.thighF, p.hipFT, p.hipF, p.kneeF, p.ankleF, p.soleF, X(PT.kneeF), Y(PT.kneeF), X(PT.footF), Y(PT.footF), tL, inp.flat, unit);
-    this.leg(SEG.thighB, p.hipBT, p.hipB, p.kneeB, p.ankleB, p.soleB, X(PT.kneeB), Y(PT.kneeB), X(PT.footB), Y(PT.footB), tL, inp.flat, unit);
+    // --- bow arm: shoulder → elbow → fist, which squares up to the true aim while the string is drawn
+    {
+      const hx = X(PT.handF);
+      const hy = Y(PT.handF);
+      tmpV.copy(R.armF).applyMatrix4(torso);
+      const ax = tmpV.x;
+      const ay = tmpV.y;
+      const az = tmpV.z;
+      const e = elbow(ax, ay, hx, hy, u, X(PT.elbowF), Y(PT.elbowF), limp);
+      const ez = az * 0.45;
+      two(m[SEG.armF]!, R.armF, R.elbowF, ax, ay, az, e.x, e.y, ez, u);
+      const fore = Math.atan2(hy - e.y, hx - e.x);
+      const bow = fore + wrap(aim - fore) * inp.aimed;
+      two(m[SEG.foreF]!, R.elbowF, R.handF, e.x, e.y, ez, hx, hy, 0, u);
+      rigid(m[SEG.handF]!, R.handF, hx, hy, 0, bow, u);
+      rigid(m[SEG.padF]!, R.armF, ax, ay, az, wrap(Math.atan2(e.y - ay, e.x - ax)) * 0.4, u);
+      this.hand.x = hx;
+      this.hand.y = hy;
+      this.hand.angle = bow;
+    }
+    // --- string arm: drawn, its elbow goes straight back along the arrow
+    {
+      const hx = X(PT.handB);
+      const hy = Y(PT.handB);
+      tmpV.copy(R.armB).applyMatrix4(torso);
+      const ax = tmpV.x;
+      const ay = tmpV.y;
+      const az = tmpV.z;
+      const e = elbow(ax, ay, hx, hy, u, X(PT.elbowB), Y(PT.elbowB), limp);
+      const k = inp.aimed;
+      const ex = e.x + (hx - Math.cos(aim) * FORE * 0.95 * u - e.x) * k;
+      const ey = e.y + (hy - Math.sin(aim) * FORE * 0.95 * u + 3 * u - e.y) * k;
+      const ez = 3 * u;
+      two(m[SEG.armB]!, R.armB, R.elbowB, ax, ay, az, ex, ey, ez, u);
+      const fore = Math.atan2(hy - ey, hx - ex);
+      two(m[SEG.foreB]!, R.elbowB, R.handB, ex, ey, ez, hx, hy, 2 * u, u);
+      rigid(m[SEG.handB]!, R.handB, hx, hy, 2 * u, fore - Math.PI, u);
+      rigid(m[SEG.padB]!, R.armB, ax, ay, az, wrap(Math.atan2(ey - ay, ex - ax) - Math.PI) * 0.4, u);
+      this.pinch.x = hx + Math.cos(fore) * FINGERS * u;
+      this.pinch.y = hy + Math.sin(fore) * FINGERS * u;
+    }
+    this.leg(SEG.thighF, R.hipF, R.kneeF, R.ankleF, R.soleF, X(PT.kneeF), Y(PT.kneeF), X(PT.footF), Y(PT.footF), limp, u);
+    this.leg(SEG.thighB, R.hipB, R.kneeB, R.ankleB, R.soleB, X(PT.kneeB), Y(PT.kneeB), X(PT.footB), Y(PT.footB), limp, u);
 
-    // --- bones: segment map × reference matrix, mirrored for facing −1
-    const seg = kit.seg;
-    const pre = kit.pre;
-    for (let i = 0; i < this.bones.length; i++) {
+    if (f !== this.lastFacing) this.reset();
+    this.lastFacing = f;
+    for (const c of this.chains) c.step(m, u, inp.dt, inp.t, inp.flat);
+
+    for (let i = 0; i < SEG.count; i++) {
       const w = this.bones[i]!.matrixWorld;
-      w.multiplyMatrices(m[seg[i]!]!, pre[i]!);
+      w.copy(m[i]!);
       if (f < 0) mirror(w);
     }
     this.group.scale.x = f; // tells the renderer the winding is flipped
   }
 
-  private leg(thigh: number, hipT: THREE.Vector3, hip: THREE.Vector3, knee: THREE.Vector3, ankle: THREE.Vector3, sole: THREE.Vector3, kx: number, ky: number, fx: number, fy: number, tL: number, flat: number, unit: number): void {
+  private leg(thigh: number, hip: THREE.Vector3, knee: THREE.Vector3, ankle: THREE.Vector3, sole: THREE.Vector3, kx: number, ky: number, fx: number, fy: number, limp: number, u: number): void {
     const m = this.m;
-    tmpV.copy(hipT).applyMatrix4(m[SEG.torso]!);
-    const hx = tmpV.x;
-    const hy = tmpV.y;
-    const hz = tmpV.z;
-    const kz = hz + tL * (knee.z - hip.z);
-    two(m[thigh]!, hip, knee, hx, hy, hz, kx, ky, kz, tL, tL);
-    const limp = Math.atan2(fy - ky, fx - kx) - Math.atan2(sole.y - knee.y, sole.x - knee.x);
-    rigid(m[thigh + 2]!, sole, fx, fy, kz + tL * (sole.z - knee.z), wrap(limp) * (1 - flat), unit * RIG.foot);
+    tmpV.copy(hip).applyMatrix4(m[SEG.torso]!);
+    const z = tmpV.z;
+    two(m[thigh]!, hip, knee, tmpV.x, tmpV.y, z, kx, ky, z, u);
+    rigid(m[thigh + 2]!, sole, fx, fy, z, wrap(Math.atan2(fy - ky, fx - kx) + Math.PI / 2) * limp, u);
     tmpV.copy(ankle).applyMatrix4(m[thigh + 2]!);
-    two(m[thigh + 1]!, knee, ankle, kx, ky, kz, tmpV.x, tmpV.y, tmpV.z, tL, tL);
+    two(m[thigh + 1]!, knee, ankle, kx, ky, z, tmpV.x, tmpV.y, z, u);
   }
 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+const elbowAt = { x: 0, y: 0 };
+
+/**
+ * Where an arm of fixed lengths bends between the shoulder and the hand: down and back on a standing
+ * archer; as `limp` grows, to whichever side the ragdoll's own elbow lies.
+ */
+function elbow(ax: number, ay: number, hx: number, hy: number, u: number, sxE: number, syE: number, limp: number): { x: number; y: number } {
+  const la = UPPER * u;
+  const lb = FORE * u;
+  const dx = hx - ax;
+  const dy = hy - ay;
+  const d = Math.max(1e-5, Math.hypot(dx, dy));
+  const nx = -dy / d;
+  const ny = dx / d;
+  const along = d >= la + lb ? (d * la) / (la + lb) : Math.max(-la, Math.min(la, (d * d + la * la - lb * lb) / (2 * d)));
+  const h = Math.sqrt(Math.max(0, la * la - along * along)) * (d >= la + lb ? 0 : 1);
+  const own = Math.max(-1, Math.min(1, ((sxE - ax) * nx + (syE - ay) * ny) / (4 * u)));
+  const side = -1 + (own + 1) * limp;
+  elbowAt.x = ax + (dx / d) * along + nx * h * side;
+  elbowAt.y = ay + (dy / d) * along + ny * h * side;
+  return elbowAt;
+}
 
 function mirror(w: THREE.Matrix4): void {
   const e = w.elements;
@@ -545,10 +377,10 @@ function mirror(w: THREE.Matrix4): void {
 }
 
 /**
- * The map of a two-joint segment: reference joints a → b land exactly on A → B. In the view
- * plane it rotates and stretches along the bone; `t` is the thickness across it, `tz` in depth.
+ * The map of a two-joint segment: reference joints a → b land exactly on A → B. In the view plane
+ * it turns and stretches along the bone; `t` is the scale across it and in depth.
  */
-function two(out: THREE.Matrix4, a: THREE.Vector3, b: THREE.Vector3, Ax: number, Ay: number, Az: number, Bx: number, By: number, Bz: number, t: number, tz: number): void {
+function two(out: THREE.Matrix4, a: THREE.Vector3, b: THREE.Vector3, Ax: number, Ay: number, Az: number, Bx: number, By: number, Bz: number, t: number): void {
   const rx = b.x - a.x;
   const ry = b.y - a.y;
   const lr = Math.hypot(rx, ry) || 1e-6;
@@ -566,13 +398,13 @@ function two(out: THREE.Matrix4, a: THREE.Vector3, b: THREE.Vector3, Ax: number,
   const m10 = s1 * k * c0 - c1 * t * s0;
   const m11 = s1 * k * s0 + c1 * t * c0;
   // shear in depth so B's z is met exactly
-  const sh = (Bz - Az - tz * (b.z - a.z)) / lr;
+  const sh = (Bz - Az - t * (b.z - a.z)) / lr;
   const m20 = sh * c0;
   const m21 = sh * s0;
   out.set(
     m00, m01, 0, Ax - (m00 * a.x + m01 * a.y),
     m10, m11, 0, Ay - (m10 * a.x + m11 * a.y),
-    m20, m21, tz, Az - (m20 * a.x + m21 * a.y + tz * a.z),
+    m20, m21, t, Az - (m20 * a.x + m21 * a.y + t * a.z),
     0, 0, 0, 1,
   );
 }

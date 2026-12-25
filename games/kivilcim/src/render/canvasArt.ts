@@ -38,7 +38,7 @@ export function ensureCanvasArt(scene: Phaser.Scene): void {
   make('vignette', 180, 320, (c) => {
     const g = c.createRadialGradient(90, 170, 60, 90, 170, 210);
     g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(10,0,30,0.55)');
+    g.addColorStop(1, 'rgba(10,0,30,0.5)');
     c.fillStyle = g;
     c.fillRect(0, 0, 180, 320);
   });
@@ -96,29 +96,13 @@ export function ensureCanvasArt(scene: Phaser.Scene): void {
 
   make('hud-shade', 4, 320, (c) => {
     const g = c.createLinearGradient(0, 0, 0, 320);
-    g.addColorStop(0, 'rgba(14,4,32,0.86)');
-    g.addColorStop(0.62, 'rgba(14,4,32,0.6)');
-    g.addColorStop(1, 'rgba(14,4,32,0)');
+    g.addColorStop(0, 'rgba(20,6,34,0.88)');
+    g.addColorStop(0.62, 'rgba(20,6,34,0.6)');
+    g.addColorStop(1, 'rgba(20,6,34,0)');
     c.fillStyle = g;
     c.fillRect(0, 0, 4, 320);
   });
 
-  // Rounded card used by menus.
-  make('card', 128, 128, (c) => {
-    c.fillStyle = 'rgba(255,255,255,1)';
-    roundRect(c, 4, 4, 120, 120, 28);
-    c.fill();
-  });
-}
-
-export function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  c.beginPath();
-  c.moveTo(x + r, y);
-  c.arcTo(x + w, y, x + w, y + h, r);
-  c.arcTo(x + w, y + h, x, y + h, r);
-  c.arcTo(x, y + h, x, y, r);
-  c.arcTo(x, y, x + w, y, r);
-  c.closePath();
 }
 
 export function css(color: number, alpha = 1): string {

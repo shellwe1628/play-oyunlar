@@ -16,6 +16,9 @@ interface Actor {
   k: number;
 }
 
+/** How much lighter than its own dark a layer's sky is painted: the dig is open to the day. */
+const DAYLIGHT = 0.08;
+
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 
 /** Per-layer tints for actors reused across layers. */
@@ -373,10 +376,11 @@ export class Scenery {
     const L = at(LAYERS, layer);
     const s = this.site;
     const g = this.scene.add.graphics();
-    g.fillStyle(L.sky, 1).fillRect(0, 0, width, height);
+    const sky = shade(L.sky, DAYLIGHT);
+    g.fillStyle(sky, 1).fillRect(0, 0, width, height);
     // vertical light-to-dark gradient over the site
-    const top = layer === 3 || layer === 9 ? shade(L.sky, 0.18) : layer === 5 ? shade(L.sky, 0.22) : layer === 10 ? 0x0c1a32 : layer === 12 ? 0x1a0a30 : shade(L.sky, 0.08);
-    const bottom = layer === 2 ? shade(0x5a2a10, -0.2) : layer === 8 ? 0x6a1a08 : layer === 10 ? 0x000000 : layer === 11 ? 0x2a1a20 : layer === 12 ? 0x2a0a3a : shade(L.sky, -0.25);
+    const top = layer === 10 ? 0x1c3a66 : layer === 11 ? 0x2a2550 : layer === 12 ? 0x4a2470 : shade(sky, layer === 3 || layer === 9 || layer === 5 ? 0.22 : 0.14);
+    const bottom = layer === 2 ? 0x8a4a22 : layer === 8 ? 0x9a3214 : layer === 10 ? 0x0a1830 : layer === 11 ? 0x4a3038 : layer === 12 ? 0x5a2470 : shade(sky, -0.18);
     for (let i = 0; i < 24; i++) {
       const t = i / 23;
       const c = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.ValueToColor(top), Phaser.Display.Color.ValueToColor(bottom), 23, i);
@@ -388,7 +392,7 @@ export class Scenery {
       pts.push(new Phaser.Math.Vector2(width, y + 34), new Phaser.Math.Vector2(0, y + 34));
       g.fillStyle(color, alpha).fillPoints(pts, true);
     };
-    for (let i = 0; i < 8; i++) band(s.top + 20 + i * ((s.bottom - s.top) / 8), at(L.bands, i % L.bands.length), 0.12);
+    for (let i = 0; i < 8; i++) band(s.top + 20 + i * ((s.bottom - s.top) / 8), at(L.bands, i % L.bands.length), 0.2);
 
     if (layer === 0) {
       // roots reaching down the walls, pebbles, grass at the top edge
@@ -451,9 +455,8 @@ export class Scenery {
       }
       for (let i = 0; i < 8; i++) g.fillStyle(i % 2 ? 0x8a3a5a : 0xc06a8a, 0.45).fillCircle(this.sideX(), s.bottom - rnd(20, 60), rnd(10, 20));
     }
-    // the dig pit and a dark band behind the HUD so readouts stay the most readable thing
-    g.fillStyle(PALETTE.dirtDark, 0.45).fillRoundedRect(s.left + 14, s.top - 10, s.right - s.left - 28, s.bottom - s.top + 20, 30);
-    g.fillStyle(0x000000, 0.45).fillRect(0, 0, width, s.top - 16);
+    // the dig pit: a touch of shade, so the block stands out (the HUD has its own frame)
+    g.fillStyle(PALETTE.shadow, 0.16).fillRoundedRect(s.left + 14, s.top - 10, s.right - s.left - 28, s.bottom - s.top + 20, 30);
     g.generateTexture(key, width, height);
     g.destroy();
   }

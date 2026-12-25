@@ -32,8 +32,8 @@ export type TrailStyleId =
   | 'nova'
   | 'vortex';
 
-/** How an earned trail is unlocked (never sold). */
-export type TrailUnlock = { rank: number } | { achievement: string };
+/** How an earned trail is unlocked (never sold). `calendar`: day 7 of the weekly gifts (calendar.ts). */
+export type TrailUnlock = { rank: number } | { achievement: string } | { calendar: true; achievement?: undefined };
 
 export interface TrailSkin {
   id: string;
@@ -96,6 +96,7 @@ export const TRAILS: readonly TrailSkin[] = [
   { id: 'flawless', tier: 'earned', price: 0, style: 'glitter', head: 0xffffff, tail: 0xb8f0ff, unlock: { achievement: 'clean5' } },
   { id: 'voidwalker', tier: 'earned', price: 0, style: 'galaxy', head: 0xd0b8ff, tail: 0x24124f, unlock: { achievement: 'world4' } },
   { id: 'maelstrom', tier: 'earned', price: 0, style: 'vortex', head: 0xc8fbff, tail: 0xff5fa8, unlock: { achievement: 'world5' } },
+  { id: 'seventh', tier: 'earned', price: 0, style: 'helix', head: 0xfff1c2, tail: 0x3fd6c0, unlock: { calendar: true } },
 ];
 
 /** Trails a style animates its spark colour with (top tier). */

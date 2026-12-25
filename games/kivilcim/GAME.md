@@ -17,7 +17,7 @@ build has failed, whatever the tests say.
 
 ## Pitch
 
-A spark races up a neon shaft. Hold to veer right, let go to veer left. Thread the
+A spark races up a glowing shaft. Hold to veer right, let go to veer left. Thread the
 zigzag, grab the gems, do not touch the walls.
 
 ## Core loop
@@ -90,6 +90,33 @@ minimum reaction window in milliseconds per level, and those two numbers get
 strictly harder from level 1 to level 10; all three gems of every level are
 reachable on a finishing run; endless segments never produce an impossible join at
 any speed over a large seeded sample.
+
+## Live race
+
+Two sparks in the same shaft at the same moment, over the internet or against the computer; whoever
+gets higher takes the round, two rounds win (five at most, with ties). The race itself (server,
+referee, pairing, rooms, names) is `@oyun/core/table` and `racer`; its numbers are
+`RACES.kivilcim` in core.
+
+- **Fair by construction** (`src/sim/versus.ts`): both build the shaft from the round's seed,
+  straight (no view twists), without gems, with the same power-up levels. No continue, ad, record,
+  quest or gem comes from a race; the save keeps only `versus: { played, won }`. Whoever changes the
+  shaft, the kit or the sim raises `RACES.kivilcim.version`, so that old and new apps never meet.
+- **Lobby** (`src/scenes/VersusScene.ts`): draws the table's pages. Without a server address
+  (`VITE_OYUN_ONLINE`; web builds also take `?server=ws://…`) only the computer's page exists.
+- **In the shaft** (`src/scenes/duel.ts`, mode `versus` of the game scene): the race clock starts
+  every round, 3-2-1 after the two banners; a finger already down counts. The rival is a rose wisp
+  at its real height, drawn about a quarter of a second in the past from five samples a second
+  (`src/sim/foe.ts` finds the corner between two of them), under the hazards and fading beside the
+  player; off the screen it is a tag with its distance. Where one of the two crashes hangs a string
+  of flags: the line to pass. Whoever is out watches the other.
+- **No pause over the line.** The app in the background keeps its place in the shaft; back in it the
+  run waits for a finger, 2.5 s at most. Against the computer the pause menu stops the clock.
+  Giving up asks first, below the spark, while the climb goes on.
+- **The computer** (`src/sim/bot.ts`) flies the same shaft through the human model: it sees late and
+  lands its turns off the mark, more so on the easier levels, and so crashes where people do. Its
+  line is planned in slices of half a second of flight, ahead of time. Over 100 seeds the middle
+  height is about 135, 276, 430 and 1150 m.
 
 ## Test hook
 
@@ -213,7 +240,7 @@ generated beat.
   reward ladder 5/6/7/8/10/12/20 then 12.
 - **Save v3** with a v2 → v3 migration (levels, gems, skins, records kept; finish and gem stars
   derived; tested).
-- **Polish round** (presentation only; sim, levels, timing and save untouched). Shared helpers in
+- **Polish round** (superseded in look by "Look: a fireworks maker's night" below; presentation only; sim, levels, timing and save untouched). Shared helpers in
   `src/render/menuFx.ts`: a neon wipe between scenes (140 ms out, the time the old black fade
   took; the slab slides off in the next scene), drifting motes behind the menus, press squash/pop
   for cards, tabs and tiles, staggered entrances, count-ups, and award chips (feats, new trails,
@@ -313,6 +340,135 @@ generated beat.
   - **Save**: still version 3. `normalize` grows `levels` from 40 to 50 and adds the dive
     fields; a 40-level save with the last boss beaten is moved from `unlocked` 40 to 41 (it
     could not say so before). Tested with a literal save from the 40-level build.
+
+### Power-ups (Endless and Dive only)
+`sim/powers.ts`. A power-up hangs beside the centre of the standard port, 60 px below a segment
+join, so it can always be flown through on a clean line (solver test: 8 px clearance, 100 ms
+inputs). The first comes at the first fitting join above 200 m, then one about every 800 m (at
+least 350 m apart), never the same one twice in a row. They are drawn from their own rng stream
+after the shaft is built: a seed's walls, bars and gems are what they were before power-ups
+existed (fingerprints of the old generator are in the tests). Levels 1-50 and the daily shaft
+never have them.
+- **Shield**: takes one hit, then the spark is safe for 1 s (1.3 / 1.6 / 2 s upgraded): it slides
+  along walls and passes through blocks and bars, and the safe moment never ends inside a hazard.
+  Only one is held; a second one pays 2 gems.
+- **Magnet**: 8 s (9.5 / 11 / 13), takes gems within 230 px (260 / 300 / 340). Laid only where at
+  least two gems hang on the next 450 m.
+- **Slow time**: 4 s (5 / 6 / 7) at 0.6 speed, eased in over 0.25 s and out over 0.6 s. Climb,
+  sideways speed and the clock of the moving bars slow down together, so the 45 degree line and
+  every bar's place at every height stay the same. It prefers the join before a needle or a rhythm
+  run.
+- Upgrades: shield 25 / 60 / 120 gems, magnet 15 / 40 / 80, slow time 20 / 50 / 100 (510 in all).
+
+Measured with the human model (24 seeds x 12 attempts, comfort line, `powers.human.test.ts`),
+median endless height without powers, with them, fully upgraded:
+
+| timing noise | none | powers | upgraded | powers per run | gems per run |
+|---|---|---|---|---|---|
+| 40 ms | 4391 m | 5245 m (+19 %) | 5467 m (+25 %) | 3.7 | 1.2 -> 3.6 |
+| 60 ms | 2599 m | 3168 m (+22 %) | 3444 m (+33 %) | 2.1 | 0.6 -> 1.7 |
+
+### Weekly gifts
+`sim/calendar.ts` on core's `weekly.ts`: 5, 6, 8, 10, 12, 15 gems, and on day 7 the trail "Seventh
+Day" (index 23), which comes from nowhere else; a player who has it gets 40 gems. A missed day
+costs nothing; a clock turned back pays nothing.
+
+### Ghost race (1.2)
+
+Your own best attempt flies beside you. The climb does not depend on the input, so a ghost is
+about line and distance: it is always drawn at the spark's height (in Endless slow time bends
+ticks against height, so height is the only clock both share), and passing it means flying higher
+than it died.
+
+- `src/sim/ghost.ts` (pure): `GhostRecorder` keeps the input of every tick as run lengths;
+  `encodeGhost` / `decodeGhost` one short string (about 200 characters for a finished level, at most
+  1600; at most 6000 for a daily, Endless or Dive run; ten minutes at most, else not kept);
+  `replayGhost` flies it through a second `RunSim` once, when the shaft is loaded or a run ends (3 to
+  7 ms for a whole level on the build machine), and keeps x by height: no second sim during a run.
+- **Which attempt**: until a level is finished, the furthest. Then the best finished run: more gems,
+  then fewer near misses. Every finish takes the same time, so what is left to beat are the gem and
+  the clean star, and that is the line worth following. A finished ghost is never "passed"; a
+  finish better than it gets the chip "Better than your ghost!". Equal runs change nothing.
+- **Exact or gone**: a ghost carries `trackPrint`, a hash of everything a run can touch plus the
+  sim's own numbers, and its end. Another print, or a replay that does not end on the same tick, in
+  the same place, in the same way, drops it. So a changed level loses its ghost; if `RunSim`'s rules
+  change without a number changing, raise the first entry of `RULES`. A run that used a continue
+  is not recorded (`spoil`); a pause changes nothing (no ticks run); power-ups and upgrades replay
+  because the upgrade levels are kept with the run; view twists are only drawn.
+- **Daily**: today's best. **Endless, Dive**: a retry has always flown the same shaft, so the best
+  attempt in this shaft is the ghost there. The record run is kept with its seed: "Race my best" on
+  the ready screen loads that shaft with its ghost, "New shaft" goes back. The record height hangs in
+  the shaft as a string of paper flags with a tag on the wall (`render/Bunting.ts`), in the daily too.
+- **Look** (`render/GhostView.ts`): a wisp of cold smoke, ash, matte, no glow, under every hazard
+  that moves or glows; it draws itself in beside walls and spikes and fades where it flies the
+  player's own line. Passed, it flares up in sparks and its smoke burns away behind the spark; a
+  banner in the top band ("PAST YOUR GHOST!", or "PAST YOUR BEST!" when it was the record), a chime
+  and a buzz. An explanation banner (gate, twist, mechanic) is read out first.
+- The switch is the ghost button over the bench (on at first; `ghost` in the save). Runs are
+  recorded either way. `scenes/rivals.ts` holds all of it for the scene.
+
+### Challenge a friend (1.2)
+
+`@oyun/core/pure` carries `{game, mode, seed, score}` in a link. This game's modes (`src/sim/dare.ts`),
+never to be reused: **0 Endless**, **1 Dive**; score = height in metres as shown. Every Endless and
+Dive seed goes through `challengeSeed`, so every run can be sent.
+
+- The death card of both modes has "Challenge" where a level has "Continue": the share sheet, or the
+  link on the clipboard and a toast.
+- A link shows a card at the title (`render/DareCard.ts`), never over a run; opened elsewhere, a toast
+  says that it waits. Play flies that seed even while the mode is locked (only this once: the tile
+  stays locked), with the friend's height as rose and cream flags and the end of the HUD fuse. The
+  death card says beaten, a tie or how much was missing. Retry flies it again; home ends it.
+- It counts as a normal run (same rules, same record, quests and gems picked up in the shaft).
+  Nothing reads the number in the link except the line, the fuse and the result: a code can be
+  forged. No names, no free text.
+
+### Save
+Still version 3: `power` (three upgrade levels), `week` (last day claimed, gifts claimed) and
+`ghost` (the ghost switch, on) are added by `normalize`, tested with literal old saves. The ghosts
+have a store of their own (`src/ghosts.ts`, key `oyun:kivilcim:ghosts`, version 1): the save is
+written several times a run and stays small, and a damaged ghost store can never cost progress.
+What is not a ghost in it becomes none, the rest is kept.
+
+### Look: a fireworks maker's night
+One light source runs through every screen: the hot thing is the thing to press, everything else is
+cool, dark and matte. Colours live in `src/textures.ts` (`HEAT`, plus the shaft `PALETTES`, which did
+not change).
+- **Materials** (`src/render/material.ts`, drawn once on canvas, then cached textures): red-hot tubes
+  with brass-ruled paper collars (primary buttons, chosen tabs), cold rolled paper (secondary),
+  scooped firework labels (sheets), black-powder grain over all of it. Accents are the ember-gold
+  family; one cool colour, the gems. A world's colour appears in its shaft and as its printed paper
+  (`printedPaper`: level cards, bands of the ready and finish cards), nowhere as an outline.
+- **Fuses** (`src/render/fuse.ts`): every progress bar is a cord that burns to a live spark (HUD,
+  quests, rank, death card, level cards, upgrade steps); dividers are cold cord; one runs round PLAY.
+- **Type**: Shrikhand for names and big numbers, Barlow Semi Condensed for everything read (both OFL,
+  latin and latin-ext subsets, licences in `src/fonts/`). No middle dots, stars or gems as glyphs.
+- **Layers**: the vignette is at depth 9, over the shaft and under the spark, HUD and menus, so it
+  never greys a text. The HUD shade does not touch the rows the player steers by.
+- **Title**: rank on the left, quests, ranking, vibration, sound as one group on the right; weekly
+  gifts and the small Privacy link above the ends of the bench. The boss's eye waits for the run.
+- **Contrast** wall against corridor, same frame of the same run, old look -> this look: the mean
+  ratio is higher on all 20 palettes or equal (2.5-9.0 : 1). Light beams drift at random behind the
+  shafts of levels 8 and 9, so those two are the average of five moments (4.24 -> 4.25, 6.69 -> 6.87).
+  The bright edge line against the wall gained on all 20 (12.5-16.0 -> 14.4-16.4 : 1).
+
+### Motion
+Everything here is drawing only; nothing delays a press. With reduced motion things appear in place,
+bursts shrink to a couple of sparks and nothing loops.
+- **Title**: the sign drops in cold (300 ms), a spark flies along it and lights the letters (560 ms),
+  PLAY, the ring, the bench and its cards follow within 400 ms. Idle: three fuses burn on loops, one
+  runs round PLAY, the ring turns, embers drift.
+- **Between screens**: a sheet burns away along its edge (`wipeTo` / `wipeIn`). Lists arrive in 30-50 ms
+  steps. Buttons sink 100-160 ms and throw sparks (`src/render/sparks.ts`, a pool of 72).
+- **Death**: shatter, then a sheet burnt off at both edges; the fuse runs to how far you got (300 ms).
+  Retry lock is still 260 ms. **Finish**: printed band, stars stamped down 130 ms apart with sparks,
+  gems fly into the counter. Quest and weekly gems fly to the purse.
+- **Powers** (`src/render/PowerView.ts`, plain data in, see its header): in the shaft a brass-rimmed
+  paper shell with a gold sign; taken, the sign flies to the HUD tin, whose ring burns down and blinks
+  in the last quarter. Shield: a thin ring round the spark, breaks into nine arcs with a 60 ms stop,
+  then blinks while it still guards. Magnet: dashed rings close in from its reach, gems streak to the
+  spark in 150 ms. Slow time: the rim of the screen turns deep blue, the corridor keeps its colours.
+- **Weekly gifts** (`src/render/WeekCard.ts`): seven packets, today's is hot, day 7 shows its trail.
 
 ### Tuning numbers
 

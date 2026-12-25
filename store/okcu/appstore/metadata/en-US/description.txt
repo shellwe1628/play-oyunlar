@@ -8,7 +8,6 @@ HOW IT PLAYS
 • Arrows really fly: they arc, stick where they land and shove what they hit.
 • Where you hit matters: the head knocks an archer out, a leg hit can topple them off the ledge.
 • Rival archers shoot back, and they aim well. Shoot the apples that drift by to heal.
-• Every archer is a 3D character on a ragdoll: a hit shoves them, a knockout sends them flying.
 • Three camera angles, Side, Angled and Low: the camera button in play switches between them.
 
 NINE CHAPTERS
@@ -16,11 +15,18 @@ NINE CHAPTERS
 • An elite with loot in the middle of every chapter and a boss at the end: the Bramble Baron, the Frost Giant, the Sand Sultan, the Night Warden, the Cinder King, the Storm Caller, the Vine Witch, the Crystal Sentinel and the Clockwork Marshal. Each one changes tactics at half health.
 • A bonus round after every chapter: target gallery, apple rain or defend the ledge, with medals.
 • Sliding ledges, ledges hanging on ropes you can cut, rocks to drop, explosive barrels and wind you have to aim into.
-• New rivals: healers, archers behind cover walls, arrow-catchers and lantern knights.
+
+CHOOSE YOUR PATH
+• Twice in every chapter the road forks. Take the elite for more gold and an extra card, the treasure for flying chests, a rest to heal, or the plain fight.
 
 TWO MODES IN SUNSET CANYON
 • Blitz: 60 seconds against endless archers, headshots count double and every hit you take costs 3 seconds. Opens after your first run.
 • Boss Rush: all six bosses back to back. How far can you go? Opens once you beat the chapter 1 boss.
+
+DUELS
+• One arrow each in turn, first to two rounds. Face five rivals, or a friend on the same phone.
+• Both sides hold the same bow, so only your aim counts.
+• Challenge a friend: play a run with the plain bow and send how many archers you dropped as a link.
 
 SIX WEAPONS
 • Bow, crossbow, spear, boomerang, sling and firework tube, each with its own flight: flat crossbow bolts, spears that pierce, a boomerang that hits on the way back, pebbles that bounce and fireworks that burst over a crowd.
@@ -40,9 +46,8 @@ BIG MOMENTS
 YOUR PROGRESS
 • Climb a personal ladder of 14 ranks, from Recruit to Eternal Archer.
 • A records board of your own bests, with dates, and achievements that pay coins.
-• A daily challenge with a twist and a goal, and a streak for coming back.
+• A daily challenge with a twist and a goal, and a streak for coming back. Daily quests, and a gift for each day you play: the seventh is a gold chest.
 • Four permanent upgrades. Health upgrades suit your archer up in armour.
-• A tabbed main menu: Shop, Weapons, Home, Ranks and Events. Start any chapter you have reached from Home.
 
 GOOD TO KNOW
 • Plays offline. No account needed.

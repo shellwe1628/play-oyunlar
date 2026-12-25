@@ -69,8 +69,8 @@ The reveal is the game. Scale the ceremony with rarity:
 - 1 in 100+: card flip, sparkle, rising chime.
 - 1 in 10,000+: brief slow-motion, screen shake, colour flash, the odds number
   slams in, long chime, strong haptic.
-Palette: warm sediment browns and ochres for the dig, a clean museum cream for the
-collection, saturated tier colours reserved for rarity frames.
+Look: a geological map (see "Built: map look, skill tree and week round"). Saturated tier colours
+are reserved for rarity.
 
 ## Sim (pure, in `src/sim/`)
 
@@ -298,7 +298,7 @@ screen says so.
 - *Bigger reveals*: mythic adds shockwave rings and a tier banner; singular adds an eclipse ring, a
   second flash, more confetti; distinct haptic patterns per tier (none / none / medium / 2× medium /
   heavy-medium-success / 2× heavy… / 4× heavy + success).
-- *Daily dig*: once per calendar day, streak up to 7: streak × 15 blocks of dust and 3 min of ×2 luck.
+- *Weekly gifts* (replaced the daily dig): see "Built: map look, skill tree and week round".
 - *Goals* pay dust and toast; rank-ups, relics, bosses, cave-ins get their own sound and haptics.
 
 **Honesty.** Every new probability is printed and tested: boss rolls use the luck shown in the status
@@ -549,3 +549,126 @@ closed and reopened, a short trip to the background in mid-rush) and reloads.
 a trip to the background of under a minute is bridged. The relic tip itself still reads "1 in 6
 blocks" without the exception; the exception is on the start card and in the rush tip. The map
 shows no layer the game does not have and no other players. Bundle 468/550 KB gz.
+
+## Built: map look, skill tree and week round
+
+**Look: a geological map.** Every layer has its own map colour (`FRAME` in `src/textures.ts`) and its
+own printed rock pattern (`src/art/lithology.ts`: rootlets, till, bricks, dashes, seams, dots, salt
+crosses, leaning bricks, ticks, waves, hairlines, shards, granite). The dig screen's header and footer
+are cut from the layer you dig in; every other page stands on the same umber rock (`ROCK`), so the
+game keeps one earth-toned theme: pigments (moss, slate, clay, ochre), bone and amber, never neon. Lists are beds
+(`bed()` in `src/scenes/ui.ts`): full width, lying on each other, with a colour column on the left that
+fills from below with progress. Fixed meanings: amber = the one main button, "you are here", ready to
+claim; bone = what is read; basalt = the other buttons; red = new. Type: Alfa Slab One for titles, buttons
+and numbers, Sofia Sans Condensed for the rest (both OFL, in `src/fonts/`).
+
+**Real materials** (`src/art/skin.ts`, painted on canvases at run time, no image files; about 30 ms for the
+menu on the build machine). Everything is lit from above. One tiling relief (noise read as heights, lit by
+its slope) gives rock its surface wherever it appears. The main button is polished amber with an
+ammonite and a fern caught inside; other buttons are basalt; panels, plates and beds are pitted bone
+that throws a shadow on what lies below; headers are broken slabs with engraved rock patterns; the
+block is a hewn boulder; the game's name is carved letters. Buttons get theirs through the core theme's `skin`.
+
+**Motion.** Menu: the letters of the name drop in one by one with dust, buried fossils catch the lamp,
+light wanders through the amber, pterosaurs cross the sky. Page change: four ledges of rock shut and
+open (about 0.25 s each way, input works from the first frame). Lists settle row by row like sediment
+(`deposit()`, under 0.5 s, buttons already work). A pressed button throws chips of its own colour.
+Reduced motion turns all of it off and keeps the plain fade.
+
+**The find never closes the dig** (`scenes/Reveal.ts`). 1 in 100+: the fossil leaps out of the block in a
+halo, flies to the last-find strip and lands on a specimen plate that came up to catch it; name, odds
+running up, luck, stickers (New, Guaranteed, Echo…). The block stays free and digging goes on. While
+the drawer covers the strip, the plate comes up over the combo bars. 1 in 10,000+: slow motion, light
+forces its way out through the rock, the fossil hangs over the dig (dimmed by a third, never blacked
+out) and the plate slams down below; a tap puts it away, or it leaves by itself after 7 s.
+This replaces the centred flip card and the dark full-screen overlay described in the older sections.
+
+**One meaning per hold.** In fever a held finger is always the Fever Drill (it also goes through a hard
+vein at full power); outside fever it charges a hard vein. The oldest finger down owns the hold, other
+fingers do not end it, a finger already down goes on when fever starts, and a card opening in mid-charge
+cancels the charge silently. Drill fuel 3.5 s (was 2.5), start delay 0.22 s.
+
+**Skill tree** (`src/sim/skills.ts`, pure; `SkillsScene`). Fossil cores: new species 1, full set 5, rank
+2, expedition 10, given retroactively to old saves, never sold. Three branches of five nodes, learned in
+order (costs per level 2-3-4, 3-4-6, 4-6-8, 5-8-12, last node 25):
+| branch | nodes | last node |
+|---|---|---|
+| Drill | fuel, rate, fever time, power | the drill turns to the weak spot |
+| Luck | base luck, glint time, guarantee sooner, glints more often | a golden block gives one more fossil |
+| Helper | rate, power on special blocks, away rate, away cap | the helper digs in a rush too |
+Kept through expeditions, reset is free. Luck from the tree goes into `baseLuck`, so the luck shown is
+the luck used.
+
+**Weekly gifts** (`weekly.ts` in core, `WEEK_GIFTS`): once per calendar day, 20 / 30 / 40 / 60 / 75 / 90 /
+120 blocks of dust, with 1, 1 and 5 cores on days 3, 5 and 7, and ×2 luck. A missed day does not reset
+the week; setting the clock back gives nothing.
+
+## Built: giants and challenge round (1.2)
+
+**Hall of Giants** (`sim/skeletons.ts` pure, `art/giants.ts` + `art/carve.ts` + `art/shape.ts` drawing,
+`fx/Skeleton.ts` rig, `scenes/HallScene.ts`; entry: Museum → "Devler"). Six skeletons, 46 named bones, every
+layer belongs to exactly one:
+| skeleton | layers | bones | wait to the next trace | bonus for good |
+|---|---|---|---|---|
+| Mammoth | Topsoil, Ice Age | 7 | 150 s | assistant works at +10 points while you are away (50 → 60 %) |
+| T. rex | Cretaceous | 8 | 240 s | Dig Rush +10 s |
+| Plesiosaur | Deep Sea, First Seas, Abyssal Trench | 7 | 360 s | +20 min of time away counts (on top of the cap) |
+| Brachiosaurus | Coal Swamp, Amber Forest | 8 | 420 s | weak-spot hits start at ×5, not ×4 (top ×7) |
+| Pteranodon | Salt Caves, Crystal Geode, Magma Vents | 7 | 480 s | a Dig Rush every 2.5 h, not 3 |
+| Rift Serpent | Star Crater, Time Rift | 9 | 600 s | luck ×1.1 (through `baseLuck`, so the chip stays true) |
+
+*Honesty.* While a bone trace is in the ground every block that breaks while you play (finger, assistant,
+rush, rubble) has a flat **1 in 12** chance of a bone; luck does not change it, and the text says so. Only
+missing bones can come up, each equally likely, so there are no duplicates and no dead rolls. After a bone the
+next trace needs its wait in seconds of *play*; the hall shows the countdown. Time away finds no bones and the
+offer is never sold. Own rng stream (`rng.fork('bones')`): loot, seeds and the stream tests did not move.
+Bones, skeletons and bonuses survive expeditions.
+
+*Pacing* (scripted players, `tests/unit/skeletons-pacing.test.ts`, targets copied from `pacing.test.ts`): first
+bone at 1.6 min (median), for a save from before 1.2 a trace waits at once. A player who goes back for
+bones finishes the Mammoth after 0.3 h, T. rex 0.8, Plesiosaur 1.5, Brachiosaurus 2.5, Pteranodon 3.4-4.5 and the
+Serpent around the first expedition (11-12 h casual). First expedition with skeletons 4.5-5.3 h fast, 10.1-11.9 h
+casual (windows 4-6.5 and 10-13.5). Bonuses on power, dust, assistant speed, early luck and glint
+time were tried and dropped: each pushed the casual player with the skill tree under 10 h. The scripted players
+do not aim at weak spots and start no rushes, so those three bonuses are not in these numbers.
+
+*Assembly.* Found bones lie on the shelf; dragged near their chalk outline (150 px) or simply tapped they lock
+in with weight, dust, a clack and a haptic knock; dropped elsewhere they slide back. The last bone starts the
+coming alive (about 9 s, a tap skips it): rattle, sink, wires snap, stand up, shake off the dust, call, a walk (swim,
+flight) out of the hall and back in; the serpent stays and its amber heart flares. Afterwards it breathes on
+its plinth and answers a tap. `awake` is saved when it begins, so it plays once. Reduced motion: no scene, just the
+light and the title. Bones are painted within a few ms per frame, the bay in view first.
+
+*Finding one* (`fx/BoneFind.ts`): the bone leaps out of the block, lies for 1.7 s on a paper tag at the last-find
+strip (whose, which, 1 in 12) and flies into the Museum button, which keeps a "Yeni kemik" tag until every bone is
+placed (also on the menu's Museum drawer and on "Devler"). Nothing blocks the dig; it waits while a rare find
+has the strip. There is no progress hint on the dig screen: at 360x640 there is no free room.
+
+**Challenge a friend** (`sim/duel.ts` pure, `scenes/DuelScene.ts`, core `challenge.ts`, mode 0). 60 seconds on the
+link's seed with one kit for everybody; nothing of the save goes in, only the own best comes out (no dust,
+fossils or records, because a code can be forged). The seed fixes the layer, every block, golden blocks (1 in 12,
+three fossils), where weak spots come and the draw waiting in each block; the draw becomes a fossil at the luck
+you have when you break it, on the layer's own table. 10 points a block, a fossil 3 × √odds (1 in 100: 30,
+1 in 10,000: 300). A hit on the mark deals ×6 and adds ×0.25 luck up to ×4; a missed mark starts that over.
+The clock starts with the first tap. Medians of scripted players: 717 (slow, careless), 991 (quick), 1,001 (sharp),
+1,317 (both). A friend's link shows a card at the menu only (`Session.pendingChallenge`); the result says beaten by
+n, level, or n short. Text uses full numbers here ("1.240"), never "1,24B".
+
+**Live race** (`src/versus.ts`, `scenes/VersusScene.ts`, `scenes/RaceScene.ts`, core `table.ts` and `net/`). Two players dig
+the same challenge ground for the same 60 seconds and see each other's score: a rival from the match server, a
+friend with a six letter room code, or the computer. The server address comes from `VITE_OYUN_ONLINE` (test builds
+also `?server=`); without one the lobby is the computer's page only. The brick slab on the menu opens it.
+`RaceScene` extends `DuelScene`: same `DuelSim`, but the minute runs on the race's clock (`begin`, `runTo`), tapped or
+not, after an intro and a count of three. The header is a tug bar: both scores, the difference on the mark, a shout
+when the lead changes. Over the line nothing pauses the race and a lost line is shown on both sides; against the
+computer the pause menu and the give-up question hold the clock. `sim/duelBot.ts` is the computer: four levels,
+medians about 400, 600, 870 and 1,200, seeded, never a step back. Names are picked from fixed lists by number: no
+text is typed or sent. Races pay nothing and enter no ranking; `versus {net, cpu: {played, won}}` in the save counts
+them (a new field with a default, no new save version; a race given up is one not won), and the score may beat
+the challenge's own best. `versus.ts` holds the table between the two scenes and is polled each frame; the menu closes it.
+
+**Save v5** (`migrateV4`): adds `bones {since, giants, rng}` and `duel {best, plays}`; nothing else changes.
+Test hooks: museum `act('hall')`; hall `pick/place/skip/poke/dig/back`; menu `act('duel')`, `act('dare')`, `act('race')`; duel
+`start/tap/tapSpot/advance/share/retry/menu`; race also `say/quit`; lobby `press/note`. `tests/e2e/devler.spec.ts` drags and taps bones by real touch, wakes
+a skeleton, plays a challenge from `?k=CODE` and checks at 390x844 and 360x640 in both languages that no text
+covers another; `versus.spec.ts` plays a race against the computer the same way. Bundle 533/550 KB gz.

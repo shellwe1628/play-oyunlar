@@ -1,7 +1,7 @@
 /**
- * Damage numbers, hit words, call-outs and floating notes as DOM text in the stage overlay
- * (crisp at any pixel ratio). A port of the 2D game's scenes/numbers.ts, GameScene.callout and
- * juice.floatText, with the same merge window, pops, rise and fade.
+ * Damage numbers, hit words and floating notes as DOM text in the stage overlay (crisp at any pixel
+ * ratio). A port of the 2D game's scenes/numbers.ts and juice.floatText, with the same merge window,
+ * pops, rise and fade. The big call-outs of the upper sky are the announcer's (ui/voice.ts).
  *
  * Numbers and words: hits on the same archer within a short window add up into one number (it
  * pops as it grows), and a word ("HEADSHOT!", "KO!") shows at most once per archer per window.
@@ -9,11 +9,11 @@
  */
 import { PALETTE } from '@okcu/textures';
 import { type Stage } from '../../contract';
-import { LOGICAL_H, LOGICAL_W } from '../../coords';
+import { LOGICAL_W } from '../../coords';
+import { FACE } from '../../ui/dom';
 
 const MERGE = 0.7;
 const HITS = 12;
-const CALLS = 4;
 const FLOATS = 6;
 
 const css = (c: number): string => `#${(c & 0xffffff).toString(16).padStart(6, '0')}`;
@@ -27,7 +27,7 @@ interface Slot {
   el: HTMLDivElement;
   back: HTMLSpanElement;
   front: HTMLSpanElement;
-  kind: 'num' | 'word' | 'call' | 'float';
+  kind: 'num' | 'word' | 'float';
   active: boolean;
   id: number;
   total: number;
@@ -39,18 +39,18 @@ interface Slot {
   size: number;
   stroke: number;
   scale: number;
-  tilt: number;
   rise: number;
   sizeSet: number;
 }
 
-/** the lowest row of the in-run HUD (paint.ts HUD.top 64 + objective line at +158 + its height) */
-const HUD_FLOOR = 270;
+/** words over archers stay under the announcer's lane (ui/voice.ts) and the HUD above it */
+const HUD_FLOOR = 384;
 
 export class TextFx {
+  /** the arena's wide field: the world is drawn small, and its edges are not the frame's */
+  wide = false;
   private readonly layer: HTMLDivElement;
   private readonly hits: Slot[] = [];
-  private readonly calls: Slot[] = [];
   private readonly floats: Slot[] = [];
 
   constructor(private readonly stage: Stage) {
@@ -60,7 +60,7 @@ export class TextFx {
     const make = (kind: Slot['kind']): Slot => {
       const el = document.createElement('div');
       el.style.cssText =
-        'position:absolute;left:0;top:0;display:none;white-space:nowrap;font-family:"Nunito",system-ui,sans-serif;font-weight:800;line-height:1;' +
+        `position:absolute;left:0;top:0;display:none;white-space:nowrap;font-family:"${FACE}",serif;font-weight:800;line-height:1;` +
         'will-change:transform,opacity;transform-origin:0 0;letter-spacing:0.01em';
       // two layers: the ink outline underneath, the coloured fill on top (the Phaser text's stroke)
       const back = document.createElement('span');
@@ -69,16 +69,15 @@ export class TextFx {
       front.style.cssText = 'position:relative';
       el.append(back, front);
       this.layer.append(el);
-      return { el, back, front, kind, active: false, id: -1, total: 0, age: 0, life: 0, x: 0, y: 0, size: 44, stroke: 9, scale: 1, tilt: 0, rise: 0, sizeSet: -1 };
+      return { el, back, front, kind, active: false, id: -1, total: 0, age: 0, life: 0, x: 0, y: 0, size: 44, stroke: 9, scale: 1, rise: 0, sizeSet: -1 };
     };
     for (let i = 0; i < HITS; i++) this.hits.push(make('num'));
-    for (let i = 0; i < CALLS; i++) this.calls.push(make('call'));
     for (let i = 0; i < FLOATS; i++) this.floats.push(make('float'));
   }
 
   /** Hit numbers and words stay under the HUD (health, coins, pause, wave line, stage track) and inside the edges. */
-  private static clampX(x: number): number {
-    return Math.min(LOGICAL_W - 110, Math.max(110, x));
+  private clampX(x: number): number {
+    return this.wide ? x : Math.min(LOGICAL_W - 110, Math.max(110, x));
   }
 
   private find(id: number, kind: Slot['kind']): Slot | undefined {
@@ -123,8 +122,8 @@ export class TextFx {
     s.id = id;
     s.total = dmg;
     s.life = 0.95;
-    s.x = TextFx.clampX(x + 34);
-    s.y = Math.max(HUD_FLOOR + 40, y - 40);
+    s.x = this.clampX(x + 34);
+    s.y = this.wide ? y - 90 : Math.max(HUD_FLOOR + 66, y - 40);
     s.size = big ? 54 : 44;
     s.stroke = 9;
     s.scale = 1.4;
@@ -139,24 +138,11 @@ export class TextFx {
     s.id = id;
     s.total = 0;
     s.life = 0.9;
-    s.x = TextFx.clampX(x);
-    s.y = this.freeY(this.hits, 'word', s, s.x, Math.max(HUD_FLOOR, y - 120), size);
+    s.x = this.clampX(x);
+    s.y = this.freeY(this.hits, 'word', s, s.x, this.wide ? y - 170 : Math.max(HUD_FLOOR, y - 120), size);
     s.size = size;
     s.stroke = 9;
     s.scale = 0.5;
-    this.show(s, text, color);
-  }
-
-  /** A big punchy call-out in the upper sky (multi-kills, streaks, chains, focus). */
-  callout(text: string, color: number, size: number): void {
-    const s = this.take(this.calls);
-    s.life = 1.08;
-    s.x = LOGICAL_W / 2;
-    // two call-outs at once (a loot word and a streak) stack instead of printing over each other
-    s.y = this.freeY(this.calls, 'call', s, s.x, 450, size);
-    s.size = size;
-    s.stroke = Math.round(size / 5);
-    s.tilt = -6 + Math.random() * 12;
     this.show(s, text, color);
   }
 
@@ -176,7 +162,7 @@ export class TextFx {
   private freeY(list: Slot[], kind: Slot['kind'], self: Slot, x: number, y: number, size: number): number {
     let at = y;
     for (let tries = 0; tries < 6; tries++) {
-      const hit = list.find((o) => o !== self && o.active && (o.kind === kind || kind === 'call') && Math.abs(o.x - x) < 420 && Math.abs(o.y - at) < (o.size + size) * 0.5);
+      const hit = list.find((o) => o !== self && o.active && o.kind === kind && Math.abs(o.x - x) < 420 && Math.abs(o.y - at) < (o.size + size) * 0.5);
       if (!hit) return at;
       at = hit.y + (hit.size + size) * 0.55;
     }
@@ -184,7 +170,7 @@ export class TextFx {
   }
 
   clear(): void {
-    for (const list of [this.hits, this.calls, this.floats]) {
+    for (const list of [this.hits, this.floats]) {
       for (const s of list) {
         if (!s.active) continue;
         s.active = false;
@@ -193,16 +179,7 @@ export class TextFx {
     }
   }
 
-  /** Hide the call-outs only (a card pick or the result is opening). */
-  clearCalls(): void {
-    for (const s of this.calls) {
-      if (!s.active) continue;
-      s.active = false;
-      s.el.style.display = 'none';
-    }
-  }
-
-  private place(s: Slot, x: number, y: number, scale: number, tilt: number, alpha: number, k: number): void {
+  private place(s: Slot, x: number, y: number, scale: number, alpha: number, k: number): void {
     const px = s.size * k;
     if (s.sizeSet !== px) {
       s.sizeSet = px;
@@ -210,14 +187,16 @@ export class TextFx {
       s.back.style.webkitTextStrokeWidth = `${(s.stroke * k).toFixed(1)}px`;
     }
     const p = this.stage.toScreen(x, y);
-    s.el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) rotate(${tilt.toFixed(2)}deg) scale(${scale.toFixed(3)}) translate(-50%,-50%)`;
+    // (the arena: under the clock and the wind, a word above its number)
+    if (this.wide) p.y = Math.max(p.y, this.stage.root.clientHeight * (s.kind === 'num' ? 0.4 : 0.29));
+    s.el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) scale(${scale.toFixed(3)}) translate(-50%,-50%)`;
     s.el.style.opacity = alpha.toFixed(3);
   }
 
   /** `real`: real seconds (text ignores slow motion, like the 2D game's). */
   update(real: number): void {
     // CSS px per logical px
-    const k = (this.stage.root.clientWidth || LOGICAL_W) / LOGICAL_W;
+    const k = this.wide ? (this.stage.root.clientHeight || LOGICAL_W) / 560 : (this.stage.root.clientWidth || LOGICAL_W) / LOGICAL_W;
     for (const s of this.hits) {
       if (!s.active) continue;
       s.age += real;
@@ -228,19 +207,7 @@ export class TextFx {
       }
       const t = s.age / s.life;
       s.scale += (1 - s.scale) * Math.min(1, real * 14);
-      this.place(s, s.x, s.y - t * 60, s.scale, 0, t < 0.7 ? 1 : (1 - t) / 0.3, k);
-    }
-    for (const s of this.calls) {
-      if (!s.active) continue;
-      s.age += real;
-      if (s.age >= s.life) {
-        s.active = false;
-        s.el.style.display = 'none';
-        continue;
-      }
-      const pop = backOut(s.age / 0.22);
-      const out = Math.max(0, (s.age - 0.7) / 0.38);
-      this.place(s, s.x, Math.min(s.y, LOGICAL_H) - out * 70, 2.4 + (1 - 2.4) * pop, s.tilt * (1 - pop), 1 - out, k);
+      this.place(s, s.x, s.y - t * 60, s.scale, t < 0.7 ? 1 : (1 - t) / 0.3, k);
     }
     for (const s of this.floats) {
       if (!s.active) continue;
@@ -252,7 +219,7 @@ export class TextFx {
       }
       const pop = backOut(s.age / 0.16);
       const out = cubicOut((s.age - 0.12) / (s.life - 0.12));
-      this.place(s, s.x, s.y - out * s.rise, 0.6 + 0.4 * pop, 0, 1 - out, k);
+      this.place(s, s.x, s.y - out * s.rise, 0.6 + 0.4 * pop, 1 - out, k);
     }
   }
 }

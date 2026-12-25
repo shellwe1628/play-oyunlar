@@ -3,13 +3,14 @@
  * chest gave. The save changes first (`ChestPlay.take`, one `save.update`), so nothing is lost if
  * the app dies mid-animation; the screen only shows the loot it got back.
  *
- * Sequence: the chest drops in and shakes (three knocks, each harder), the lid pops off with a burst
- * of light and sparkles, the coins count up, then each shard flies from the chest into its weapon's
- * card one by one (the card's bar fills, "+n", "upgrade ready" when it now can level up). A newly
- * unlocked weapon (the sling) gets a full-screen reveal; so do the weapons a boss unlocked and the
- * sky boss's celestial look (`arsenal.reveals`, queued by the run's bank): after a boss chest, or
- * on their own (`reveals`) when the menu comes up with some still owed. A tap skips to the summary; reduced motion
- * (`calmMotion`: prefers-reduced-motion, ?fx=0, ?calm=1) shows the summary at once, without movement.
+ * Sequence: the chest is let down onto the prize table and shakes (three knocks, each harder; the
+ * last one cracks the wax seal on its lock), the lid flies off with a burst of light and gold
+ * flecks, the coins count up, then each shard flies from the chest into its weapon's card one by
+ * one (the card's bar fills, "+n", "upgrade ready" when it now can level up). A newly unlocked
+ * weapon (the sling) gets a full-screen reveal; so do the weapons a boss unlocked and the sky boss's
+ * celestial look (`arsenal.reveals`, queued by the run's bank): after a boss chest, or on their own
+ * (`reveals`) when the menu comes up with some still owed. A tap skips to the summary; reduced
+ * motion (`calmMotion`: prefers-reduced-motion, ?fx=0, ?calm=1) shows it at once, without movement.
  * The chest's odds line under its name is printed straight from `CHEST_ODDS` (as the shop's sheet).
  *
  * Where chests are opened (the flow, see hud.ts / shell.ts / shop.ts / screens.ts):
@@ -29,11 +30,14 @@ import { CHEST_ODDS, SLING_UNLOCK_SHARDS, type ChestLoot } from '@sim/chests';
 import type { SaveData } from '@sim/meta';
 import { unlockFeats } from '@sim/progress';
 import { WEAPON_IDS, type WeaponId } from '@sim/weapons';
+import { num, upTo } from './fmt';
 import { button, calmMotion, EASE, el, fitText, iconCanvas, mix } from './dom';
 import { css, type Gfx, rgba } from './gfx';
+import { sway, unfurl } from './juice';
 import { featLine } from './progress';
 import type { Ui } from './screens';
 import { CHEST_LOOK } from './shop';
+import { boardShadow, CARVED, CLOTH_BG, CLOTH_SHADOW, CREAM, CREAM_DIM, GOLD_BG, GOLD_TEXT, HEM, LEAF_TEXT, OAK_BG, ON_GOLD, PLANK_BG, RED_CLOTH_BG, SLOT_BG, SLOT_SHADOW } from './theme';
 import { drawShard, drawWeaponIcon, WEAPON_TINT } from './weapons';
 
 /** Applies one chest to the save (inside `save.update`) and says what it gave; null: nothing to open. */
@@ -89,42 +93,49 @@ const OY = 170;
 
 const STYLE = `
 .ok-c{position:absolute;left:0;top:0;width:720px;height:1280px}
-.ok-c-scrim{position:absolute;left:-2000px;top:-2000px;width:4720px;height:5280px;background:${rgba(INK, 0.93)};pointer-events:auto;touch-action:none}
+.ok-c-scrim{position:absolute;left:-2000px;top:-2000px;width:4720px;height:5280px;background:var(--weave),radial-gradient(circle 760px at 50% 47%,rgba(64,86,190,.62),rgba(12,14,52,0)),repeating-linear-gradient(90deg,rgba(2,4,30,.42) 0,rgba(2,4,30,.06) 44px,rgba(150,170,255,.07) 84px,rgba(2,4,30,.04) 118px,rgba(2,4,30,.42) 150px),#10163f;pointer-events:auto;touch-action:none}
 .ok-c-p{position:absolute;width:0;height:0}
-.ok-c-h{position:absolute;left:30px;width:660px;text-align:center;font-size:58px;line-height:1.1;color:${css(PALETTE.gold)};-webkit-text-stroke:12px ${css(INK)};paint-order:stroke fill;white-space:nowrap}
-.ok-c-sub{position:absolute;left:60px;width:600px;text-align:center;font-size:24px;line-height:1.25;color:#fff;-webkit-text-stroke:6px ${css(INK)};paint-order:stroke fill}
-.ok-c-odds{position:absolute;left:110px;width:500px;height:40px;border-radius:20px;background:${rgba(0xffffff, 0.08)};display:flex;align-items:center;justify-content:center;gap:14px;font-size:20px;line-height:1;color:${css(PALETTE.cream)};white-space:nowrap}
-.ok-c-odds span{display:flex;align-items:center;gap:4px}
-.ok-c-rays{position:absolute;left:-380px;top:-380px;width:760px;height:760px;border-radius:50%;-webkit-mask-image:radial-gradient(circle,#000 18%,transparent 68%);mask-image:radial-gradient(circle,#000 18%,transparent 68%);animation:okc-spin 14s linear infinite;pointer-events:none}
+.ok-c-h{position:absolute;left:30px;width:660px;text-align:center;font-size:66px;line-height:1.1;white-space:nowrap;${LEAF_TEXT}}
+.ok-c-nm{position:absolute;left:30px;width:660px;text-align:center;line-height:1.1;color:${CREAM};white-space:nowrap;${CARVED}}
+.ok-c-sub{position:absolute;left:60px;width:600px;text-align:center;font-size:29px;line-height:1.2;color:${CREAM};${CARVED}}
+.ok-c-odds{position:absolute;left:70px;width:580px;height:44px;display:flex;align-items:center;justify-content:center;gap:20px;font-size:26px;line-height:1;color:${CREAM_DIM};white-space:nowrap;${CARVED}}
+.ok-c-odds span{display:flex;align-items:center;gap:5px}
+.ok-c-odds em{font-style:normal}
+.ok-c-rays{position:absolute;left:-380px;top:-380px;width:760px;height:760px;border-radius:50%;-webkit-mask-image:radial-gradient(circle,#000 18%,transparent 68%);mask-image:radial-gradient(circle,#000 18%,transparent 68%);animation:okc-spin 22s linear infinite;pointer-events:none}
 @keyframes okc-spin{to{transform:rotate(360deg)}}
 .ok-c-glow{position:absolute;left:-170px;top:-170px;width:340px;height:340px;border-radius:50%;pointer-events:none}
-.ok-c-shadow{position:absolute;left:-130px;top:94px;width:260px;height:40px;border-radius:50%;background:${rgba(0x000000, 0.35)}}
+.ok-c-table{position:absolute;z-index:0;left:-290px;top:80px;width:580px;height:40px;border-radius:9px;background:${OAK_BG};box-shadow:${boardShadow(9)}}
+.ok-c-table::before,.ok-c-table::after{content:'';position:absolute;top:44px;width:34px;height:150px;background:${OAK_BG};box-shadow:inset 3px 0 0 rgba(255,226,178,.2),inset -4px 0 0 rgba(20,8,2,.4),0 5px 0 #1c0e06;z-index:-1}
+.ok-c-table::before{left:34px;transform:skewX(4deg)}.ok-c-table::after{right:34px;transform:skewX(-4deg)}
+.ok-c-table>i{position:absolute;left:150px;top:-3px;width:280px;height:96px;background:${RED_CLOTH_BG};${HEM};box-shadow:0 5px 0 rgba(60,4,16,.6);clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%)}
+.ok-c-shadow{position:absolute;left:-126px;top:72px;width:252px;height:30px;border-radius:50%;background:rgba(20,4,10,.5)}
 .ok-c-chest{position:absolute;left:${-OX}px;top:${-OY}px;width:${CW}px;height:${CH}px}
 .ok-c-chest>canvas{position:absolute;left:0;top:0}
-.ok-c-spark{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;pointer-events:none}
-.ok-c-coins{position:absolute;left:0;width:720px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:64px;line-height:1;color:${css(PALETTE.coin)};-webkit-text-stroke:12px ${css(INK)};paint-order:stroke fill;white-space:nowrap}
-.ok-c-cards{position:absolute;left:0;width:720px;display:flex;justify-content:center;gap:18px}
-.ok-c-card{position:relative;width:224px;height:250px;border-radius:26px;background:${rgba(INK, 0.9)};box-shadow:inset 0 0 0 3px rgba(255,255,255,.16),0 6px 0 ${rgba(0x000000, 0.4)};display:flex;flex-direction:column;align-items:center;padding:12px 10px 0;gap:8px}
-.ok-c-plate{position:relative;width:200px;height:132px;border-radius:20px;box-shadow:inset 0 0 0 4px ${rgba(INK, 0.45)},inset 0 -8px 0 rgba(0,0,0,.16);overflow:hidden;flex:none}
+.ok-c-wax{position:absolute;left:${OX - 44}px;top:${OY - 44}px;width:88px;height:88px;background:var(--seal) center/100% 100% no-repeat}
+.ok-c-wax.l{clip-path:polygon(0 0,56% 0,44% 34%,60% 58%,46% 100%,0 100%)}
+.ok-c-wax.r{clip-path:polygon(100% 0,56% 0,44% 34%,60% 58%,46% 100%,100% 100%)}
+.ok-c-spark{position:absolute;left:-9px;top:-9px;width:18px;height:18px;pointer-events:none;clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%)}
+.ok-c-coins{position:absolute;left:0;width:720px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:72px;line-height:1;color:${GOLD_TEXT};white-space:nowrap;${CARVED}}
+.ok-c-cards{position:absolute;left:0;width:720px;display:flex;justify-content:center;gap:20px}
+.ok-c-card{position:relative;width:222px;height:240px;border-radius:14px;background:${PLANK_BG};box-shadow:${boardShadow(8)};display:flex;flex-direction:column;align-items:center;padding:12px 12px 0;gap:9px}
+.ok-c-plate{position:relative;width:198px;height:132px;border-radius:8px;background:${CLOTH_BG};box-shadow:inset 0 4px 9px rgba(4,6,34,.6),0 1px 0 rgba(255,226,178,.3);${HEM};outline-offset:-7px;overflow:hidden;flex:none}
 .ok-c-plate>canvas{position:absolute;left:0;top:0}
-.ok-c-name{font-size:26px;line-height:1;color:${css(PALETTE.cream)};white-space:nowrap}
-.ok-c-bar{position:relative;width:190px;height:32px;border-radius:16px;background:${css(INK)};box-shadow:inset 0 0 0 2px rgba(255,255,255,.16);overflow:hidden;flex:none}
-.ok-c-bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:16px;background:linear-gradient(180deg,#c8adff,#a77bff);transition:width .18s ease-out}
-.ok-c-bar.full>i{background:linear-gradient(180deg,#a8f0b8,#4cc96a)}
-.ok-c-bar.max>i{background:linear-gradient(180deg,#ffe9a0,${css(PALETTE.gold)})}
-.ok-c-bar>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px;font-size:21px;line-height:1;color:#fff;text-shadow:0 2px 0 ${css(INK)},0 0 3px ${css(INK)}}
-.ok-c-lv{position:absolute;left:8px;top:8px;height:30px;padding:0 11px;border-radius:15px;background:${css(INK)};color:${css(PALETTE.gold)};font-size:20px;line-height:30px;white-space:nowrap}
-.ok-c-plus{position:absolute;right:-12px;top:-16px;min-width:64px;height:48px;padding:0 10px;border-radius:24px;background:#a77bff;border:4px solid ${css(INK)};color:#fff;font-size:28px;line-height:40px;text-align:center;white-space:nowrap}
-.ok-c-tag{position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);height:38px;padding:0 14px;border-radius:19px;border:4px solid ${css(INK)};font-size:20px;line-height:30px;white-space:nowrap;color:${css(INK)}}
-.ok-c-tag.up{background:${css(PALETTE.heal)}}
-.ok-c-tag.new{background:${css(PALETTE.gold)}}
-.ok-c-skip{position:absolute;left:0;width:720px;text-align:center;font-size:24px;color:${css(PALETTE.cream)};opacity:.7;pointer-events:none}
+.ok-c-name{font-size:31px;line-height:1;color:${CREAM};white-space:nowrap;${CARVED}}
+.ok-c-bar{position:relative;width:196px;height:34px;border-radius:8px;background:${SLOT_BG};box-shadow:${SLOT_SHADOW};overflow:hidden;flex:none}
+.ok-c-bar>i{position:absolute;left:3px;top:3px;bottom:3px;border-radius:5px;background:linear-gradient(180deg,#7f9cf0,#3f5fc0 60%,#2f4aa0);transition:width .18s ease-out}
+.ok-c-bar.full>i{background:linear-gradient(180deg,#86d47a,#3d8c47)}
+.ok-c-bar.max>i{background:${GOLD_BG}}
+.ok-c-bar>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px;font-size:25px;line-height:1;color:#fff;text-shadow:0 2px 0 #14080a,0 0 4px #14080a}
+.ok-c-lv{position:absolute;left:10px;top:0;height:30px;padding:0 9px;border-radius:0 0 7px 7px;background:${GOLD_BG};color:${ON_GOLD};font-size:22px;line-height:28px;white-space:nowrap;box-shadow:0 3px 0 #8a4f0c}
+.ok-c-plus{position:absolute;right:-16px;top:-20px;min-width:68px;height:66px;padding:0 6px;font-size:30px}
+.ok-c-tag{position:absolute;left:50%;bottom:-26px;transform:translateX(-50%);height:40px;padding:0 14px 2px;border-radius:8px;font-size:24px;line-height:38px;white-space:nowrap;background:${GOLD_BG};color:${ON_GOLD};box-shadow:0 4px 0 #8a4f0c,0 6px 10px rgba(10,6,30,.4)}
+.ok-c-skip{position:absolute;left:0;width:720px;text-align:center;font-size:28px;color:${CREAM_DIM};pointer-events:none;${CARVED}}
 .ok-c-fly{position:absolute;pointer-events:none}
 .ok-c-rev{position:absolute;left:0;top:0;width:720px;height:1280px}
-.ok-c-rev .ok-c-scrim{background:${rgba(mix(INK, 0x000000, 0.3), 0.93)}}
-.ok-c-orb{position:absolute;left:-150px;top:-150px;width:300px;height:300px;border-radius:50%;border:8px solid ${css(INK)};box-shadow:0 10px 0 ${rgba(0x000000, 0.4)},inset 0 -12px 0 rgba(0,0,0,.18),inset 0 8px 0 rgba(255,255,255,.35)}
-.ok-c-orb>canvas{position:absolute;left:-8px;top:-8px}
-.ok-c-desc{position:absolute;left:80px;width:560px;text-align:center;font-size:26px;line-height:1.3;color:${css(PALETTE.cream)}}
+.ok-c-orb{position:absolute;left:-160px;top:-176px;width:320px;height:380px;background:${CLOTH_BG};box-shadow:${CLOTH_SHADOW};${HEM};clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%)}
+.ok-c-rod{position:absolute;left:-190px;top:-190px;width:380px;height:24px;border-radius:12px;background:${OAK_BG};box-shadow:${boardShadow(5)}}
+.ok-c-orb>canvas{position:absolute;left:10px;top:16px}
+.ok-c-desc{position:absolute;left:80px;width:560px;text-align:center;font-size:31px;line-height:1.2;color:#f1dfba;${CARVED}}
 .ok-c-calm .ok-c-rays{animation:none}
 `;
 
@@ -240,8 +251,8 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
     // ---- heading: the chest (or the welcome gift), its odds as the roll uses them
     const h = el('div', 'ok-c-h', r);
     h.style.top = `${top + 96}px`;
-    fitText(h, play?.title ?? t(`chest.${o.kind}`), 58, 640);
-    let y = top + 172;
+    fitText(h, play?.title ?? t(`chest.${o.kind}`), 66, 640);
+    let y = top + 178;
     if (play?.sub) {
       const s = el('div', 'ok-c-sub', r);
       s.style.top = `${y}px`;
@@ -254,12 +265,12 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
     odds.style.top = `${y}px`;
     const o1 = el('span', '', odds);
     iconCanvas(o1, 22, 22, (g) => drawCoin(g.phaser, 11, 11, 8.5));
-    el('em', '', o1).textContent = `${od.coins[0]}–${od.coins[1]}`;
+    el('em', '', o1).textContent = `${num(od.coins[0])}–${num(od.coins[1])}`;
     const o2 = el('span', '', odds);
     iconCanvas(o2, 22, 24, (g) => drawShard(g, 11, 12, 0.72));
     el('em', '', o2).textContent = `${od.shards[0]}–${od.shards[1]}`;
     // the sling chance only applies while the sling is locked and chapter 2 has been reached
-    if (ui.game.save.data.chapter >= 1 && !o.before.sling.owned) el('span', '', odds).textContent = `${t('odds.sling')} ${t('odds.pct', { n: Math.round(od.newWeaponChance * 1000) / 10 })}`;
+    if (ui.game.save.data.chapter >= 1 && !o.before.sling.owned) el('span', '', odds).textContent = `${t('odds.sling')} ${t('odds.pct', { n: upTo(od.newWeaponChance * 100, 1) })}`;
 
     // ---- the chest: light behind it, the body, the lid (a canvas of its own, so it can fly off)
     const c = el('div', 'ok-c-p', r);
@@ -269,35 +280,39 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
     rays.style.background = `repeating-conic-gradient(from 0deg,${rgba(mix(look.band, 0xffffff, 0.3), 0.55)} 0deg 9deg,transparent 9deg 22.5deg)`;
     const glow = el('div', 'ok-c-glow', c);
     glow.style.background = `radial-gradient(circle,${rgba(0xfff2b0, 0.95)} 0%,${rgba(look.lid, 0.45)} 38%,transparent 70%)`;
+    const table = el('div', 'ok-c-table', c);
+    el('i', '', table);
     el('div', 'ok-c-shadow', c);
     const box = el('div', 'ok-c-chest', c);
     const shut = iconCanvas(box, CW, CH, (g) => drawChestBody(g, o.kind, false));
     const open = iconCanvas(box, CW, CH, (g) => drawChestBody(g, o.kind, true));
     const lid = iconCanvas(box, CW, CH, (g) => drawChestLid(g, o.kind));
     lid.style.transformOrigin = `${OX}px ${OY - 20 * S}px`;
+    // the wax seal over the lock, in two halves: the last knock breaks it
+    const wax = [el('i', 'ok-c-wax l', box), el('i', 'ok-c-wax r', box)];
     const sparkLayer = el('div', 'ok-c-p', c);
 
     // ---- coins
     const coins = el('div', 'ok-c-coins', r);
     coins.dataset.testid = 'chest-coins';
-    coins.style.top = `${cy + 128}px`;
+    coins.style.top = `${cy + 146}px`;
     iconCanvas(coins, 64, 64, (g) => drawCoin(g.phaser, 32, 32, 25));
     const coinN = el('span', '', coins);
 
     // ---- one card per shard stack
     const cards = el('div', 'ok-c-cards', r);
-    cards.style.top = `${cy + 228}px`;
+    cards.style.top = `${cy + 244}px`;
     const stacks = o.loot.shards.map((s) => card(cards, o, s.weapon, s.n));
     if (o.loot.fromShards > 0) {
       // every weapon is at the top level: the shards came as coins
       const note = el('div', 'ok-c-sub', r);
       note.dataset.testid = 'chest-shards-coins';
-      note.style.top = `${cy + 250}px`;
+      note.style.top = `${cy + 262}px`;
       note.textContent = t('chest.shardsToCoins', { n: o.loot.fromShards });
     }
 
     // ---- the buttons (once it has played)
-    const btnY = Math.min(bot - 96, cy + 228 + 250 + 110);
+    const btnY = Math.min(bot - 96, cy + 244 + 240 + 114);
     const skip = el('div', 'ok-c-skip', r);
     skip.style.top = `${btnY - 16}px`;
     skip.textContent = t('chest.tapSkip');
@@ -307,11 +322,12 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
       skip.remove();
       shut.style.display = 'none';
       lid.style.display = 'none';
+      for (const h of wax) h.remove();
       open.style.display = '';
       rays.style.opacity = '1';
       glow.style.opacity = '1';
       coins.style.visibility = '';
-      coinN.textContent = `+${o.loot.coins}`;
+      coinN.textContent = `+${num(o.loot.coins)}`;
       for (const k of stacks) k.final();
       afterLoot(r, o, false, () => buttons(r, btnY));
     };
@@ -330,8 +346,12 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
     coins.style.visibility = 'hidden';
     for (const k of stacks) k.start();
     // drop in
-    box.animate([{ transform: 'translateY(-560px) scale(.7)' }, { transform: 'translateY(0) scale(1.08,.86)', offset: 0.7 }, { transform: 'none' }], { duration: 520, easing: EASE.quadOut });
-    later(380, () => ui.audio.playPreset(SFX.thock));
+    table.animate([{ transform: 'translateY(420px)' }, { transform: 'none' }], { duration: 260, easing: EASE.cubicOut });
+    box.animate([{ transform: 'translateY(-900px)', easing: 'cubic-bezier(.5,0,.9,.6)' }, { transform: 'none', offset: 0.62 }, { transform: 'scale(1.09,.86)', offset: 0.72 }, { transform: 'translateY(-14px) scale(.98,1.04)', offset: 0.86 }, { transform: 'none' }], { duration: 560 });
+    later(350, () => {
+      ui.audio.playPreset(SFX.thock);
+      table.animate([{ transform: 'none' }, { transform: 'translateY(9px)' }, { transform: 'none' }], { duration: 200, easing: EASE.quadOut });
+    });
     // three knocks, each harder
     const knocks = [0.5, 0.8, 1.15];
     knocks.forEach((k, i) => {
@@ -349,7 +369,12 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
           { duration: 300, easing: EASE.sine },
         );
         lid.animate([{ transform: 'none' }, { transform: `translateY(${-8 * k}px)` }, { transform: 'none' }], { duration: 240 });
-        sparks(sparkLayer, 3 + i * 2, 70, look.band);
+        sparks(sparkLayer, 3 + i * 2, 90, look.band);
+        // the seal's crack opens with every knock, the last one throws its halves off
+        wax.forEach((h, n) => {
+          const d = n === 0 ? -1 : 1;
+          h.animate(i < knocks.length - 1 ? [{ transform: 'none' }, { transform: `translateX(${d * (3 + i * 3)}px) rotate(${d * (3 + i * 3)}deg)` }] : [{ transform: `translateX(${d * 8}px) rotate(${d * 6}deg)`, opacity: 1 }, { transform: `translate(${d * 110}px,-40px) rotate(${d * 90}deg)`, opacity: 1, offset: 0.45 }, { transform: `translate(${d * 170}px,170px) rotate(${d * 200}deg)`, opacity: 0 }], { duration: i < knocks.length - 1 ? 160 : 620, easing: EASE.cubicOut, fill: 'forwards' });
+        });
       });
     });
     // the lid pops
@@ -375,7 +400,7 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
       const t0 = performance.now();
       const step = (): void => {
         const u = Math.min(1, (performance.now() - t0) / countMs);
-        coinN.textContent = `+${Math.round(o.loot.coins * (1 - (1 - u) ** 3))}`;
+        coinN.textContent = `+${num(o.loot.coins * (1 - (1 - u) ** 3))}`;
         if (u < 1) raf = window.requestAnimationFrame(step);
         else coins.animate([{ transform: 'scale(1.18)' }, { transform: 'none' }], { duration: 260, easing: EASE.backOut });
       };
@@ -435,17 +460,15 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
   function card(parent: HTMLElement, o: Opening, id: WeaponId, n: number): { start(): void; enter(): void; target(): { x: number; y: number }; add(): void; final(): void } {
     const b = o.before[id];
     const a = o.after[id];
-    const tint = WEAPON_TINT[id];
     const e = el('div', 'ok-c-card', parent);
     e.dataset.testid = `chest-card-${id}`;
     const plate = el('div', 'ok-c-plate', e);
-    plate.style.background = `radial-gradient(circle at 50% 38%,${css(mix(tint, 0xffffff, 0.4))},${css(tint)} 62%,${css(mix(tint, INK, 0.3))})`;
-    const iconAt = (locked: boolean): HTMLCanvasElement => iconCanvas(plate, 200, 132, (g) => drawWeaponIcon(g, id, 100, 68, 0.95, { level: locked ? 1 : a.level, silhouette: locked }));
+    const iconAt = (locked: boolean): HTMLCanvasElement => iconCanvas(plate, 198, 132, (g) => drawWeaponIcon(g, id, 99, 68, 0.95, { level: locked ? 1 : a.level, silhouette: locked }));
     let icon = iconAt(!b.owned);
     const lv = el('div', 'ok-c-lv', plate);
     lv.textContent = b.owned ? t('weapons.lv', { n: b.level }) : '';
     lv.style.display = b.owned ? '' : 'none';
-    fitText(el('div', 'ok-c-name', e), t(`weapon.${id}`), 26, 200);
+    fitText(el('div', 'ok-c-name', e), t(`weapon.${id}`), 31, 194);
     const bar = el('div', 'ok-c-bar', e);
     const fill = el('i', '', bar);
     const txt = el('span', '', bar);
@@ -454,7 +477,7 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
       const need = needOf(w);
       bar.classList.toggle('max', need === null);
       bar.classList.toggle('full', need !== null && shards >= need);
-      fill.style.width = `${need === null ? 100 : Math.min(100, (shards / need) * 100)}%`;
+      fill.style.width = `calc(${need === null ? 100 : Math.min(100, (shards / need) * 100)}% - 6px)`;
       txt.textContent = '';
       txt.appendChild(iconCanvas(txt, 20, 22, (g) => drawShard(g, 10, 11, 0.66)));
       // enough for the next step (a level, or the unlock): say so instead of "4/2"
@@ -464,11 +487,11 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
     const tags = (): void => {
       if (o.loot.unlocked === id) {
         const tg = el('div', 'ok-c-tag new', e);
-        fitText(tg, t('chest.newTag'), 20, 190);
+        fitText(tg, t('chest.newTag'), 24, 200);
       } else if (o.ready.includes(id)) {
         const tg = el('div', 'ok-c-tag up', e);
         tg.dataset.testid = 'chest-up-ready';
-        fitText(tg, t('chest.upReady'), 20, 190);
+        fitText(tg, t('chest.upReady'), 24, 200);
       }
     };
     return {
@@ -489,7 +512,7 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
       add() {
         count += 1;
         paint(b, b.shards + count);
-        if (!plus) plus = el('div', 'ok-c-plus', e);
+        if (!plus) plus = el('div', 'ok-c-plus ok-seal', e);
         plus.textContent = `+${count}`;
         plus.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 200, easing: EASE.backOut });
         e.animate([{ transform: 'scale(1.08,.92)' }, { transform: 'none' }], { duration: 200, easing: EASE.backOut });
@@ -504,7 +527,7 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
           lv.style.display = '';
         }
         paint(a, a.shards);
-        if (!plus) plus = el('div', 'ok-c-plus', e);
+        if (!plus) plus = el('div', 'ok-c-plus ok-seal', e);
         plus.textContent = `+${n}`;
         if (!e.querySelector('.ok-c-tag')) tags();
       },
@@ -540,7 +563,7 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
   function sparks(layer: HTMLElement, n: number, reach: number, color: number): void {
     for (let i = 0; i < n; i++) {
       const p = el('div', 'ok-c-spark', layer);
-      p.style.background = `radial-gradient(circle,#fff 0 30%,${rgba(color, 0.9)} 45%,transparent 72%)`;
+      p.style.background = `radial-gradient(circle,#fff 0 24%,${css(color)} 60%)`;
       const ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5;
       const d = reach * (0.55 + Math.random() * 0.45);
       const x = Math.cos(ang) * d;
@@ -603,8 +626,9 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
     const glow = el('div', 'ok-c-glow', p);
     glow.style.cssText += ';left:-260px;top:-260px;width:520px;height:520px';
     glow.style.background = `radial-gradient(circle,${rgba(0xffffff, 0.8)} 0%,${rgba(tint, 0.5)} 40%,transparent 70%)`;
+    // the new weapon hangs on a tournament banner
     const orb = el('div', 'ok-c-orb', p);
-    orb.style.background = `radial-gradient(circle at 34% 28%,${css(mix(tint, 0xffffff, 0.5))},${css(tint)} 58%,${css(mix(tint, INK, 0.3))})`;
+    const rod = el('div', 'ok-c-rod', p);
     if (cel) {
       // the weapon in hand, starlit
       const sel = ui.game.save.data.arsenal.selected;
@@ -614,16 +638,15 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
       });
     } else iconCanvas(orb, 300, 300, (g) => drawWeaponIcon(g, id, 150, 150, 1.75, { level: 1 }));
     const h = el('div', 'ok-c-h', m);
-    h.style.top = `${oy - 300}px`;
+    h.style.top = `${oy - 318}px`;
     fitText(h, t(cel ? 'chest.newLook' : 'chest.newWeapon'), 64, 640);
-    const name = el('div', 'ok-c-h', m);
-    name.style.top = `${oy + 180}px`;
-    name.style.color = '#fff';
+    const name = el('div', 'ok-c-nm', m);
+    name.style.top = `${oy + 214}px`;
     fitText(name, t(cel ? 'chest.celestial' : `weapon.${id}`), 56, 640);
     const desc = el('div', 'ok-c-desc', m);
-    desc.style.top = `${oy + 260}px`;
+    desc.style.top = `${oy + 286}px`;
     desc.textContent = t(cel ? 'chest.celestialDesc' : `weapon.desc.${id}`);
-    const ok = button(m, CX, Math.min(bot - 110, oy + 420), t('chest.great'), ui.unlock, () => {
+    const ok = button(m, CX, Math.min(bot - 110, oy + 446), t('chest.great'), ui.unlock, () => {
       ui.audio.play('tap');
       m.remove();
       next();
@@ -635,7 +658,9 @@ export function createChestScreen(ui: Ui, parent: HTMLElement, hooks: ChestHooks
     sc.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
     rays.animate([{ transform: 'scale(.2) rotate(-40deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 700, easing: EASE.cubicOut });
     glow.animate([{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1.4)', opacity: 1, offset: 0.35 }, { transform: 'none', opacity: 1 }], { duration: 800, easing: EASE.cubicOut });
-    orb.animate([{ transform: 'scale(0) rotate(-200deg)' }, { transform: 'scale(1.15) rotate(10deg)', offset: 0.7 }, { transform: 'none' }], { duration: 750, delay: 150, easing: EASE.cubicOut, fill: 'backwards' });
+    rod.animate([{ transform: 'translateY(-700px)' }, { transform: 'translateY(8px)', offset: 0.8 }, { transform: 'none' }], { duration: 340, easing: EASE.cubicOut, fill: 'backwards' });
+    unfurl(orb, 330, 420);
+    sway(orb, 5200, 0.6);
     h.animate([{ transform: 'scale(2.2)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: 650, easing: EASE.backOut, fill: 'backwards' });
     name.animate([{ transform: 'translateY(30px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, delay: 850, easing: EASE.backOut, fill: 'backwards' });
     desc.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 1000, fill: 'backwards' });

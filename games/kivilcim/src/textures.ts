@@ -47,10 +47,32 @@ export const PALETTE = {
   white: 0xffffff,
   gem: 0x5ff9ff,
   gemDeep: 0x1a7fe0,
-  gold: 0xffe14d,
+  gold: 0xffd257,
   danger: 0xff3d5a,
-  ui: 0x2a1263,
-  uiLight: 0x4b2ba6,
+} as const;
+
+/**
+ * The menus' colours: a plum night, and one family of heat from dull red to white. The only cool
+ * accent is the gem (PALETTE.gem). World colours live in the shaft and on each world's paper.
+ */
+export const HEAT = {
+  /** Also the page background in index.html. */
+  night: 0x1a0838,
+  /** Panels and paper at rest. */
+  paper: 0x321a4c,
+  sheet: 0x2a1440,
+  coal: 0x8a2a14,
+  red: 0xd8431a,
+  ember: 0xff8a24,
+  gold: 0xffd257,
+  brass: 0xc9964a,
+  brassHi: 0xf6dc9c,
+  brassLo: 0x5c3a1b,
+  /** Text: warm white, and ash for the second line. */
+  text: 0xfff3e0,
+  ash: 0xcfb9d4,
+  /** Dark words on hot metal. */
+  char: 0x34100f,
 } as const;
 
 /** Gate colours by kind. */
@@ -150,6 +172,12 @@ function sparkRecipe(i: number): TextureRecipe {
       g.fillStyle(0xffffff, 0.0);
     },
   };
+}
+
+function ghostIcon(g: G): void {
+  g.fillStyle(0xffffff, 1).fillCircle(36, 31, 24).fillRect(12, 31, 48, 20);
+  g.fillTriangle(12, 50, 28, 50, 16, 65).fillTriangle(26, 50, 46, 50, 36, 65).fillTriangle(44, 50, 60, 50, 56, 65);
+  g.fillStyle(PALETTE.ink, 1).fillEllipse(27, 32, 9, 13).fillEllipse(45, 32, 9, 13);
 }
 
 export const TEXTURES: readonly TextureRecipe[] = [
@@ -395,32 +423,130 @@ export const TEXTURES: readonly TextureRecipe[] = [
     },
   },
   {
+    // A struck gold star: every point is folded, one side lit and one in shade.
     key: 'star-on',
-    width: 48,
-    height: 48,
+    width: 96,
+    height: 96,
     draw(g) {
-      g.fillStyle(PALETTE.ink, 1);
-      poly(g, star(24, 26, 23, 0.5, 5));
+      g.fillStyle(PALETTE.ink, 0.9);
+      poly(g, star(48, 53, 46, 0.5, 5));
       g.fillPath();
-      g.fillStyle(PALETTE.gold, 1);
-      poly(g, star(24, 25, 18, 0.5, 5));
-      g.fillPath();
-      g.fillStyle(0xffffff, 0.7);
-      poly(g, star(21, 20, 6, 0.5, 5));
-      g.fillPath();
+      const pts = star(48, 49, 40, 0.48, 5);
+      for (let i = 0; i < 10; i++) {
+        const p = pts[i]!;
+        const q = pts[(i + 1) % 10]!;
+        g.fillStyle(i % 2 ? 0xffe48f : 0xf59a28, 1).fillTriangle(48, 49, p[0]!, p[1]!, q[0]!, q[1]!);
+      }
+      g.fillStyle(0xfff6d0, 1).fillTriangle(48, 49, pts[9]![0]!, pts[9]![1]!, pts[0]![0]!, pts[0]![1]!);
     },
   },
   {
     key: 'star-off',
-    width: 48,
-    height: 48,
+    width: 96,
+    height: 96,
     draw(g) {
-      g.fillStyle(PALETTE.ink, 0.7);
-      poly(g, star(24, 26, 23, 0.5, 5));
+      g.fillStyle(0xf2cdb0, 0.2);
+      poly(g, star(48, 53, 41, 0.5, 5));
       g.fillPath();
-      g.lineStyle(3, 0xffffff, 0.45);
-      poly(g, star(24, 25, 17, 0.5, 5));
+      g.fillStyle(0x120420, 0.78);
+      poly(g, star(48, 49, 41, 0.5, 5));
+      g.fillPath();
+    },
+  },
+  // Power-ups, 96×96, white with cut-outs (tinted where they are used).
+  {
+    key: 'pw-shield',
+    width: 96,
+    height: 96,
+    draw(g) {
+      const half = [[48, 10], [80, 22], [78, 52], [66, 74], [48, 88], [30, 74], [18, 52], [16, 22]];
+      g.fillStyle(0xffffff, 1);
+      poly(g, half);
+      g.fillPath();
+      g.fillStyle(PALETTE.ink, 1);
+      poly(g, half.map(([x, y]) => [48 + (x! - 48) * 0.72, 47 + (y! - 47) * 0.72]));
+      g.fillPath();
+      g.fillStyle(0xffffff, 1);
+      poly(g, star(48, 47, 19, 0.4, 4));
+      g.fillPath();
+    },
+  },
+  {
+    key: 'pw-magnet',
+    width: 96,
+    height: 96,
+    draw(g) {
+      g.lineStyle(22, 0xffffff, 1);
+      g.beginPath();
+      g.arc(48, 46, 25, Math.PI, 0, false);
       g.strokePath();
+      g.fillStyle(0xffffff, 1).fillRect(12, 44, 22, 18).fillRect(62, 44, 22, 18);
+      g.fillStyle(0xffffff, 1).fillRect(12, 68, 22, 16).fillRect(62, 68, 22, 16);
+    },
+  },
+  {
+    key: 'pw-slow',
+    width: 96,
+    height: 96,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillRoundedRect(18, 8, 60, 11, 4).fillRoundedRect(18, 77, 60, 11, 4);
+      poly(g, [[26, 22], [70, 22], [68, 34], [52, 48], [68, 62], [70, 74], [26, 74], [28, 62], [44, 48], [28, 34]]);
+      g.fillPath();
+      g.fillStyle(PALETTE.ink, 1);
+      poly(g, [[34, 27], [62, 27], [60, 32], [36, 32]]);
+      g.fillPath();
+      poly(g, [[48, 53], [60, 65], [48, 61], [36, 65]]);
+      g.fillPath();
+    },
+  },
+  {
+    // Weekly gifts: a tied box.
+    key: 'ic-gift',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillRect(12, 36, 48, 28).fillRect(8, 22, 56, 12);
+      g.lineStyle(6, 0xffffff, 1).strokeEllipse(26, 15, 18, 12).strokeEllipse(46, 15, 18, 12);
+      g.fillStyle(PALETTE.ink, 1).fillRect(32, 36, 8, 28).fillRect(32, 24, 8, 9);
+    },
+  },
+  {
+    // The ghost: a hooded wisp with a torn hem (render/GhostView.ts draws it in the shaft).
+    key: 'ic-ghost',
+    width: 72,
+    height: 72,
+    draw(g) {
+      ghostIcon(g);
+    },
+  },
+  {
+    key: 'ic-ghost-off',
+    width: 72,
+    height: 72,
+    draw(g) {
+      ghostIcon(g);
+      g.lineStyle(15, PALETTE.ink, 1).lineBetween(12, 62, 60, 10);
+      g.lineStyle(7, 0xffffff, 1).lineBetween(12, 62, 60, 10);
+    },
+  },
+  {
+    // A dare: two paper flags on a string.
+    key: 'ic-flag',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillRect(4, 14, 64, 6);
+      g.fillTriangle(8, 20, 34, 20, 21, 58).fillTriangle(38, 20, 64, 20, 51, 58);
+    },
+  },
+  {
+    key: 'ic-tick',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1);
+      poly(g, [[8, 38], [20, 26], [31, 38], [54, 12], [66, 22], [32, 60]]);
+      g.fillPath();
     },
   },
   {
@@ -468,6 +594,83 @@ export const TEXTURES: readonly TextureRecipe[] = [
       g.lineStyle(5, 0xffffff, 1);
       g.lineBetween(15, 22, 57, 22);
       g.lineBetween(15, 50, 57, 50);
+    },
+  },
+  {
+    // The live race: two sparks climbing side by side.
+    key: 'ic-versus',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.lineStyle(7, 0xffffff, 1);
+      for (const s of [-1, 1]) {
+        const x = 36 + s * 17;
+        g.beginPath();
+        g.moveTo(x, 66);
+        g.lineTo(x - s * 9, 54);
+        g.lineTo(x + s * 5, 41);
+        g.lineTo(x, 32);
+        g.strokePath();
+      }
+      g.fillStyle(0xffffff, 1);
+      poly(g, star(19, 19, 15, 0.45, 4));
+      g.fillPath();
+      poly(g, star(53, 19, 15, 0.45, 4));
+      g.fillPath();
+    },
+  },
+  {
+    // Another name: a die.
+    key: 'ic-dice',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillRoundedRect(10, 10, 52, 52, 12);
+      g.fillStyle(PALETTE.ink, 1);
+      for (const [x, y] of [[24, 24], [48, 24], [36, 36], [24, 48], [48, 48]] as const) g.fillCircle(x, y, 5.5);
+    },
+  },
+  {
+    // The computer: a tin head with two eyes and an aerial.
+    key: 'ic-cpu',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillRoundedRect(10, 24, 52, 38, 10).fillRect(33, 10, 6, 16).fillCircle(36, 10, 7);
+      g.fillRect(3, 36, 5, 14).fillRect(64, 36, 5, 14);
+      g.fillStyle(PALETTE.ink, 1).fillCircle(25, 40, 6).fillCircle(47, 40, 6).fillRect(26, 51, 20, 5);
+    },
+  },
+  {
+    // A friend's room: two people.
+    key: 'ic-friends',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillCircle(24, 24, 12).fillCircle(50, 28, 10);
+      g.fillRoundedRect(6, 40, 36, 22, { tl: 16, tr: 16, bl: 4, br: 4 }).fillRoundedRect(46, 42, 22, 20, { tl: 6, tr: 12, bl: 2, br: 4 });
+    },
+  },
+  {
+    // A room's key.
+    key: 'ic-key',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.lineStyle(9, 0xffffff, 1).strokeCircle(22, 26, 13);
+      g.lineBetween(31, 35, 62, 62).lineBetween(50, 52, 58, 43).lineBetween(41, 44, 47, 37);
+    },
+  },
+  {
+    // The code pad's delete key.
+    key: 'ic-del',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1);
+      poly(g, [[4, 36], [24, 14], [68, 14], [68, 58], [24, 58]]);
+      g.fillPath();
+      g.lineStyle(7, PALETTE.ink, 1).lineBetween(34, 26, 54, 46).lineBetween(54, 26, 34, 46);
     },
   },
   {

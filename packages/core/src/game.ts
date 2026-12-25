@@ -67,12 +67,12 @@ function readCssInsets(): Insets {
   return insets;
 }
 
-async function loadFonts(family: string): Promise<void> {
+async function loadFonts(families: readonly string[]): Promise<void> {
   if (typeof document === 'undefined' || !('fonts' in document)) return;
-  const first = family.split(',')[0]?.trim() ?? family;
+  const names = [...new Set(families.map((f) => f.split(',')[0]?.trim() ?? f))];
   const timeout = new Promise<void>((resolve) => setTimeout(resolve, 2000));
   await Promise.race([
-    Promise.all([document.fonts.load(`800 40px ${first}`, 'Aa'), document.fonts.load(`800 40px ${first}`, 'ğşıİçöü')]).then(() => undefined),
+    Promise.all(names.flatMap((n) => [document.fonts.load(`800 40px ${n}`, 'Aa'), document.fonts.load(`800 40px ${n}`, 'ğşıİçöü')])).then(() => undefined),
     timeout,
   ]).catch(() => undefined);
 }
@@ -131,7 +131,7 @@ export async function createGame(config: OyunGameConfig): Promise<OyunGame> {
   const seed = STORE_BUILD ? randomSeed() : test.enabled ? (test.seed ?? 1) : (test.seed ?? randomSeed());
   const hook = createTestHook();
 
-  await loadFonts(theme.fontFamily);
+  await loadFonts([theme.fontFamily, theme.displayFamily]);
   // iOS store builds: a card when a newer version is live on the App Store (update.ts)
   if (STORE_BUILD) checkForUpdate();
   startReviewClock();
@@ -144,6 +144,13 @@ export async function createGame(config: OyunGameConfig): Promise<OyunGame> {
     height: size.height,
     backgroundColor: cssColor(theme.colors.background),
     banner: false,
+    callbacks: {
+      // One texture per batch everywhere, as Phaser already does on phones. Its multi-texture shader
+      // compares an interpolated float exactly, and on some desktop GPUs parts of sprites go missing.
+      postBoot: (g) => {
+        if (g.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer) g.renderer.renderNodes.setMaxParallelTextureUnits(1);
+      },
+    },
     audio: { noAudio: true },
     input: { activePointers: 3 },
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },

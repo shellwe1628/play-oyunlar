@@ -7,6 +7,7 @@
  * chunks, so a retry shows instantly without baking anything. Moving and collectable things
  * (bars, gems, gates, finish line) are pooled sprites. Nothing here allocates per frame.
  */
+import { getContext } from '@oyun/core';
 import Phaser from 'phaser';
 import { BEAT_PX, SHAFT_W, STEP_PX } from '../sim/constants';
 import { barCentre, lowerBound, segmentAt, wallXAt, type GateKind, type Track } from '../sim/track';
@@ -96,6 +97,8 @@ export class ShaftView {
   private readonly id = uid++;
   gateLabel: (k: GateKind) => string = (k) => k;
   finishLabel = 'FINISH';
+  /** For what flies with the player but is not in its way (ghost, height marks): over the walls, under every hazard that moves or glows. */
+  readonly under: Phaser.GameObjects.Container;
   /** Endless has no finish line. */
   showFinish = true;
   /** Screen y of the spark and the bottom of the HUD band: labels fade out under the band. */
@@ -145,6 +148,8 @@ export class ShaftView {
     for (let i = 0; i < START_CHUNKS; i++) this.start.push(mk(`s${i}`));
     for (let i = 0; i < POOL; i++) this.pool.push(mk(`p${i}`));
 
+    this.under = scene.add.container(0, 0);
+    world.add(this.under);
     for (let i = 0; i < 8; i++) {
       const aura = scene.add.image(0, 0, 'block-aura').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
       world.add(aura);
@@ -173,7 +178,7 @@ export class ShaftView {
       const glow = scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
       const band = scene.add.tileSprite(0, 0, 400, 72, 'gate-band').setVisible(false);
       const text = scene.add
-        .text(0, 0, '', { fontFamily: 'Nunito, sans-serif', fontSize: '44px', fontStyle: '800', color: '#ffffff', stroke: css(PALETTE.ink), strokeThickness: 10 })
+        .text(0, 0, '', { fontFamily: getContext(scene.game).theme.displayFamily, fontSize: '44px', fontStyle: '800', color: '#ffffff', stroke: css(PALETTE.ink), strokeThickness: 10 })
         .setOrigin(0.5)
         .setVisible(false);
       world.add([glow, band, text]);
@@ -189,7 +194,7 @@ export class ShaftView {
     this.finishGlow = scene.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.finishBand = scene.add.tileSprite(0, 0, 400, 64, 'finish-band').setVisible(false);
     this.finishText = scene.add
-      .text(0, 0, '', { fontFamily: 'Nunito, sans-serif', fontSize: '40px', fontStyle: '800', color: '#ffffff', stroke: css(PALETTE.ink), strokeThickness: 10 })
+      .text(0, 0, '', { fontFamily: getContext(scene.game).theme.displayFamily, fontSize: '40px', fontStyle: '800', color: '#ffffff', stroke: css(PALETTE.ink), strokeThickness: 10 })
       .setOrigin(0.5)
       .setVisible(false);
     world.add([this.finishGlow, this.finishBand, this.finishText]);
@@ -253,7 +258,8 @@ export class ShaftView {
     for (const s of this.start) s.img.setVisible(s.index >= first && s.index <= last);
     let baked = false;
     for (let k = first; k <= last + 1; k++) {
-      if (k < START_CHUNKS - 1) continue;
+      // (Tall screens see below the first start chunk while the spark waits at the bottom.)
+      if (k >= -1 && k < START_CHUNKS - 1) continue;
       let slot: Slot | null = null;
       for (const s of this.pool) if (s.index === k) slot = s;
       if (slot) {

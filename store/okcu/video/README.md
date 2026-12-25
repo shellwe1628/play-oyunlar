@@ -34,8 +34,8 @@ işlevlerini test kancasına koyar (kaynak dosyalar değişmez).
 
 - Tüm müzik ve sesler kodla üretildi (OfflineAudioContext; çekirdeğin sentezleyicisi ve
   `games/okcu/src/sfx.ts` ön ayarları, oyundaki olay → ses eşlemesiyle). İndirilen ses yok.
-- Grafikler oyunun kendisi; okçu karakteri Mixamo'nun "Erika Archer" karakteri ve animasyonları
-  (`apps/okcu-3d/public/assets`, Mixamo lisans koşulları geçerli). Altyazılar Nunito (OFL).
+- Grafikler oyunun kendisi; bu video 1.0 sürümünde, Mixamo'nun "Erika Archer" karakteriyle çekildi
+  (Mixamo lisans koşulları geçerli). 1.1 kendi karakterlerini kullanır; video yeniden çekilmelidir. Altyazılar Nunito (OFL).
 - Simge: `store/okcu/icon/icon.svg`.
 
 ## Dürüstlük

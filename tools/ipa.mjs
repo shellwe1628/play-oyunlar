@@ -29,14 +29,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { ADMOB_PLUGIN, admobIds, admobPluginVersion, admobViteEnv, checkBundleAdIds, HAPTICS_PLUGIN, hapticsPluginVersion, SKADNETWORK_IDS, usesPlatformAdapter } from './admob.mjs';
-import { checkStoreMarkers, STORE_VITE_ENV } from './store-check.mjs';
+import { checkOnline, checkStoreMarkers, onlineViteEnv, STORE_VITE_ENV } from './store-check.mjs';
 import { ROOT } from './template.mjs';
 
 const BIN = join(ROOT, 'node_modules', '.bin');
 const OUT_DIR = join(ROOT, 'build');
 const HERE = join(ROOT, 'tools', 'ipa');
-// + the games' own privacy policy pages, linked from the online panel (App Store 5.1.1)
-const ALLOWED_URLS = new Set(['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'https://phaser.io', 'https://phaser.io/', 'https://itunes.apple.com/lookup', ...['fosil', 'kivilcim', 'okcu'].map((s) => `https://oyunlar.carsihani.me/gizlilik/${s}/`)]);
+// + the games' own privacy policy pages, linked from the online panel (App Store 5.1.1), and the challenge pages a shared link opens (core challenge.ts)
+const ALLOWED_URLS = new Set(['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'https://phaser.io', 'https://phaser.io/', 'https://itunes.apple.com/lookup', 'https://oyunlar.carsihani.me/meydan/', ...['fosil', 'kivilcim', 'okcu'].map((s) => `https://oyunlar.carsihani.me/gizlilik/${s}/`)]);
 const SIGNING_ENV = ['APPLE_TEAM_ID', 'ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_KEY_PATH'];
 const UNSIGNED = process.argv.includes('--unsigned');
 const UPLOAD = process.argv.includes('--upload');
@@ -219,12 +219,13 @@ function buildWeb(app, work) {
     cwd: join(ROOT, app.source),
     // VITE_OYUN_STORE=1: no test hook, no URL switches, no web-portal adapter (tools/store-check.mjs)
     // VITE_OYUN_VERSION/_BUNDLE: the "new version is out" card compares the build with the App Store (core update.ts)
-    env: { VITE_OYUN_PLATFORM: app.platform, VITE_OYUN_VERSION: app.version, VITE_OYUN_BUNDLE: app.bundleId, VITE_OYUN_APPLE_ID: app.ios?.appleId ?? '', ...admobViteEnv(app.ads), ...STORE_VITE_ENV },
+    env: { VITE_OYUN_PLATFORM: app.platform, VITE_OYUN_VERSION: app.version, VITE_OYUN_BUNDLE: app.bundleId, VITE_OYUN_APPLE_ID: app.ios?.appleId ?? '', ...admobViteEnv(app.ads), ...onlineViteEnv(app), ...STORE_VITE_ENV },
   });
   const www = join(work, 'www');
   const js = filesUnder(www).filter((f) => f.endsWith('.js'));
   const problems = checkBundleAdIds(js.map((f) => readFileSync(f, 'utf8')), app.ads);
-  problems.push(...checkStoreMarkers(js.map((f) => ({ name: relative(www, f), text: readFileSync(f, 'utf8') }))));
+  const texts = js.map((f) => ({ name: relative(www, f), text: readFileSync(f, 'utf8') }));
+  problems.push(...checkStoreMarkers(texts), ...checkOnline(texts, app));
   for (const f of filesUnder(www)) {
     if (!/\.(js|css|html)$/.test(f)) continue;
     for (const m of readFileSync(f, 'utf8').matchAll(/https?:\/\/[A-Za-z0-9._~:/?#@!$&'*+,;=%-]+/g)) {
@@ -302,9 +303,11 @@ function patchNative(app, work, info, sign) {
     });
   }
   // ReviewPlugin (the App Store's own rating prompt, core review.ts) goes into every app
-  const sources = ['OyunViewController.swift', 'ReviewPlugin.swift'];
-  copyFileSync(join(HERE, 'ReviewPlugin.swift'), join(appDir, 'ReviewPlugin.swift'));
-  const plugins = ['bridge?.registerPluginInstance(ReviewPlugin())', ...(gc ? ['bridge?.registerPluginInstance(GameCenterPlugin())'] : [])];
+  // LinkPlugin (share sheet + challenge links, core challenge.ts) too; its URL scheme is the bundle id
+  const sources = ['OyunViewController.swift', 'ReviewPlugin.swift', 'LinkPlugin.swift'];
+  for (const f of ['ReviewPlugin.swift', 'LinkPlugin.swift']) copyFileSync(join(HERE, f), join(appDir, f));
+  plist(infoPlist, '-replace', 'CFBundleURLTypes', '-json', JSON.stringify([{ CFBundleURLName: app.bundleId, CFBundleTypeRole: 'Editor', CFBundleURLSchemes: [app.bundleId] }]));
+  const plugins = ['bridge?.registerPluginInstance(ReviewPlugin())', 'bridge?.registerPluginInstance(LinkPlugin())', ...(gc ? ['bridge?.registerPluginInstance(GameCenterPlugin())'] : [])];
   writeFileSync(join(appDir, 'OyunViewController.swift'), readFileSync(join(HERE, 'OyunViewController.swift'), 'utf8').replace('/*__PLUGINS__*/', plugins.join('\n        ')));
   if (gc) {
     copyFileSync(join(HERE, 'GameCenterPlugin.swift'), join(appDir, 'GameCenterPlugin.swift'));
@@ -453,6 +456,7 @@ function verify(app, appPath, info) {
   want('UISupportedInterfaceOrientations', ['UIInterfaceOrientationPortrait']);
   want('ITSAppUsesNonExemptEncryption', false);
   want('UIRequiresFullScreen', true);
+  if (p.CFBundleURLTypes?.[0]?.CFBundleURLSchemes?.[0] !== app.bundleId) problems.push(`Info.plist has no URL scheme ${app.bundleId} (challenge links)`);
   if (app.boards) want('GCBoards', app.boards);
   problems.push(...verifyAdMob(app, appPath, p));
   if (!existsSync(join(appPath, 'PrivacyInfo.xcprivacy'))) problems.push('PrivacyInfo.xcprivacy not in the app bundle');

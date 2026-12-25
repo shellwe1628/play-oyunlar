@@ -296,6 +296,86 @@ Multiplayer, more arenas, a story, weapon types other than the bow.
   `fill-focus`, `bow-level`, `show-result`, `toast` (capture aids, not used by the gate); state
   has chapter, stage, level, wind, bow, score, rank, feats, focus, bonus and objective.
 
+### Adventure map and weekly gifts (the 3D build only)
+
+- **Forks** (`src/sim/routes.ts`; world.ts `route` phase, `pickRoute`): after stages 2 and 5 of
+  every chapter, once the card is picked, the road forks. Two of three stops are offered beside
+  the plain **fight**: **elite** (the nearest archer comes as an elite, everyone 0.5 … 5 difficulty levels
+  stronger by chapter, gold ×1.2 and the elite's own loot, two card picks at the end), **chest**
+  (one more archer, two floating treasure chests; on a full field the extra archer drops in as
+  the first one falls) and **rest** (40 % of the health bar at once, but the next card offer has
+  two cards). In good health (above 90 %) the rest is offered less often.
+- A stop changes how the next stage is played, never which one: best wave, chapter progress, run
+  chest and the world board count as before. Endless has no forks.
+- Opt-in (`createWorld({ routes: true })`), offers from their own rng stream. The daily challenge,
+  Blitz, Boss Rush and the 2D game never have the map; a run that always fights is the same run,
+  tick for tick, as one without it (`tests/unit/routes.test.ts`).
+- **Scripted players** choose by health alone (`botStop`): below 50 % rest, from 80 % the elite,
+  else the chest; the fight when their wish is not on offer. Measured against always fighting
+  (mean wave reached, hard, bow): careful level 1 18.4 vs 21.2, level 6 28.8 vs 30.4; starter
+  level 6 7.5 vs 8.3; coins per minute 1.07 to 1.23 times as many. A new player still clears
+  chapter 1 with every weapon.
+- **Weekly gifts** (`src/sim/weekly.ts`, on core's calendar rules): 500 coins, 1 shard, 1000
+  coins, 2 shards, 1500 coins, 3 shards, a golden chest. A missed day waits. Shards go to the
+  selected weapon (past the top level: to the lowest owned one, else 100 coins each). Saved as
+  `week`, an added field of save v4.
+- The economy test plays with both: level 10 after 3.24 h without ads and
+  2.42 h with them (3.74 h and 2.63 h without the map and the gifts; the target stays 3 to 4 h).
+
+### Arena, the online match (the 3D build only, 1.3)
+
+- **Rules** (`src/sim/arena.ts`, the referee; pure, exact arithmetic only, so phone and server agree to the last
+  bit): two archers far apart, 1000 health, one turn each of 25 s: walk up to 60 px, buy power-ups, pull and let
+  go. The wind changes every turn. Head 260, body 170, leg 125; falling off the island loses.
+- **Power-ups**: four of eight are on offer each turn, bought with energy (2 a turn, 6 at most): heavy arrow,
+  triple, second shot, bomb, shield, still air, heal, ice. Damage fills the rage; full, the comet arrow is free.
+- **Fair start**: the first arrow counts half and the second archer starts with more energy. From shot 14 on
+  damage grows, after 32 shots the healthier one wins. Even over 500 computer matches.
+- **Stage** (`src/sim/arenaplay.ts`): acts each turn out with the ragdolls, then agrees with the referee again.
+- **Computer**: `BOTS`, four skills. **Rewards**: 10, 20, 35, 50 coins by skill, 60 online, within the duel's paid
+  wins of the day. Saved as `arsenal.duel.arena`, an added field.
+- The server is `apps/online`; the match on the phone `apps/okcu-3d/src/match`.
+
+### Duel and "challenge a friend" (the 3D build only, 1.2)
+
+- **Duel** (`src/sim/duel.ts`; small hooks in world.ts, `createWorld({ duel })`): two archers on two
+  islands face each other, one shot a turn, first to two rounds. Both have the same plain bow, 100
+  health and no upgrades, against the computer as well: head 75, body 45, arm or leg 30, so a head and
+  anything else, or three body hits, are a knockout. A leg hit shoves toward the edge (two push an
+  archer off), an arm hit makes the next pull sway. 15 s to shoot, or the turn is lost.
+- **Fair start**: the first arrow of a round counts 70 %; the opener changes for round two and is
+  tossed again for round three.
+- **Ground**: round one is an open field; then far, high, tower, wind, drifting islands or storm, shown
+  on the round banner before the first shot.
+- **Golden arrow**: after three shots each, any hit wins the round and the islands close in with every
+  shot. After six more each the points decide (more health, on a tie whoever did not open).
+- **Rivals** (`RIVALS`): Pıtır, Lokum Usta, Fırtına Nine, Demir Tava, Şampiyon Altay. Each has an own first error, a
+  share of it corrected after every shot, and a hand that never gets steadier than its own limit. A
+  rival opens when the one before it is beaten; the first is open from the start.
+- **Rewards**: 20 to 40 coins for the first three wins of a day, one wooden chest the first time each
+  rival is beaten. Two players on one phone: nothing. No record, chapter, rank, quest or streak moves.
+  Saved as `arsenal.duel` (wins per rival, day, paid wins), repaired on load; an added field of save v4.
+- **Measured** (scripted players, `tests/unit/duel.test.ts`; N = 300 mirror matches, 80 per rival):
+
+  | Player | Starter wins the match | First shooter wins the round | Round, mean / longest | Golden arrow |
+  |---|---|---|---|---|
+  | careful | 48.7 % | 62.8 % | 19 s / 45 s | 3 % |
+  | average | 54.0 % | 52.1 % | 23 s / 36 s | 6 % |
+  | careless | 45.7 % | 47.2 % | 24 s / 39 s | 15 % |
+
+  | Wins against | Pıtır | Lokum Usta | Fırtına Nine | Demir Tava | Şampiyon Altay |
+  |---|---|---|---|---|---|
+  | careful | 99 % | 90 % | 86 % | 78 % | 66 % |
+  | average | 93 % | 69 % | 56 % | 54 % | 33 % |
+  | careless | 83 % | 65 % | 49 % | 45 % | 24 % |
+
+  Between two players who practically never miss, the first shooter wins 95 % of the rounds; the match
+  still comes out even (49 %), because the opener changes.
+- **Challenge a friend** (core `challenge.ts`, mode 0): a run on the link's seed with the daily run's fair
+  kit (no upgrades, the plain bow) and no daily modifier, no revive, no extra card. The score is the
+  archers knocked out: finer than waves, and everyone knows what it means. The run has no bank: it
+  pays nothing and touches no record, because a code can be typed up by hand.
+
 ### Deviations from the concept (and why)
 
 - **The player is never knocked out by one headshot** (head = 45 × wave multiplier).

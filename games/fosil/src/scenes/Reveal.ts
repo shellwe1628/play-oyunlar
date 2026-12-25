@@ -1,12 +1,13 @@
-import { cssColor, label, type OyunScene } from '@oyun/core';
+import { label, shade, skinImage, type OyunScene } from '@oyun/core';
 import Phaser from 'phaser';
 import { SFX } from '../sfx';
 import { LAYERS, TIERS, at } from '../sim/data';
 import type { Find } from '../sim/dig';
 import { fossilKey, PALETTE } from '../textures';
 import { addCardLife } from '../fx/CardLife';
-import { edgeFlash } from '../fx/Motion';
-import { cardBack, fitText, fossilName, luckLine, oddsText, outlined, rarityCard } from './ui';
+import { countTo, edgeFlash } from '../fx/Motion';
+import { BAKED, columnTexture } from '../art/skin';
+import { capital, fitText, fossilName, luckLine, oddsText, onPaper, outlined, tierName } from './ui';
 
 /** Odds at which the ceremony escalates (GAME.md "Feel"). */
 export const CARD_AT = 100;
@@ -24,6 +25,8 @@ interface Host {
   origin(): { x: number; y: number };
   /** Where a finished reveal flies to (the last-find strip). */
   slot(): { x: number; y: number };
+  /** Centre line of the specimen plate: on the strip, or in the header while the drawer covers that. */
+  tray(): { x: number; bottom: number };
   /** Called when a reveal lands, to refresh the last-find strip etc. */
   landed(find: Find): void;
   /** Slow-motion factor for the sim while a grand reveal builds up (1 = normal). */
@@ -50,17 +53,18 @@ export const TIER_HAPTICS: readonly (readonly Haptic[])[] = [
 export function tierHaptics(scene: OyunScene, tier: number, gap = 110): void {
   (TIER_HAPTICS[tier] ?? []).forEach((k, i) => scene.time.delayedCall(i * gap, () => scene.oyun.platform.haptic(k)));
 }
-const CARD_W = 320;
-const CARD_H = 400;
-/** Badge centre below the card top: under the 64 px tier band, beside the art. */
-const BADGE_Y = 112;
+/** The specimen plate a rare find is laid on, px. */
+const PLATE = { w: 680, h: 170, grand: 212 } as const;
+/** An untouched grand find puts itself away after this long, ms. */
+const GRAND_REST = 7000;
 
 /**
  * Plays the reveal for every find, scaled by rarity:
  * - common (< 1 in 100): quick pop out of the block with its odds and a tick.
- * - 1 in 100+: the card flips over, sparkles, rising chime, medium haptic. Digging continues.
- * - 1 in 10,000+: everything stops: slow-motion build-up, shake, colour flash, the odds number
- *   slams in, long chime, strong haptic. Waits for a tap.
+ * - 1 in 100+: the fossil leaps out of the block in light and lands on a specimen plate that comes
+ *   up at the last-find strip: name, odds counting up, luck. The block stays free; digging goes on.
+ * - 1 in 10,000+: slow motion, light breaks out through the rock, the fossil hangs over the open
+ *   dig while its plate slams down below it. A tap puts it away (or it leaves by itself).
  */
 export class Reveal {
   private pops = 0;
@@ -68,7 +72,7 @@ export class Reveal {
   private cardQueue: { find: Find; from?: { x: number; y: number } }[] = [];
   private cardBusy = false;
   private grandQueue: { find: Find; from?: { x: number; y: number } }[] = [];
-  private grand: { overlay: Phaser.GameObjects.Rectangle; objects: Phaser.GameObjects.GameObject[]; canDismiss: boolean; find: Find } | null = null;
+  private grand: { overlay: Phaser.GameObjects.Rectangle; objects: Phaser.GameObjects.GameObject[]; hero: Phaser.GameObjects.Container | null; plate: Plate | null; canDismiss: boolean; find: Find } | null = null;
   /** Kind of the last reveal started (test state). */
   lastKind: RevealKind | null = null;
 
@@ -109,30 +113,21 @@ export class Reveal {
     const s = this.host.scene;
     const slot = this.host.slot();
     this.grand = null;
-    const card = g.objects.find((o) => o.getData('card') === true) as Phaser.GameObjects.Container | undefined;
     for (const o of g.objects) {
-      if (o === card) continue;
       // stop the endless spin / blink tweens before the objects go away (no leak per find)
       s.tweens.killTweensOf(o);
       if (o instanceof Phaser.GameObjects.Container) for (const c of o.list) s.tweens.killTweensOf(c);
       s.tweens.add({ targets: o, alpha: 0, duration: 220, onComplete: () => o.destroy() });
     }
-    s.tweens.add({ targets: g.overlay, alpha: 0, duration: 260, onComplete: () => g.overlay.destroy() });
-    if (card) {
-      s.tweens.add({
-        targets: card,
-        x: slot.x,
-        y: slot.y,
-        scale: 0.15,
-        alpha: 0.2,
-        duration: 380,
-        ease: 'Cubic.easeIn',
-        onComplete: () => {
-          card.destroy();
-          this.host.landed(g.find);
-        },
-      });
-    } else this.host.landed(g.find);
+    s.tweens.add({ targets: g.overlay, fillAlpha: 0, duration: 260, onComplete: () => g.overlay.destroy() });
+    if (g.hero) {
+      const hero = g.hero;
+      s.tweens.killTweensOf(hero);
+      s.tweens.add({ targets: hero, x: slot.x, duration: 340, ease: 'Sine.easeInOut' });
+      s.tweens.add({ targets: hero, y: slot.y, scale: 0.35, duration: 340, ease: 'Back.easeIn', onComplete: () => hero.destroy() });
+    }
+    if (g.plate) this.stow(g.plate, g.find, 300);
+    else this.host.landed(g.find);
     if (this.grandQueue.length) s.time.delayedCall(300, () => this.nextGrand());
     else if (this.cardQueue.length) s.time.delayedCall(300, () => {
       if (!this.cardBusy && !this.grand) this.nextCard();
@@ -156,7 +151,7 @@ export class Reveal {
     const tierColor = at(TIERS, find.fossil.tier).color;
     const ring = s.add.circle(o.x, o.y + 70, 58, tierColor, 0.35).setDepth(599).setScale(0.2);
     const odds = outlined(s, o.x, o.y + 70, oddsText(s, find.fossil.odds), 34, find.fossil.tier === 0 ? 0xffffff : tierColor, 7).setDepth(601).setAlpha(0);
-    const luck = outlined(s, o.x, o.y + 110, luckLine(s, find.source, find.luck), 24, find.source === 'assistant' ? PALETTE.sand : PALETTE.luck, 5).setDepth(601).setAlpha(0);
+    const luck = outlined(s, o.x, o.y + 110, luckLine(s, find.source, find.luck), 24, find.source === 'assistant' ? PALETTE.mist : PALETTE.luck, 5).setDepth(601).setAlpha(0);
     // alternate sides so back-to-back finds never print their odds on top of each other
     this.side = -this.side;
     const dx = this.side * (70 + Math.random() * 70);
@@ -164,12 +159,12 @@ export class Reveal {
     s.tweens.add({ targets: odds, alpha: 1, y: o.y - 30, x: o.x + dx, duration: 230, ease: 'Cubic.easeOut' });
     s.tweens.add({ targets: luck, alpha: 1, y: o.y + 2, x: o.x + dx, duration: 230, ease: 'Cubic.easeOut' });
     if (find.isNew) {
-      const tag = outlined(s, o.x + dx, o.y - 200, s.t('reveal.new'), 34, PALETTE.ochreLight, 7).setDepth(602);
+      const tag = outlined(s, o.x + dx, o.y - 200, s.t('reveal.new'), 34, PALETTE.gold, 7).setDepth(602);
       s.juice.pop(tag, 0.4, 260);
       s.tweens.add({ targets: tag, alpha: 0, delay: 600, duration: 250, onComplete: () => tag.destroy() });
       // a first find: a ring of its tier colour snaps out around it as it lands in the air
       if (!s.oyun.reducedMotion) {
-        const halo = s.add.circle(o.x + dx, o.y - 120, 44).setStrokeStyle(6, find.fossil.tier === 0 ? PALETTE.ochreLight : tierColor, 1).setDepth(598).setAlpha(0);
+        const halo = s.add.circle(o.x + dx, o.y - 120, 44).setStrokeStyle(6, find.fossil.tier === 0 ? PALETTE.gold : tierColor, 1).setDepth(598).setAlpha(0);
         s.tweens.add({ targets: halo, alpha: { from: 0.9, to: 0 }, scale: { from: 0.7, to: 2 }, delay: 200, duration: 380, ease: 'Cubic.easeOut', onComplete: () => halo.destroy() });
       }
     }
@@ -208,101 +203,72 @@ export class Reveal {
     const s = this.host.scene;
     const reduced = s.oyun.reducedMotion;
     const o = next.from ?? this.host.origin();
-    const L = s.layout;
-    // centred on the block at the lowest: a glint low on the site must not drop the card (and its
-    // odds) under the HP bar and the messages below it
-    const pos = { x: L.cx, y: Math.max(L.top + 270 + CARD_H / 2 + 10, Math.min(o.y, this.host.origin().y)) };
-    const tierColor = at(TIERS, find.fossil.tier).color;
+    const tier = at(TIERS, find.fossil.tier);
     const big = find.fossil.odds >= 1000;
+    const RISE = 300;
+    const FLY = 330;
 
-    const rays = s.add.container(pos.x, pos.y).setDepth(700).setAlpha(0);
-    // short rays: they stay inside the dig site, clear of the HUD and the combo bar
-    for (let i = 0; i < 10; i++) rays.add(s.add.image(0, 0, 'ray').setOrigin(0.5, 0).setAngle(i * 36).setTint(tierColor).setAlpha(0.7).setScale(1, 0.62));
-    const back = cardBack(s, CARD_W, CARD_H, at(at(LAYERS, find.fossil.layer).bands, 1)).setDepth(710).setPosition(o.x, o.y).setScale(0.2).setAlpha(0);
-    const front = rarityCard(s, find.fossil, CARD_W, CARD_H).setDepth(710).setPosition(pos.x, pos.y).setVisible(false);
-    addCardLife(s, front, find.fossil.tier, CARD_W, CARD_H);
+    // 1. It leaps out of the rock in its own light, turning, and hangs for a blink.
+    const hero = this.hero(find, o.x, o.y + 60, 700);
+    hero.setScale(0.3).setAngle(reduced ? 0 : -50);
+    s.tweens.add({ targets: hero, y: o.y - 60, scale: big ? 1.15 : 1, angle: 8, duration: RISE, ease: 'Back.easeOut' });
+    s.oyun.audio.playPreset(SFX.flip);
+    s.juice.burst(o.x, o.y + 40, { count: big ? 16 : 10, color: at(at(LAYERS, find.fossil.layer).bands, 1), texture: 'chip', distance: 210 });
+    if (big) this.ring(o.x, o.y - 40, tier.color, 70, 3.4);
 
-    // the fossil rises out of the rubble, glowing, before its card turns up
-    const PRE = 320;
-    const glow = s.add.image(o.x, o.y + 90, 'glow').setTint(tierColor).setScale(0.4).setAlpha(0).setDepth(705);
-    const rising = s.add.image(o.x, o.y + 90, fossilKey(find.fossil.id)).setScale(0.45).setAlpha(0).setDepth(706);
-    s.tweens.add({ targets: [rising, glow], y: o.y - 10, alpha: 1, duration: PRE, ease: 'Cubic.easeOut' });
-    s.tweens.add({ targets: glow, scale: 2.2, duration: PRE });
-    s.tweens.add({ targets: rising, scale: 0.85, duration: PRE, ease: 'Back.easeOut' });
-    s.tweens.add({ targets: [rising, glow], alpha: 0, delay: PRE, duration: 160, onComplete: () => {
-      rising.destroy();
-      glow.destroy();
-    } });
-    s.time.delayedCall(PRE, () => s.oyun.audio.playPreset(SFX.flip));
-    s.tweens.add({ targets: back, x: pos.x, y: pos.y, scale: 1, alpha: 1, delay: PRE, duration: 260, ease: 'Back.easeOut' });
-    s.tweens.add({ targets: back, scaleX: 0, delay: PRE + 300, duration: 110, ease: 'Quad.easeIn' });
-    s.time.delayedCall(PRE + 410, () => {
-      back.destroy();
-      // the front pops in whole (never squashed mid-flip, so the odds are never half drawn)
-      front.setVisible(true).setScale(0.7);
-      // it lands with weight: an overshoot, then a small squash that settles
-      s.tweens.add({
-        targets: front,
-        scale: 1,
-        duration: 170,
-        ease: 'Back.easeOut',
-        onComplete: () => {
-          if (reduced || !front.active) return;
-          s.tweens.add({ targets: front, scaleX: 1.04, scaleY: 0.965, duration: 70, yoyo: true, ease: 'Sine.easeOut', onComplete: () => {
-            if (front.active) front.setScale(1);
-          } });
-        },
-      });
-      const cap = outlined(s, pos.x, pos.y - CARD_H / 2 - 22, luckLine(s, find.source, find.luck), 26, find.source === 'assistant' ? PALETTE.sand : PALETTE.luck, 6).setDepth(720);
-      s.tweens.add({ targets: cap, alpha: 0, delay: hold, duration: 200, onComplete: () => cap.destroy() });
-      s.tweens.add({ targets: rays, alpha: 0.55, duration: 200 });
-      s.tweens.add({ targets: rays, angle: 90, duration: 3000 });
+    // 2. An arc down to the plate, which comes up to meet it.
+    const plate = new Plate(s, find, this.host.tray(), PLATE.h);
+    const drop = plate.well;
+    s.tweens.add({ targets: hero, x: drop.x, delay: RISE + 60, duration: FLY, ease: 'Sine.easeInOut' });
+    s.tweens.add({ targets: hero, y: drop.y, scale: plate.artScale, angle: reduced ? 0 : 360, delay: RISE + 60, duration: FLY, ease: 'Back.easeIn' });
+    plate.rise(RISE - 40);
+
+    // 3. It lands: the plate gives under it, sparks fly, the words and the odds come up.
+    s.time.delayedCall(RISE + 60 + FLY, () => {
+      hero.destroy();
+      plate.land();
       s.oyun.audio.playPreset(SFX.chime, { pitch: Math.min(6, find.fossil.tier * 2 - 4) });
-      s.juice.feedback('medium', pos.x, pos.y, tierColor);
-      // prized (1 in 1,000+): a ring snaps out from the card
-      if (big) {
-        const ring = s.add.circle(pos.x, pos.y, CARD_W / 2).setStrokeStyle(10, tierColor, 1).setDepth(709);
-        s.tweens.add({ targets: ring, scale: 2.2, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
-      }
+      s.juice.feedback('medium', drop.x, drop.y, tier.color);
       tierHaptics(s, find.fossil.tier);
-      s.juice.burst(pos.x, pos.y, { count: big ? 22 : 14, color: tierColor, texture: 'spark', distance: 260 });
-      s.juice.burst(pos.x, pos.y, { count: 8, color: 0xffffff, texture: 'spark', distance: 200 });
-      // stickers on the card's side edges, below the tier band: they never touch the tier name
-      if (find.isNew) this.badge(pos.x + CARD_W / 2, pos.y - CARD_H / 2 + BADGE_Y, s.t('reveal.new'));
-      if (find.fusions > 0) this.badge(pos.x - CARD_W / 2, pos.y - CARD_H / 2 + BADGE_Y, s.t(`grade.${find.grade}`));
-      if (find.source === 'glint') this.badge(pos.x - CARD_W / 2 + 70, pos.y + CARD_H / 2 - 14, s.t('reveal.glint'));
-      if (find.source === 'assistant') this.badge(pos.x - CARD_W / 2 + 80, pos.y + CARD_H / 2 - 14, s.t('reveal.assistantFind'));
-      if (find.pity) this.badge(pos.x + CARD_W / 2 - 70, pos.y + CARD_H / 2 - 14, s.t('reveal.pity'));
-      else if (isEcho(find)) this.badge(pos.x + CARD_W / 2 - 70, pos.y + CARD_H / 2 - 14, s.t('reveal.echo'));
-      else if (find.block === 'boss') this.badge(pos.x + CARD_W / 2 - 60, pos.y + CARD_H / 2 - 14, s.t('reveal.boss'));
+      s.juice.burst(drop.x, drop.y, { count: big ? 20 : 12, color: tier.color, texture: 'spark', distance: 230 });
+      if (big) this.ring(drop.x, drop.y, tier.color, 60, 4);
     });
-    const hold = big ? 1900 : 1450;
-    s.time.delayedCall(PRE + 410 + hold, () => {
-      const slot = this.host.slot();
-      s.tweens.add({ targets: rays, alpha: 0, duration: 200, onComplete: () => rays.destroy() });
-      s.tweens.add({
-        targets: front,
-        x: slot.x,
-        y: slot.y,
-        scale: 0.14,
-        alpha: 0.3,
-        duration: 300,
-        ease: 'Cubic.easeIn',
-        onComplete: () => {
-          front.destroy();
-          this.host.landed(find);
-          if (this.grandQueue.length && !this.grand) this.nextGrand();
-          else this.nextCard();
-        },
+    s.time.delayedCall(RISE + 60 + FLY + (big ? 2300 : 1750), () => {
+      this.stow(plate, find, 220, () => {
+        if (this.grandQueue.length && !this.grand) this.nextGrand();
+        else this.nextCard();
       });
     });
   }
 
-  private badge(x: number, y: number, text: string): void {
+  /** The plate sinks into the strip, which now shows the find. */
+  private stow(plate: Plate, find: Find, ms: number, then?: () => void): void {
+    plate.sink(this.host.slot().y, ms, () => {
+      this.host.landed(find);
+      then?.();
+    });
+  }
+
+  /** The fossil itself, in a halo and slow rays of its rarity's colour. */
+  private hero(find: Find, x: number, y: number, depth: number): Phaser.GameObjects.Container {
     const s = this.host.scene;
-    const t = outlined(s, x, y, text, 34, PALETTE.ochreLight, 7).setDepth(720).setAngle(-8);
-    s.juice.pop(t, 0.3, 300);
-    s.tweens.add({ targets: t, alpha: 0, delay: 1400, duration: 300, onComplete: () => t.destroy() });
+    const color = at(TIERS, find.fossil.tier).color;
+    const c = s.add.container(x, y).setDepth(depth);
+    const rays = s.add.container(0, 0);
+    for (let i = 0; i < 9; i++) rays.add(s.add.image(0, 0, 'ray').setOrigin(0.5, 0).setAngle(i * 40).setTint(color).setAlpha(0.6).setScale(0.9, i % 2 ? 0.42 : 0.56).setBlendMode(Phaser.BlendModes.ADD));
+    c.add([rays, s.add.image(0, 0, 'glow').setTint(color).setScale(2.4).setAlpha(0.8), s.add.image(5, 9, fossilKey(find.fossil.id)).setTint(PALETTE.shadow).setTintMode(Phaser.TintModes.FILL).setAlpha(0.4), s.add.image(0, 0, fossilKey(find.fossil.id))]);
+    if (!s.oyun.reducedMotion) {
+      const spin = s.tweens.add({ targets: rays, angle: 360, duration: 9000, repeat: -1 });
+      c.once(Phaser.GameObjects.Events.DESTROY, () => spin.remove());
+    }
+    return c;
+  }
+
+  private ring(x: number, y: number, color: number, r: number, grow: number, delay = 0, depth = 690): void {
+    const s = this.host.scene;
+    if (s.oyun.reducedMotion) return;
+    const ring = s.add.circle(x, y, r).setStrokeStyle(30 / grow, color, 1).setDepth(depth).setAlpha(0);
+    s.tweens.add({ targets: ring, scale: grow, alpha: { from: 1, to: 0 }, delay, duration: 520, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
   }
 
   // ------------------------------------------------------------------ 1 in 10,000+
@@ -314,170 +280,236 @@ export class Reveal {
     const s = this.host.scene;
     const L = s.layout;
     const o = next.from ?? this.host.origin();
+    const home = this.host.origin();
     const tier = at(TIERS, find.fossil.tier);
     const cam = s.cameras.main;
     const reduced = s.oyun.reducedMotion;
     const objects: Phaser.GameObjects.GameObject[] = [];
+    const bands = at(LAYERS, find.fossil.layer).bands;
 
-    const overlay = s.add.rectangle(L.cx, L.height / 2, L.width + 40, L.height + 40, 0x000000, 0).setDepth(800).setInteractive();
+    // catches the tap that puts the find away; the dig stays in sight under a light dusk
+    const overlay = s.add.rectangle(L.cx, L.height / 2, L.width + 40, L.height + 40, 0x0c0603, 0).setDepth(640).setInteractive();
     overlay.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => this.dismiss());
-    this.grand = { overlay, objects, canDismiss: false, find };
+    const grand = { overlay, objects, hero: null as Phaser.GameObjects.Container | null, plate: null as Plate | null, canDismiss: false, find };
+    this.grand = grand;
     s.oyun.platform.haptic('medium');
 
-    // 1. Slow motion: the world slows, the screen darkens, a swell rises, debris hangs in the air.
+    // 1. The world slows; light forces its way out of the rock, shaft by shaft.
     this.host.setSlowMo(0.15);
     s.oyun.audio.playPreset(SFX.longChime);
-    s.tweens.add({ targets: overlay, fillAlpha: 0.82, duration: 700, ease: 'Sine.easeOut' });
-    if (!reduced) s.tweens.add({ targets: cam, zoom: 1.12, duration: 900, ease: 'Sine.easeInOut' });
-    for (let i = 0; i < 18; i++) {
-      const chip = s.add.image(o.x, o.y, 'chip').setDepth(805).setTint(at(at(LAYERS, find.fossil.layer).bands, i % 5)).setScale(1 + Math.random() * 1.5);
-      objects.push(chip);
-      const a = Math.random() * Math.PI * 2;
-      const d = 120 + Math.random() * 220;
-      s.tweens.add({ targets: chip, x: o.x + Math.cos(a) * d, y: o.y + Math.sin(a) * d, angle: Math.random() * 360, alpha: 0, duration: 2600, ease: 'Expo.easeOut' });
+    s.tweens.add({ targets: overlay, fillAlpha: 0.34, duration: 700, ease: 'Sine.easeOut' });
+    if (!reduced) s.tweens.add({ targets: cam, zoom: 1.07, duration: 850, ease: 'Sine.easeInOut' });
+    const beams = s.add.container(o.x, o.y).setDepth(650);
+    for (let i = 0; i < 11; i++) {
+      const beam = s.add.image(0, 0, 'ray').setOrigin(0.5, 0).setAngle(i * 33 + (i % 3) * 9).setTint(i % 3 ? tier.color : 0xffffff).setBlendMode(Phaser.BlendModes.ADD).setScale(0.35, 0).setAlpha(0.95);
+      beams.add(beam);
+      s.tweens.add({ targets: beam, scaleY: 0.75 + (i % 4) * 0.22, scaleX: 1.1, delay: i * 65, duration: 260, ease: 'Expo.easeOut' });
     }
-    const pos = { x: L.cx, y: L.top + 520 };
-    const rays = s.add.container(pos.x, pos.y).setDepth(810).setAlpha(0);
-    for (let i = 0; i < 14; i++) rays.add(s.add.image(0, 0, 'ray').setOrigin(0.5, 0).setAngle(i * (360 / 14)).setTint(tier.color).setScale(1.2, 0.95));
-    objects.push(rays);
-    s.tweens.add({ targets: rays, alpha: 0.9, duration: 900 });
-    s.tweens.add({ targets: rays, angle: 360, duration: 14000, repeat: -1 });
-    const back = cardBack(s, CARD_W, CARD_H, at(at(LAYERS, find.fossil.layer).bands, 1)).setDepth(820).setPosition(o.x, o.y + 40).setScale(0.3).setAlpha(0.6);
-    objects.push(back);
-    s.tweens.add({ targets: back, x: pos.x, y: pos.y, scale: 1, alpha: 1, duration: 950, ease: 'Sine.easeInOut' });
-    s.tweens.add({ targets: back, angle: { from: -3, to: 3 }, duration: 90, yoyo: true, repeat: 9, delay: 300 });
+    objects.push(beams);
+    if (!reduced) s.tweens.add({ targets: beams, angle: 360, duration: 26000, repeat: -1 });
+    const core = s.add.image(o.x, o.y, 'glow').setTint(tier.color).setDepth(651).setScale(0.5).setAlpha(0.2).setBlendMode(Phaser.BlendModes.ADD);
+    objects.push(core);
+    s.tweens.add({ targets: core, scale: 3.6, alpha: 1, duration: 880, ease: 'Quad.easeIn' });
+    // splinters are lifted off the block and hang in the air
+    for (let i = 0; i < 18; i++) {
+      const chip = s.add.image(o.x + (Math.random() - 0.5) * 380, o.y + (Math.random() - 0.2) * 240, 'chip').setDepth(652).setTint(at(bands, i % 5)).setScale(0.8 + Math.random() * 1.6);
+      objects.push(chip);
+      s.tweens.add({ targets: chip, y: chip.y - 60 - Math.random() * 120, angle: (Math.random() - 0.5) * 240, duration: 880, ease: 'Sine.easeOut' });
+      s.tweens.add({ targets: chip, x: chip.x + (chip.x - o.x) * 2.4, y: `+=${380 + Math.random() * 300}`, alpha: 0, delay: 900, duration: 620, ease: 'Quad.easeIn' });
+    }
 
-    // a dark silhouette lifts out of the rubble in a halo of its tier colour, ahead of the card
-    const halo = s.add.image(o.x, o.y + 80, 'glow').setTint(tier.color).setScale(0.5).setAlpha(0).setDepth(815);
-    const shape = s.add.image(o.x, o.y + 80, fossilKey(find.fossil.id)).setTint(0x000000).setTintMode(Phaser.TintModes.FILL).setScale(0.5).setAlpha(0).setDepth(816);
-    objects.push(halo, shape);
-    s.tweens.add({ targets: [halo, shape], y: o.y - 40, alpha: 1, duration: 650, ease: 'Sine.easeOut' });
-    s.tweens.add({ targets: halo, scale: 3, duration: 900 });
-    s.tweens.add({ targets: [halo, shape], alpha: 0, delay: 700, duration: 260 });
-    const front = rarityCard(s, find.fossil, CARD_W, CARD_H).setDepth(820).setPosition(pos.x, pos.y).setVisible(false);
-    addCardLife(s, front, find.fossil.tier, CARD_W, CARD_H);
-    front.setData('card', true);
-    objects.push(front);
-    const cardOdds = front.getData('odds') as Phaser.GameObjects.Text;
-    cardOdds.setVisible(false);
-
-    // 2. Flip at full speed: flash, shake, strong haptic.
-    s.time.delayedCall(1000, () => {
+    // 2. It breaks free at full speed: flash at the edges, shake, and there it is.
+    s.time.delayedCall(900, () => {
+      if (this.grand !== grand) return;
       this.host.setSlowMo(1);
       if (!reduced) s.tweens.add({ targets: cam, zoom: 1, duration: 180, ease: 'Back.easeOut' });
-      back.destroy();
-      front.setVisible(true).setScale(0.2, 1.2);
-      s.tweens.add({ targets: front, scaleX: 1, scaleY: 1, duration: 220, ease: 'Back.easeOut' });
-      // the colour moment: light bursts out from behind the card and the screen edges glow in
-      // the tier colour. Nothing is painted over the card, so it can be read the instant it turns.
-      const burst = s.add.image(pos.x, pos.y, 'glow').setTint(tier.color).setDepth(818).setScale(2.6).setAlpha(reduced ? 0.5 : 0.85);
-      objects.push(burst);
-      s.tweens.add({ targets: burst, scale: reduced ? 4 : 5.4, alpha: 0, duration: 620, ease: 'Cubic.easeOut' });
-      edgeFlash(s, tier.color, 700, 900, 0.7);
+      const hero = this.hero(find, o.x, o.y, 700);
+      grand.hero = hero;
+      if (find.fossil.tier >= 6) {
+        // singular: a black sun stands behind it
+        hero.addAt(s.add.circle(0, 0, 128, 0x0c0603, 0.9).setStrokeStyle(6, 0xffffff, 0.9), 2);
+      }
+      hero.setScale(0.4).setAngle(reduced ? 0 : -120);
+      s.tweens.add({ targets: hero, x: home.x, y: home.y - 14, angle: 0, scale: 1.75, duration: 420, ease: 'Back.easeOut', onComplete: () => {
+        if (!reduced && hero.active) s.tweens.add({ targets: hero, y: hero.y - 16, angle: 4, yoyo: true, repeat: -1, duration: 1500, ease: 'Sine.easeInOut' });
+      } });
+      s.tweens.add({ targets: core, alpha: 0.35, scale: 5, duration: 520, ease: 'Cubic.easeOut' });
+      edgeFlash(s, tier.color, 800, 900, 0.8);
       s.juice.shake(0.5);
       s.juice.hitStop(120);
       s.oyun.platform.haptic('heavy');
-      s.juice.burst(pos.x, pos.y, { count: 32, color: tier.color, texture: 'spark', distance: 420, duration: 900 });
-      s.juice.burst(pos.x, pos.y, { count: 16, color: 0xffffff, texture: 'spark', distance: 320, duration: 800 });
-      // mythic and singular go further: shockwave rings, and for singular a second flash
-      if (find.fossil.tier >= 5) {
-        for (let k = 0; k < (find.fossil.tier >= 6 ? 4 : 2); k++) {
-          // behind the card: the rings open around it and never cross its face
-          const ring = s.add.circle(pos.x, pos.y, 80).setStrokeStyle(14 - k * 2, k % 2 ? 0xffffff : tier.color, 1).setDepth(817);
-          objects.push(ring);
-          s.tweens.add({ targets: ring, scale: 6 + k, alpha: 0, delay: k * 140, duration: 900, ease: 'Cubic.easeOut' });
-        }
-      }
-      if (find.fossil.tier >= 6 && !reduced) {
-        // singular: a second, white pulse at the edges and one more ring of light (no white screen)
-        s.time.delayedCall(260, () => {
-          if (!this.grand) return;
-          edgeFlash(s, 0xffffff, 700, 900, 0.6);
-          const ring = s.add.circle(pos.x, pos.y, 90).setStrokeStyle(6, 0xffffff, 0.9).setDepth(817);
-          objects.push(ring);
-          s.tweens.add({ targets: ring, scale: 7, alpha: 0, duration: 800, ease: 'Cubic.easeOut' });
-          s.juice.shake(0.5);
-        });
-      }
+      s.juice.burst(o.x, o.y, { count: 32, color: tier.color, texture: 'spark', distance: 420, duration: 900 });
+      s.juice.burst(o.x, o.y, { count: 14, color: at(bands, 1), texture: 'chip', distance: 360, duration: 700 });
+      for (let k = 0; k < Math.max(1, (find.fossil.tier - 3) * 2); k++) this.ring(o.x, o.y, k % 2 ? 0xffffff : tier.color, 80, 5 + k, k * 140);
+      if (find.fossil.tier >= 6) s.time.delayedCall(260, () => {
+        if (this.grand === grand) edgeFlash(s, 0xffffff, 700, 900, 0.6);
+      });
     });
 
-    // singular: an eclipse ring and the tier name burn in behind the card
-    if (find.fossil.tier >= 6) {
-      const eclipse = s.add.container(pos.x, pos.y).setDepth(812).setAlpha(0);
-      for (let i = 0; i < 24; i++) eclipse.add(s.add.image(0, 0, 'ray').setOrigin(0.5, 0).setAngle(i * 15).setTint(i % 2 ? 0xffffff : tier.color).setScale(0.5, 1.4).setAlpha(0.8));
-      eclipse.add(s.add.circle(0, 0, 150, 0x000000, 1));
-      objects.push(eclipse);
-      s.tweens.add({ targets: eclipse, alpha: 1, delay: 900, duration: 300 });
-      s.tweens.add({ targets: eclipse, angle: -360, duration: 9000, repeat: -1 });
-    }
-    if (find.fossil.tier >= 5) {
-      s.time.delayedCall(1250, () => {
-        const banner = outlined(s, pos.x, pos.y - CARD_H / 2 - 130, s.t(`tier.${tier.id}`).toUpperCase(), 64, tier.color, 12).setDepth(861);
-        fitText(banner, L.width - 60);
-        objects.push(banner);
-        s.juice.pop(banner, 0.2, 420);
-        s.tweens.add({ targets: banner, alpha: 0.6, yoyo: true, repeat: -1, duration: 420, delay: 600 });
+    // 3. The plate slams down under it with the name and the odds.
+    s.time.delayedCall(1180, () => {
+      if (this.grand !== grand) return;
+      const plate = new Plate(s, find, this.host.tray(), PLATE.grand);
+      grand.plate = plate;
+      plate.slam(() => {
+        s.oyun.audio.playPreset(SFX.slam);
+        s.juice.shake(0.4);
+        s.oyun.platform.haptic('heavy');
+        const w = plate.box;
+        for (const k of [-1, 0, 1]) s.juice.burst(w.x + k * 250, w.y + PLATE.grand * 0.4, { count: 7, color: k ? PALETTE.sand : 0xffffff, texture: 'chip', distance: 170 });
       });
-    }
-
-    // 3. The odds number slams in.
-    s.time.delayedCall(1450, () => {
-      const oddsBig = label(s, pos.x, pos.y + CARD_H / 2 + 80, oddsText(s, find.fossil.odds), { size: 84, color: tier.color });
-      oddsBig.setStroke(cssColor(PALETTE.shadow), 12).setDepth(860);
-      fitText(oddsBig, L.width - 60);
-      const rest = oddsBig.scaleX;
-      oddsBig.setScale(rest * 3.2).setAlpha(0);
-      objects.push(oddsBig);
-      // chain on completion (not a timer): under a slow clock a timer can fire mid-tween and the
-      // squash would yoyo back to an oversized scale
-      s.tweens.add({
-        targets: oddsBig,
-        scale: rest,
-        alpha: 1,
-        duration: 200,
-        ease: 'Quad.easeIn',
-        onComplete: () => {
-          oddsBig.setScale(rest);
-          s.oyun.audio.playPreset(SFX.slam);
-          s.juice.shake(0.35);
-          s.oyun.platform.haptic('heavy');
-          s.juice.burst(oddsBig.x, oddsBig.y, { count: 14, color: 0xffffff, texture: 'chip', distance: 220 });
-          s.tweens.add({ targets: oddsBig, scaleY: rest * 0.85, scaleX: rest * 1.08, duration: 70, yoyo: true, onComplete: () => oddsBig.setScale(rest) });
-        },
-      });
-      const title = outlined(s, pos.x, pos.y - CARD_H / 2 - 64, fossilName(s, find.fossil), 56, 0xffffff, 10).setDepth(860);
-      fitText(title, L.width - 60);
-      objects.push(title);
-      s.juice.pop(title, 0.4, 360);
-      const luckText = outlined(s, pos.x, pos.y + CARD_H / 2 + 156, luckLine(s, find.source, find.luck), 32, PALETTE.sand, 6).setDepth(860);
-      fitText(luckText, L.width - 60);
-      objects.push(luckText);
-      if (find.isNew) {
-        const tag = outlined(s, pos.x + CARD_W / 2, pos.y - CARD_H / 2 + BADGE_Y, s.t('reveal.new'), 40, PALETTE.ochreLight, 8).setDepth(905).setAngle(-10); // above sparks
-        objects.push(tag);
-        s.juice.pop(tag, 0.3, 320);
-      }
-      const why = find.pity ? s.t('reveal.pity') : isEcho(find) ? s.t('reveal.echo') : find.block === 'boss' ? s.t('reveal.boss') : null;
-      if (why) {
-        const tag = outlined(s, pos.x - CARD_W / 2, pos.y - CARD_H / 2 + BADGE_Y, why, 34, PALETTE.ochreLight, 7).setDepth(905).setAngle(8);
-        objects.push(tag);
-        s.juice.pop(tag, 0.3, 320);
-      }
     });
 
-    // 4. Confetti rain and the prompt; only then can a tap close it.
+    // 4. Gold rain behind it, and the prompt; only then can a tap close it.
     s.time.delayedCall(1800, () => {
+      if (this.grand !== grand) return;
       tierHaptics(s, find.fossil.tier, 140);
-      for (let i = 0; i < 26 + Math.max(0, find.fossil.tier - 4) * 20; i++) {
-        // behind the card, the name and the odds (they are what the player is here to read)
-        const star = s.add.image(Math.random() * L.width, L.top - 40 - Math.random() * 300, 'spark').setDepth(817).setTint(i % 3 ? tier.color : 0xffffff).setScale(0.8 + Math.random());
+      if (!reduced) for (let i = 0; i < 22 + Math.max(0, find.fossil.tier - 4) * 16; i++) {
+        const star = s.add.image(Math.random() * L.width, L.top - 40 - Math.random() * 300, i % 4 ? 'spark' : 'chip').setDepth(655).setTint(i % 3 ? tier.color : PALETTE.glint).setScale(0.6 + Math.random() * 0.9);
         objects.push(star);
         s.tweens.add({ targets: star, y: L.height + 60, angle: 360 * (Math.random() < 0.5 ? 1 : -1), duration: 2200 + Math.random() * 1800, ease: 'Sine.easeIn' });
       }
-      const tap = outlined(s, L.cx, L.bottom - 70, s.t('reveal.tap'), 38, 0xffffff, 7).setDepth(870);
-      objects.push(tap);
-      s.tweens.add({ targets: tap, alpha: 0.35, yoyo: true, repeat: -1, duration: 600 });
-      if (this.grand) this.grand.canDismiss = true;
+      grand.plate?.prompt(s.t('reveal.tap'));
+      grand.canDismiss = true;
+      s.time.delayedCall(GRAND_REST, () => {
+        if (this.grand === grand) this.dismiss();
+      });
     });
+  }
+}
+
+/**
+ * A museum label for one find: bone in a frame of its rarity's stone, the fossil bedded at the
+ * left, its name, its odds large, and the luck it was rolled at. Stands on the last-find strip.
+ */
+class Plate {
+  readonly box: Phaser.GameObjects.Container;
+  /** Where the flying fossil lands (screen px), and at what size. */
+  readonly well: { x: number; y: number };
+  readonly artScale: number;
+  private readonly art: Phaser.GameObjects.Image;
+  private readonly words: Phaser.GameObjects.Text[];
+  private readonly tags: Phaser.GameObjects.Container[] = [];
+  private readonly odds: Phaser.GameObjects.Text;
+  private readonly restY: number;
+
+  constructor(private readonly s: OyunScene, private readonly find: Find, tray: { x: number; bottom: number }, private readonly h: number) {
+    const f = find.fossil;
+    const w = PLATE.w;
+    const tier = at(TIERS, f.tier);
+    const grand = h > PLATE.h;
+    this.restY = tray.bottom - h / 2;
+    const ww = h - 26;
+    const wx = -w / 2 + 16 + ww / 2;
+    const c = s.add.container(tray.x, this.restY).setDepth(710);
+    this.box = c;
+    const well = s.add.image(wx, 0, columnTexture(s, ww, h - 26, tier.color)).setScale(BAKED);
+    this.artScale = (ww - 14) / 160;
+    this.art = s.add.image(wx, 0, fossilKey(f.id)).setScale(this.artScale).setVisible(false);
+    this.well = { x: tray.x + wx, y: this.restY };
+    c.add([skinImage(s, 0, 0, w + 14, h + 14, shade(tier.color, -0.12)), skinImage(s, 0, 0, w, h, PALETTE.paper, 'face'), well, s.add.image(wx, 0, 'glow').setScale(ww / 112).setAlpha(0.55), this.art]);
+    addCardLife(s, c, f.tier, w - 40, h);
+    const x = wx + ww / 2 + 24;
+    const room = w / 2 - 26 - x;
+    const text = (y: number, t: string, size: number, color: number, display = false): Phaser.GameObjects.Text => {
+      const o = fitText(label(s, x, y, t, { size, color, display }).setOrigin(0, 0.5), room);
+      c.add(o);
+      return o;
+    };
+    const who = find.source === 'assistant' ? PALETTE.inkSoft : PALETTE.luckInk;
+    this.odds = text(grand ? 34 : 18, oddsText(s, f.odds), grand ? 66 : 46, onPaper(tier.color), true);
+    this.words = [
+      text(grand ? -72 : -61, tierName(s, f), grand ? 28 : 23, onPaper(tier.color)),
+      text(grand ? -30 : -28, fossilName(s, f), grand ? 46 : 34, PALETTE.ink),
+      this.odds,
+      text(grand ? 84 : 60, capital(luckLine(s, find.source, find.luck), s.oyun.lang), grand ? 28 : 24, who),
+    ];
+    // stickers along the top edge, from the right
+    const notes: string[] = [];
+    if (find.isNew) notes.push(s.t('reveal.new'));
+    if (find.fusions > 0) notes.push(s.t(`grade.${find.grade}`));
+    if (find.source === 'glint') notes.push(s.t('reveal.glint'));
+    if (find.pity) notes.push(s.t('reveal.pity'));
+    else if (isEcho(find)) notes.push(s.t('reveal.echo'));
+    else if (find.block === 'boss') notes.push(s.t('reveal.boss'));
+    let right = w / 2 - 14;
+    notes.forEach((n, i) => {
+      const t = label(s, 0, -1, n, { size: 27, color: i ? PALETTE.ink : 0xffffff, display: true });
+      const tw = Math.round(t.width) + 34;
+      const tag = s.add.container(right - tw / 2, -h / 2 - 6, [skinImage(s, 0, 0, tw, 42, i ? PALETTE.yellow : PALETTE.coral), t]).setAngle(i % 2 ? -2 : 3).setVisible(false);
+      right -= tw + 10;
+      c.add(tag);
+      this.tags.push(tag);
+    });
+    for (const o of this.words) o.setAlpha(0);
+    c.setVisible(false);
+  }
+
+  /** Come up out of the ground, empty, to catch the find. */
+  rise(delay: number): void {
+    this.box.setY(this.restY + 90).setAlpha(0).setVisible(true);
+    this.s.tweens.add({ targets: this.box, y: this.restY, delay, duration: 240, ease: 'Back.easeOut' });
+    this.s.tweens.add({ targets: this.box, alpha: 1, delay, duration: 90 });
+  }
+
+  /** The find is on the plate: it gives under the weight, then the words come up. */
+  land(): void {
+    if (!this.box.active) return;
+    this.art.setVisible(true);
+    if (!this.s.oyun.reducedMotion) {
+      this.s.tweens.add({ targets: this.box, y: this.restY + 12, duration: 60, yoyo: true, ease: 'Quad.easeOut' });
+      this.s.tweens.add({ targets: this.art, scaleX: this.artScale * 1.18, scaleY: this.artScale * 0.82, duration: 70, yoyo: true, ease: 'Quad.easeOut' });
+    }
+    this.speak();
+  }
+
+  /** Falls in from above, oversized, find and all. */
+  slam(hit: () => void): void {
+    this.art.setVisible(true);
+    this.box.setVisible(true).setScale(1.5).setAlpha(0).setY(this.restY - 130);
+    this.s.tweens.add({ targets: this.box, scale: 1, alpha: 1, y: this.restY, duration: 200, ease: 'Quad.easeIn', onComplete: () => {
+      hit();
+      this.speak();
+    } });
+  }
+
+  private speak(): void {
+    const s = this.s;
+    this.words.forEach((t, i) => {
+      const x = t.x;
+      t.setX(x + 26);
+      s.tweens.add({ targets: t, x, alpha: 1, delay: i * 50, duration: 180, ease: 'Cubic.easeOut' });
+    });
+    // the odds run up to their number, and stop on it with a jolt
+    const f = this.find.fossil;
+    const room = PLATE.w / 2 - 26 - this.odds.x + 26;
+    countTo(s, f.odds / 20, f.odds, 420, (v) => {
+      if (this.odds.active) fitText(this.odds.setText(oddsText(s, Math.max(2, Math.round(v)))), room);
+    }, 14, 60);
+    s.time.delayedCall(s.oyun.reducedMotion ? 0 : 490, () => {
+      if (!this.odds.active) return;
+      const k = this.odds.scaleX;
+      if (!s.oyun.reducedMotion) s.tweens.add({ targets: this.odds, scale: { from: k * 1.22, to: k }, duration: 200, ease: 'Back.easeOut' });
+      this.tags.forEach((t, i) => {
+        t.setVisible(true).setScale(2).setAlpha(0);
+        s.tweens.add({ targets: t, scale: 1, alpha: 1, delay: i * 90, duration: 150, ease: 'Quad.easeIn' });
+      });
+    });
+  }
+
+  /** "Tap to continue", in the free corner of the luck line. */
+  prompt(text: string): void {
+    const t = fitText(label(this.s, PLATE.w / 2 - 26, 84, text, { size: 26, color: PALETTE.inkSoft }).setOrigin(1, 0.5), 250);
+    this.box.add(t);
+    const blink = this.s.tweens.add({ targets: t, alpha: 0.35, yoyo: true, repeat: -1, duration: 600 });
+    t.once('destroy', () => blink.remove());
+  }
+
+  sink(y: number, ms: number, done: () => void): void {
+    this.s.tweens.killTweensOf(this.box);
+    this.s.tweens.add({ targets: this.box, y, scaleY: 94 / this.h, scaleX: 0.94, duration: ms, ease: 'Cubic.easeIn', onComplete: () => {
+      this.box.destroy();
+      done();
+    } });
   }
 }

@@ -1176,8 +1176,8 @@ interface LightPreset {
   hemiI: number;
 }
 const LIGHTS: readonly LightPreset[] = [
-  { sun: 0xfff1d6, sunI: 2.7, sky: 0xd8eeff, ground: 0xa9a890, hemiI: 1.35 },
-  { sun: 0xffffff, sunI: 2.45, sky: 0xe6f2ff, ground: 0xb4c4de, hemiI: 1.45 },
+  { sun: 0xffecc6, sunI: 2.95, sky: 0xcfe6ff, ground: 0xb3ab84, hemiI: 1.25 },
+  { sun: 0xfff3e2, sunI: 2.65, sky: 0xd9e9ff, ground: 0xb4c4de, hemiI: 1.35 },
   { sun: 0xffc892, sunI: 2.8, sky: 0xffbfa0, ground: 0xa8686a, hemiI: 1.15 },
   { sun: 0xe4e9ff, sunI: 2.2, sky: 0xcdd2f0, ground: 0x8a88aa, hemiI: 1.5 },
   // the caldera: a hot key light, a dim ashen sky fill and a lava-red bounce from below

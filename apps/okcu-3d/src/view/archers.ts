@@ -1,13 +1,13 @@
 /**
- * Every archer of the world as the Mixamo character, posed each frame from its ragdoll points
- * (rig.ts explains how). The 2D game's pure animation layer (idle sway, anticipation, cheers,
- * taunts) runs on top of the physics points exactly as it does there, so a hit, a tumble off the
- * ledge or a heap on the ground is the simulation's own motion, never a canned clip.
+ * Every archer of the world, posed each frame from its ragdoll points (rig.ts explains how) and
+ * dressed by looks.ts. The 2D game's pure animation layer (idle sway, anticipation, cheers, taunts,
+ * and what the face does) runs on top of the physics points exactly as it does there, so a hit, a
+ * tumble off the ledge or a heap on the ground is the simulation's own motion, never a canned clip.
  *
  * Puppets are pooled and keyed by archer id; a restart (new world object) retires them all.
  */
 import * as THREE from 'three';
-import { animate, newAnimOut, posePoints, type AnimInput, type AnimOut, type Kind } from '@okcu/anim/anim';
+import { animate, newAnimOut, posePoints, type AnimInput, type AnimOut, type Eyes, type Kind, type Mouth } from '@okcu/anim/anim';
 import { PALETTE } from '@okcu/textures';
 import { castsSpells } from '@sim/combat';
 import type { WeaponId } from '@sim/weapons';
@@ -15,10 +15,11 @@ import type { Archer, World } from '@sim/world';
 import type { Assets } from '../assets';
 import type { ArchersView, BowHandle, Frame, Game, Stage } from '../contract';
 import { Gear, recoil } from './archers/gear';
-import { lookFor, type Look } from './archers/looks';
+import { buildBody, buildFace, lookFor, type Look } from './archers/looks';
 import { Outfit } from './archers/outfit';
+import { duelLook } from './archers/rivals';
 import { uprightView } from './archers/upright';
-import { ArcherRig, createRigKit } from './rig';
+import { ArcherRig } from './rig';
 import { celestialTime } from './weapons';
 
 interface Puppet {
@@ -37,7 +38,13 @@ interface Puppet {
   /** 1 = soles flat (standing), eases to 0 when limp */
   flat: number;
   seen: boolean;
-  look: Look | null;
+  look: Look;
+  /** what the face mesh shows, and how long it must stay (a face that flickers reads as a glitch) */
+  eyes: Eyes | '';
+  mouth: Mouth | '';
+  held: number;
+  /** the steel cap is on (it is knocked off with the first headshot) */
+  capped: boolean;
   /** 1 → 0 after a hit: the body bulges and wobbles back (drawing only), and its flash colour */
   hitK: number;
   hitCol: THREE.Color;
@@ -63,6 +70,16 @@ function animKind(t: Archer['type']): Kind {
       return t;
   }
 }
+
+/** A duel: whoever's turn it is has an arrow on the string (both have, before the first turn). */
+function duelReady(w: World, a: Archer): boolean {
+  const d = w.duel!;
+  if (d.stage === 'lobby' || d.stage === 'intro' || d.stage === 'round') return true;
+  return (d.stage === 'turn' || d.stage === 'aim' || d.stage === 'cast') && (d.side === 0) === (a === w.player);
+}
+
+/** before a puppet is dressed */
+const NO_LOOK: Look = { rim: 0, bow: 0, parts: [], capped: null, paint: {}, brow: null, glare: false, noMouth: false, boss: false };
 
 const WHITE = new THREE.Color(1, 1, 1);
 const FIRE = new THREE.Color(1, 0.42, 0.06);
@@ -123,7 +140,6 @@ function weaponPose(weapon: WeaponId, since: number, draw: number, f: number, s:
 }
 
 export function createArchers(stage: Stage, assets: Assets, game: Game): ArchersView {
-  const kit = createRigKit(assets);
   const puppets = new Map<number, Puppet>();
   const spare: Puppet[] = [];
   const inp: AnimInput = { kind: 'player', id: 0, alive: true, t: 0, scale: 1, facing: 1, draw: 0, brain: '', sinceHit: 99, sinceRelease: 99, sinceLand: 99, sinceCheer: 99, sinceTaunt: 99, hp: 1, lookX: 0, lookY: 0, title: false, mood: 0 };
@@ -131,12 +147,12 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
   let lastWorld: World | null = null;
 
   function make(): Puppet {
-    const rig = new ArcherRig(kit);
+    const rig = new ArcherRig(stage.renderer);
     const gear = new Gear();
-    const outfit = new Outfit(rig, stage.renderer);
+    const outfit = new Outfit(stage.renderer);
     const grip = new THREE.Object3D();
     stage.scene.add(rig.group, gear.group, outfit.group, grip);
-    return { rig, gear, outfit, handle: { meshes: [gear.bow], grip, tips: gear.tips }, out: newAnimOut(), vx: new Float64Array(11), vy: new Float64Array(11), release: -99, land: -99, cheer: -99, taunt: -99, brain: '', flat: 1, seen: false, look: null, hitK: 0, hitCol: new THREE.Color(1, 1, 1) };
+    return { rig, gear, outfit, handle: { meshes: [gear.bow], grip, tips: gear.tips }, out: newAnimOut(), vx: new Float64Array(11), vy: new Float64Array(11), release: -99, land: -99, cheer: -99, taunt: -99, brain: '', flat: 1, seen: false, look: NO_LOOK, eyes: '', mouth: '', held: 0, capped: false, hitK: 0, hitCol: new THREE.Color(1, 1, 1) };
   }
 
   function puppetFor(w: World, a: Archer): Puppet {
@@ -150,12 +166,17 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
       p.rig.group.visible = true;
       p.outfit.group.visible = true;
       p.handle.grip.visible = true;
-      const look = lookFor(a);
+      // a duel: the rival's costume, or red against blue (rivals.ts); the hero wears the armour the save has
+      const look = w.duel ? duelLook(w, a === w.player ? 0 : 1, game.save.data.upgrades.hp) : lookFor(a, a.type === 'player' ? w.meta.hp : 0);
       p.look = look;
-      p.rig.uniforms.uTint.value.setHex(look.body);
-      p.rig.uniforms.uRim.value.setHex(look.accent);
+      p.eyes = p.mouth = '';
+      p.held = 0;
+      p.capped = a.helmet;
+      p.rig.reset();
+      p.rig.body.geometry = buildBody(assets, look, p.capped);
+      p.rig.uniforms.uRim.value.setHex(look.rim);
       p.gear.style(look.bow, a.type === 'player');
-      p.outfit.dress(a, look, a.type === 'player' ? w.meta.hp : 0);
+      p.outfit.dress(a, look.boss);
       puppets.set(a.id, p);
     }
     return p;
@@ -173,6 +194,21 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
     p.handle.grip.visible = false;
     puppets.delete(id);
     spare.push(p);
+  }
+
+  /** The face follows the animation layer's eyes and mouth; a lost helmet shows the hat under it. */
+  function express(p: Puppet, a: Archer, dt: number): void {
+    if (p.capped !== a.helmet) {
+      p.capped = a.helmet;
+      p.rig.body.geometry = buildBody(assets, p.look, p.capped);
+    }
+    p.held -= dt;
+    const { eyes, mouth } = p.out;
+    if ((eyes === p.eyes && mouth === p.mouth) || p.held > 0) return;
+    p.eyes = eyes;
+    p.mouth = mouth;
+    p.held = 0.07;
+    p.rig.face.geometry = buildFace(assets, p.look, eyes, mouth);
   }
 
   function drawOne(w: World, a: Archer, frame: Frame): void {
@@ -201,6 +237,14 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
     inp.hp = a.maxHp > 0 ? a.hp / a.maxHp : 1;
     inp.title = w.phase === 'title' && a.type === 'player';
     inp.mood = 0;
+    const d = w.duel;
+    if (d) {
+      const side = a === w.player ? 0 : 1;
+      // a duel's archers are both 'player': the belly laugh after a hit is the enemies' own
+      if (inp.sinceTaunt < 1.2 && a.alive) inp.kind = 'archer';
+      inp.title = d.stage === 'lobby';
+      if (a.alive && d.roundWinner === side && (d.stage === 'won' || w.phase === 'over' || (d.stage === 'down' && inp.sinceCheer > 1.1))) inp.mood = 1;
+    }
     animate(inp, p.out);
     // the player's weapon (enemies always shoot bows)
     const weapon: WeaponId = a.type === 'player' ? w.stats.weapon : 'bow';
@@ -218,11 +262,12 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
     // impact squash: the hit body bulges, then wobbles back (an elastic, ~0.3 s; looks only)
     p.hitK = Math.max(0, p.hitK - frame.real * 3.4);
     const bulge = p.hitK > 0 ? 1 + 0.17 * p.hitK * Math.cos((1 - p.hitK) * 15) : 1;
-    rig.pose({ x: p.vx, y: p.vy, facing: a.facing, scale: a.scale * bulge, flat: p.flat, aim: a.aim, aimed: nocked ? Math.min(1, draw * 4) : 0 });
+    rig.pose({ x: p.vx, y: p.vy, facing: a.facing, scale: a.scale * bulge, flat: p.flat, aim: a.aim, aimed: nocked ? Math.min(1, draw * 4) : 0, dt: frame.real, t: animT + a.id * 1.7 });
+    express(p, a, frame.real);
 
     // a boomerang is in the hand only once the last one is back
-    const ready = a.type === 'player' ? w.reload <= 0 && (weapon !== 'boomerang' || !w.arrows.some((x) => x.active && x.owner === 'player' && x.kind === 'boomerang')) : a.brain === 'draw' && a.type !== 'bomber';
-    p.gear.update({ facing: a.facing, scale: a.scale, gx: rig.hand.x, gy: rig.hand.y, gz: rig.hand.z, angle: rig.hand.angle, draw: nocked ? draw : 0, nocked, nx: rig.pinch.x, ny: rig.pinch.y, arrow: a.alive && ready && (nocked || a.type === 'player'), visible: !castsSpells(a.type) && !hidden, weapon, since: inp.sinceRelease, celestial: a.type === 'player' && game.celestial });
+    const ready = d ? duelReady(w, a) : a.type === 'player' ? w.reload <= 0 && (weapon !== 'boomerang' || !w.arrows.some((x) => x.active && x.owner === 'player' && x.kind === 'boomerang')) : a.brain === 'draw' && a.type !== 'bomber';
+    p.gear.update({ facing: a.facing, scale: a.scale, gx: rig.hand.x, gy: rig.hand.y, gz: rig.hand.z, angle: rig.hand.angle, draw: nocked ? draw : 0, nocked, nx: rig.pinch.x, ny: rig.pinch.y, arrow: a.alive && ready && (nocked || a.type === 'player'), visible: !castsSpells(a.type) && !hidden, weapon, since: inp.sinceRelease, celestial: a.type === 'player' && !d && game.celestial });
     const f = a.facing >= 0 ? 1 : -1;
     // the glow rides the weapon in hand (the bow, or the selected weapon's model)
     p.handle.meshes[0] = p.gear.glowMesh();
@@ -242,7 +287,7 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
       u.uFlashCol.value.copy(FROST);
       u.uFlash.value = 0.34 * Math.min(1, a.chill / 1.2) + 0.05 * Math.sin(animT * 5 + a.id);
     } else u.uFlash.value = 0;
-    p.outfit.update(w, a, p.vx, p.vy, animT);
+    p.outfit.update(a, p.vx, p.vy, animT);
   }
 
   function update(frame: Frame): void {
@@ -255,6 +300,8 @@ export function createArchers(stage: Stage, assets: Assets, game: Game): Archers
       lastWorld = w;
     }
     for (const e of events) {
+      if (w.duel && e.t === 'hit' && !e.ko) mark(e.id === w.player.id ? w.enemies[0]!.id : w.player.id, 'taunt');
+      if (e.t === 'duelDown') mark(e.winner === 0 ? w.player.id : w.enemies[0]!.id, 'cheer');
       if (e.t === 'shot') mark(w.player.id, 'release');
       else if (e.t === 'enemyShot') mark(e.id, 'release');
       else if (e.t === 'playerHit' && e.by >= 0) mark(e.by, 'taunt');

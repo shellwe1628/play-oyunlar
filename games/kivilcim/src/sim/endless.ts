@@ -7,6 +7,7 @@
 import { createRng, hashSeed, type Rng } from '@oyun/core/pure';
 import { TrackBuilder } from './builder';
 import { emit, OPEN_H, PORT_H, type PatternKind, type Seg } from './patterns';
+import { placePowers } from './powers';
 import type { SpeedProfile, Track, Twist } from './track';
 import { CUE_LEAD, easeFor, rockPeriod } from './twist';
 
@@ -23,6 +24,8 @@ export interface EndlessOptions {
   twists?: boolean;
   /** Dive mode: the same generator, shown under one dive twist from start to end. */
   dive?: boolean;
+  /** Lay power-ups at the joins (Endless and Dive; never the daily shaft). The shaft is the same either way. */
+  powers?: boolean;
 }
 
 /** Endless and daily get twist stretches above this height (300 m). */
@@ -154,7 +157,9 @@ export function buildEndless(seed: number, opts: EndlessOptions = {}): EndlessTr
   b.straight(200, PORT_H);
   if (opts.dive) b.twists.push({ ...DIVE_TWIST });
   if (opts.twists !== false) for (const t of twistStretches(rng.fork('twists'), start, joins, gated, kinds, qs, speed.max)) b.twists.push(t);
-  return { track: b.finish(), joins, qs, gated, kinds };
+  const track = b.finish();
+  if (opts.powers) track.powers = placePowers(rng.fork('powers'), joins, kinds, track.gems);
+  return { track, joins, qs, gated, kinds };
 }
 
 /** Local calendar date as YYYY-MM-DD (one daily shaft per day, wherever the player is). */

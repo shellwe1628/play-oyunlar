@@ -10,7 +10,9 @@ import { metaOf3d, type SaveData } from '../../src/sim/meta';
  * with the bow and spends on it greedily (policy and model in src/sim/economy.ts, a day is
  * DAY_PLAY_MIN = 20 min of play). Without ads the bow reaches level 10 after 3–4 h of summed run
  * time; watching every ad gets there 20–40 % sooner; level 14 (chapters 4–6) needs no more than
- * 8 h; ads stay a booster, not the income (at most 35 % of the coins earned).
+ * 8 h; ads stay a booster, not the income (at most 35 % of the coins earned). The runs are played on
+ * the adventure map (sim/routes.ts, `botStop` chooses) and the weekly gifts are taken, as the 3D
+ * build has both.
  *
  * Cost control: every weapon level has a pool of POOL real runs (CAREFUL, hard, the bow at that
  * level, fixed seeds), played once and shared; career k takes the j-th run at a level from slot
@@ -31,7 +33,7 @@ function pooled(save: SaveData, slot: number): EconomyRun {
   let r = pool.get(key);
   if (!r) {
     const seed = meta.wlevel * 1000 + slot + 1;
-    const rep = playRun(seed, createRng(77_000 + seed), CAREFUL, { difficulty: 'hard', meta });
+    const rep = playRun(seed, createRng(77_000 + seed), CAREFUL, { difficulty: 'hard', meta, routes: true });
     r = { reached: rep.reached, chapter: rep.chapter, coins: rep.coins, time: rep.time };
     pool.set(key, r);
   }

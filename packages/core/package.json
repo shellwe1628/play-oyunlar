@@ -8,6 +8,13 @@
     ".": "./src/index.ts",
     "./pure": "./src/pure.ts",
     "./online": "./src/online/index.ts",
+    "./net": "./src/net/protocol.ts",
+    "./race": "./src/net/race.ts",
+    "./racer": "./src/net/racer.ts",
+    "./table": "./src/net/table.ts",
+    "./line": "./src/net/line.ts",
+    "./names": "./src/net/names.ts",
+    "./rng": "./src/rng.ts",
     "./e2e": "./src/e2e.ts"
   },
   "scripts": {

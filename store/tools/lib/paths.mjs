@@ -15,6 +15,8 @@ export const imagesDir = (slug, locale) => join(metaDir(slug, locale), 'images')
 export const shotsDir = (slug, locale) => join(imagesDir(slug, locale), 'phoneScreenshots');
 /** Raw hi-res captures (not committed: store/<slug>/.gitignore). */
 export const rawDir = (slug, locale) => join(STORE, slug, '.raw', locale);
+/** Poster cut-outs (not committed): store/tools/heroes.mjs. */
+export const heroDir = (slug) => join(STORE, slug, '.heroes');
 export const iconDir = (slug) => join(STORE, slug, 'icon');
 export const tmp = (...p) => join(tmpdir(), 'oyun-store', ...p);
 

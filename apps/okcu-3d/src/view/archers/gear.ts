@@ -2,8 +2,8 @@
  * What the archer holds: a chunky recurve bow that bends as the string is drawn, the string and
  * the nocked arrow; or the player's selected weapon (weapons.ts models): a crossbow that kicks
  * on the shot, a spear or boomerang in the throwing hand, a slingshot whose bands stretch to the
- * fingers and snap, a firework tube that kicks muzzle-up. The Mixamo bow and arrow are true to life, which at phone size means a hair:
- * these are modelled at the 2D game's proportions instead (bow 80 px tall, 7 px limbs).
+ * fingers and snap, a firework tube that kicks muzzle-up. A true-to-life bow would be a hair at phone size: these
+ * are modelled at the 2D game's proportions instead (bow 80 px tall, 7 px limbs).
  *
  * Authored in simulation px at scale 1, in the bow's own frame: +x is where the arrow leaves,
  * +y runs up the limbs, the hand holds the origin.

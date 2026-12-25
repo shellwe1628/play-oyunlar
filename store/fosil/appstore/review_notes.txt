@@ -1,16 +1,14 @@
 Thank you for reviewing Fossil Odds.
 
 NEW IN THIS VERSION (nothing hidden, nothing switched on remotely)
-- "New version available" card: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only, no user data). Only when a newer version is live on the App Store does a card appear with "Update" (opens this app's App Store page) and "Later". It cannot appear for the version under review, because no newer version is live.
-- Ratings use Apple's own SKStoreReviewController / AppStore.requestReview prompt only, after about 15 minutes of play, at a happy moment (a rank up), at most once every 45 days. There is no rating prompt of our own.
-- The main menu has a "Rate" link beside Privacy that opens this app's App Store review page.
-- The game now fills tall screens (no bars above and below).
+- Hall of Giants (Museum > Giants): bones found while digging are dragged onto six skeletons; a finished one gives a permanent bonus. The flat chance is printed there.
+- Challenge a friend (main menu): a 60 second dig with fixed tools. "Challenge a friend" on the result opens the iOS share sheet with a link holding only the game, a level seed and the score: no name, no user text, no user data. The link opens a static page on our site, or the app (com.playoyunlar.fossilodds://). It pays nothing.
+- Unchanged: at launch the app reads the public App Store lookup (itunes.apple.com/lookup, bundle id only) for a "New version available" card; ratings use Apple's own prompt.
 
 ACCOUNT, SERVER, CONTENT
 - No account, no login and no sign-in is needed to play. There is no server of ours and no remote configuration: the whole game is bundled in the app and works offline. Progress is saved on the device only.
-- Every player gets the same features. Nothing is unlocked, switched on or changed remotely; everything described below opens through play on the device.
+- Nothing is unlocked, switched on or changed remotely; everything opens through play on the device.
 - No real-money purchases. Dust, the in-game currency, is only dug up in play and only spent on upgrades.
-- This build removes the developer test code (test hooks and URL switches) that earlier builds still contained.
 
 HOW TO REACH EVERY SCREEN
 - The app opens on the main menu: Play, Museum, Ranks, the depth map (top left) and the Privacy link (under the Museum and Ranks buttons).
@@ -22,7 +20,8 @@ HOW TO REACH EVERY SCREEN
 - Expedition: offered on the Ranks screen once the deepest layer (Time Rift) has been opened; this takes many hours of play.
 
 DATE AND TIME BASED CONTENT
-- Daily dig: one reward per calendar day (local midnight on the device), shown when the dig screen opens; the streak grows the reward for up to 7 days.
+- Weekly gifts: one gift per calendar day (local midnight on the device), shown when the dig screen opens; seven gifts, then the calendar starts again. A missed day loses nothing.
+- Quests: three daily and three weekly quests (main menu > Quests).
 - Time away: when the app is reopened after a while, a popup shows what the helper dug meanwhile.
 - Dig Rush cooldown: 3 hours after the start of the last rush (see above).
 
@@ -31,7 +30,7 @@ ADS
 - Every ad request is child-directed and non-personalised. There is no tracking, the IDFA is not read and there is no App Tracking Transparency prompt.
 
 ONLINE RANKING (OPTIONAL)
-- Game Center only: main menu > Ranks > the globe button (top right). There is no age question on iPhone. Game Center is not started before the player taps Sign in there; Apple's own sign-in appears if the device is not signed in. Scores go only to Game Center. Nothing else in the game needs a sign-in.
+- Game Center only: main menu > Ranks > the globe button (top right). Game Center is not started before the player taps Sign in there. Scores go only to Game Center. Nothing else needs a sign-in.
 
 PRIVACY
 - The privacy policy is linked from the main menu (Privacy) and from the online panel.

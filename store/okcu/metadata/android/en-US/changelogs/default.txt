@@ -1,1 +1,1 @@
-First release. Knock wobbly 3D archers off their islands across six chapters, with six weapons to level up and two modes, Blitz and Boss Rush.
+Duels: one arrow each in turn, first to two rounds. Face five new rivals, or a friend on the same phone. Challenge a friend: play a run with the plain bow and send your score as a link. Also fixed: the game could sometimes freeze while starting.

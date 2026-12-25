@@ -213,7 +213,7 @@ reddedilme sebebidir**. Üç oyun için ortak cevaplar:
 | Simulated Gambling | None | aşağıya bak |
 | Contests | None / No | ödül veren yarışma yok |
 | Unrestricted Web Access | No | uygulama web tarayıcısı açmaz |
-| User-Generated Content, Messaging and Chat | No | oyunlarda sohbet ya da paylaşım yok; Game Center takma adları Apple'ın kendi ekranında görünür |
+| User-Generated Content, Messaging and Chat | No | oyunlarda sohbet ya da paylaşım yok; Game Center takma adları Apple'ın kendi ekranında görünür. 1.3'teki canlı maçlarda takma ad hazır listeden seçilir, oyuncular yalnız altı hazır sözle selamlaşır, yazı yazılamaz: cevap yine No, inceleme notunda açıkça yaz |
 | Advertising (reklam içerir mi) | No | bu sürümde reklam yok (reklamlar gelince değişecek, son bölüm) |
 | Parental Controls / Age Assurance | No | iPhone sürümünde yaş sorusu yok; Game Center çocuk hesaplarını Apple'ın kurallarıyla yönetir |
 | Made for Kids | **No** | Kids kategorisi seçilmeyecek, aşağıya bak |
@@ -267,6 +267,9 @@ App Store Connect → uygulama → **App Privacy** → Get Started:
   Apple'a gider, Apple saklar ve gösterir; geliştiricinin sunucusuna ya da üçüncü bir tarafa
   hiçbir şey gelmez. Apple'ın kendi topladığı veri, geliştiricinin "topladığı" veri sayılmaz.
 - iPhone sürümünde yaş sorusu yok (yalnızca Android'de, Play Games için).
+- 1.3'teki canlı maçlar: hamleler maç sunucusundan geçer ve maç bitince silinir. İsteği karşılamaktan uzun
+  tutulmadığı ve kimliğe bağlanmadığı için Apple'ın tanımında "toplanan" veri değildir; gizlilik politikası
+  bunu yine de anlatır.
 - Gizlilik bildirimi (`PrivacyInfo.xcprivacy`): izleme yok, toplanan veri türü yok, gerekçeli
   API yok; App Privacy cevabıyla tutarlı.
 - **Dikkat:** Play'de Veri güvenliği formu "Kullanıcı kimlikleri + Diğer işlemler" diyor, çünkü

@@ -7,7 +7,10 @@ import { defaults, migrateV2, normalize, type SaveData } from './sim/progress';
  * v2 is Sparkrise's slice progress (10 levels); v3 adds worlds 2-4, stars, ranks, achievements
  * and records. World 5 and Dive mode did not need a new version: `normalize` grows `levels`
  * from 40 to 50 entries and adds `diveBest` / `diveDate` to a v3 save in place (tested with a
- * literal save from before them). Keep every migration forever.
+ * literal save from before them). The same goes for `power` (upgrade levels of shield, magnet and
+ * slow time, 0 at first), `week` (the 7-day gifts: last day claimed, gifts claimed), `ghost` (the
+ * ghost race switch, on at first) and `versus` (live races finished and won). The ghosts are not in here: see src/ghosts.ts. Keep every
+ * migration forever.
  */
 export const SAVE_VERSION = 3;
 

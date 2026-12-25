@@ -3,6 +3,7 @@
  * x is the logical shaft x (0..720). Negative distance = inside a hazard.
  */
 import { CLEAR_CAP, RAMP_PX, RAMP_START, SHAFT_W } from './constants';
+import type { PowerPickup } from './powers';
 
 export type GateKind = 'fast' | 'slow' | 'normal' | 'mini' | 'big' | 'flip' | 'unflip';
 export type HazardKind = 'wall' | 'block' | 'bar' | 'pill' | 'laser' | 'spinner' | 'twin';
@@ -162,6 +163,8 @@ export interface Track {
   /** View twists (presentation: how the camera shows a stretch; see Twist). */
   twists: Twist[];
   sections: Section[];
+  /** Power-ups by height (Endless and Dive only; taken only by a run started with powers). */
+  powers?: PowerPickup[];
   speed: SpeedProfile;
   startX: number;
 }

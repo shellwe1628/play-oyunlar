@@ -22,12 +22,12 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { findIconSource, writeIcon } from './aab/icon.mjs';
 import { checkMergedPlayGames, patchPlayGamesManifest } from './aab/playgames.mjs';
 import { checkThemeDump, fullScreenStyles } from './aab/theme.mjs';
 import { ADMOB_PLUGIN, admobIds, admobPluginVersion, admobViteEnv, checkBundleAdIds, HAPTICS_PLUGIN, hapticsPluginVersion, usesPlatformAdapter } from './admob.mjs';
-import { checkStoreMarkers, STORE_VITE_ENV } from './store-check.mjs';
+import { checkOnline, checkStoreMarkers, onlineViteEnv, STORE_VITE_ENV } from './store-check.mjs';
 import { ROOT } from './template.mjs';
 
 const BIN = join(ROOT, 'node_modules', '.bin');
@@ -38,8 +38,8 @@ const OUT_DIR = join(ROOT, 'build');
 /** Lowest targetSdk this script accepts. Play's yearly target-API rule: check the Console. */
 const MIN_TARGET_SDK = 35;
 /** Same allow-list as tools/apk.mjs: XML namespaces and Phaser's (disabled) banner link. */
-// + the games' own privacy policy pages, linked from the online panel (App Store 5.1.1)
-const ALLOWED_URLS = new Set(['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'https://phaser.io', 'https://phaser.io/', 'https://itunes.apple.com/lookup', ...['fosil', 'kivilcim', 'okcu'].map((s) => `https://oyunlar.carsihani.me/gizlilik/${s}/`)]);
+// + the games' own privacy policy pages, linked from the online panel (App Store 5.1.1), and the challenge pages a shared link opens (core challenge.ts)
+const ALLOWED_URLS = new Set(['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'https://phaser.io', 'https://phaser.io/', 'https://itunes.apple.com/lookup', 'https://oyunlar.carsihani.me/meydan/', ...['fosil', 'kivilcim', 'okcu'].map((s) => `https://oyunlar.carsihani.me/gizlilik/${s}/`)]);
 /** com.google.android.gms:play-services-games-v2, pinned (apps with a playGames block only). */
 const PLAY_GAMES_V2 = '21.0.0';
 const SIGNING_ENV =['OYUN_UPLOAD_KEYSTORE', 'OYUN_UPLOAD_KEYSTORE_PASSWORD', 'OYUN_UPLOAD_KEY_ALIAS'];
@@ -189,7 +189,7 @@ function buildWeb(app, work) {
   run(bin('vite'), ['build', '--base', './', '--outDir', join(work, 'www'), '--emptyOutDir'], {
     cwd: join(ROOT, app.source),
     // VITE_OYUN_STORE=1: no test hook, no URL switches, no web-portal adapter (tools/store-check.mjs)
-    env: { VITE_OYUN_PLATFORM: app.platform, ...admobViteEnv(app.ads), ...STORE_VITE_ENV },
+    env: { VITE_OYUN_PLATFORM: app.platform, ...admobViteEnv(app.ads), ...onlineViteEnv(app), ...STORE_VITE_ENV },
   });
 }
 
@@ -231,7 +231,8 @@ function checkWeb(app, www) {
   const forced = new RegExp(`forced:\\s*["'\`]${app.platform}["'\`]`);
   if (app.adapter && !js.some((f) => forced.test(readFileSync(f, 'utf8')))) problems.push(`platform choice "${app.platform}" not found in the bundle`);
   problems.push(...checkBundleAdIds(js.map((f) => readFileSync(f, 'utf8')), app.ads));
-  problems.push(...checkStoreMarkers(js.map((f) => ({ name: relative(www, f), text: readFileSync(f, 'utf8') }))));
+  const texts = js.map((f) => ({ name: relative(www, f), text: readFileSync(f, 'utf8') }));
+  problems.push(...checkStoreMarkers(texts), ...checkOnline(texts, app));
   if (problems.length) fail(`web bundle check:\n  ${problems.join('\n  ')}`);
   const kb = Math.round(files.reduce((s, f) => s + statSync(f).size, 0) / 1024);
   console.log(`ok: ${files.length} files, ${kb} KB; relative paths, no external URLs, no test hook or URL switches, ${app.adapter ? `${app.platform} adapter` : 'no platform adapter (no ads)'}${app.ads ? `, AdMob rewarded ${app.ads.rewarded}${app.ads.test ? ' (TEST ads)' : ''}` : ', no ad ids'}`);
@@ -368,7 +369,17 @@ function patchNative(app, work, info) {
     activity,
     readFileSync(join(ROOT, 'tools', 'aab', 'MainActivity.java'), 'utf8')
       .replace('__PACKAGE__', app.applicationId)
-      .replace('/*__PLUGINS__*/', pgs ? 'registerPlugin(PlayGamesPlugin.class);' : ''),
+      .replace('/*__PLUGINS__*/', `registerPlugin(LinkPlugin.class);${pgs ? '\n        registerPlugin(PlayGamesPlugin.class);' : ''}`),
+  );
+  // share sheet + challenge links (core challenge.ts): the app opens <applicationId>://meydan/CODE
+  writeFileSync(join(dirname(activity), 'LinkPlugin.java'), readFileSync(join(ROOT, 'tools', 'aab', 'LinkPlugin.java'), 'utf8').replace('__PACKAGE__', app.applicationId));
+  edit(join(main, 'AndroidManifest.xml'), (x) =>
+    replaceOnce(
+      x,
+      /(<category android:name="android\.intent\.category\.LAUNCHER" \/>\s*<\/intent-filter>)/,
+      `$1\n            <intent-filter>\n                <action android:name="android.intent.action.VIEW" />\n                <category android:name="android.intent.category.DEFAULT" />\n                <category android:name="android.intent.category.BROWSABLE" />\n                <data android:scheme="${app.applicationId}" android:host="meydan" />\n            </intent-filter>`,
+      'AndroidManifest.xml launcher intent-filter',
+    ),
   );
   if (pgs) patchPlayGames(app, pgs, main, android);
   if (app.ads) patchAdMob(app, main);
@@ -583,11 +594,14 @@ function verify(app, work, info, sdk) {
     if (align === null) problems.push(`${so}: not a 64-bit ELF library`);
     else if (align < 16384) problems.push(`${so}: LOAD segments aligned to ${align} bytes, Play needs 16 KB`);
   }
+  // the challenge link: our plugin compiled in and the app's own scheme in the manifest
+  if (!xml.includes(`android:scheme="${app.applicationId}"`)) problems.push(`no intent filter for ${app.applicationId}://meydan`);
   facts.nativeLibs = soFiles.map((e) => e.slice('base/lib/'.length));
   // AdMob compiled in (or not): the plugin and the SDK classes in the dex files, and the plugin in
   // Capacitor's generated plugin list (BridgeActivity registers the plugins listed there).
   const dex = entries.filter((e) => /^base\/dex\/classes\d*\.dex$/.test(e)).map((e) => execFileSync('unzip', ['-p', aab, e], { maxBuffer: 256 * 1024 * 1024 }));
   const inDex = (cls) => dex.some((b) => b.includes(Buffer.from(cls)));
+  if (!inDex(`L${app.applicationId.replaceAll('.', '/')}/LinkPlugin;`)) problems.push("LinkPlugin not in the bundle's dex");
   const adClasses = ['Lcom/getcapacitor/community/admob/AdMob;', 'Lcom/google/android/gms/ads/MobileAds;'];
   const pluginList = entries.includes('base/assets/capacitor.plugins.json') ? execFileSync('unzip', ['-p', aab, 'base/assets/capacitor.plugins.json'], { encoding: 'utf8' }) : '';
   if (ads) {

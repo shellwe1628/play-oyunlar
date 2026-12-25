@@ -15,6 +15,10 @@ export {
   Button,
   IconButton,
   ProgressBar,
+  Tabs,
+  badge,
+  platePoints,
+  skinImage,
   button,
   iconButton,
   muteButton,
@@ -23,11 +27,13 @@ export {
   linkLabel,
   panel,
   progressBar,
+  tabs,
   toast,
   type ButtonOptions,
   type IconName,
   type PanelOptions,
   type ProgressBarOptions,
+  type TabsOptions,
   type TextOptions,
   type ToastOptions,
 } from './ui/widgets';
@@ -40,3 +46,4 @@ export {
   type TextureRecipe,
   type StrokeOptions,
 } from './textures';
+export type { Skin, SkinPart } from './ui/theme';

@@ -4,11 +4,13 @@
  * - the Archer card ("Okçu"): the four permanent upgrades (health, coins, reroll, head start;
  *   `buyUpgrade`) and a way to the looks (the Shop's looks screen)
  * - a 3 × 2 grid of the six weapons: level, shard bar "7/10" (shards against the next level's
- *   cost), a green "Yükselt!" when `canUpgrade`; locked ones as dashed silhouettes with how they open
+ *   cost), a wax seal with an arrow when `canUpgrade`; locked ones as silhouettes with how they open
  *   ("Bölüm 4 bossu", or the sling's "4/10 parça" from chests)
  * - the detail card of the focused weapon: description, stats as bars, the level perks with the
- *   next one marked, the next level's gain, "Seç" (`selectWeapon`) and "Yükselt · N parça + M"
- *   (`upgradeWeapon`, guaranteed)
+ *   next one marked, the next level's gain, "Seç" (`selectWeapon`) and "Yükselt" with its price in
+ *   shards and coins (`upgradeWeapon`, guaranteed)
+ *
+ * It is the armoury's wall: every weapon hangs on navy cloth set in an oak board.
  *
  * Every rule is the simulation's (sim/arsenal.ts, sim/weapons.ts, sim/meta.ts); every change goes
  * through `save.update` (persisted at once). An upgrade or a new selection tells the shell
@@ -32,10 +34,13 @@ import { unlockFeats } from '@sim/progress';
 import { TRAIT, traitStats, WEAPON_IDS, WEAPON_MAX, WEAPONS, weaponDamage, weaponPerks, type WeaponId } from '@sim/weapons';
 import { BOSS_KINDS } from '@sim/world';
 import { calmMotion, EASE, el, fitText, iconCanvas, mix, pressable, TAB_BAR_H } from './dom';
+import { dec, num, upTo } from './fmt';
 import { css, Gfx, rgba } from './gfx';
-import { centreIn, countTo, flyTo, growBar, pop, shine, sparkle, sunburst } from './juice';
+import { svgIcon } from './icons';
+import { centreIn, countTo, flyTo, growBar, hangAll, pop, shine, shineLoop, sparkle, sunburst } from './juice';
 import type { Ui } from './screens';
 import { featLine } from './progress';
+import { BOARD_BG, boardShadow, CARVED, CLOTH_BG, CREAM, CREAM_DIM, GOLD_BG, GOLD_TEXT, goldShadow, GOOD, HEM, ON_GOLD, PLANK_BG, SLOT_BG, SLOT_SHADOW } from './theme';
 
 export type Focus = WeaponId | 'archer';
 
@@ -64,96 +69,91 @@ let focus: Focus | null = null;
 
 const STYLE = `
 .ok-w{position:absolute;left:${X0}px;width:${WIDTH}px;display:flex;flex-direction:column}
-.ok-w-card{position:relative;border-radius:24px;background:${rgba(INK, 0.82)};box-shadow:inset 0 0 0 3px rgba(255,255,255,.14),0 6px 0 ${rgba(INK, 0.4)};pointer-events:auto;cursor:pointer;touch-action:none;transition:transform .1s ease-out}
-.ok-w-card.down{transform:scale(.95)}
-.ok-w-card.on{background:${rgba(mix(INK, 0x4a2c5c, 0.6), 0.92)};box-shadow:inset 0 0 0 5px ${css(PALETTE.gold)},0 6px 0 ${rgba(INK, 0.4)},0 0 22px ${rgba(PALETTE.gold, 0.45)}}
-.ok-w-arch{height:124px;display:flex;align-items:center;padding:0 14px 0 10px;gap:8px;flex:none}
-.ok-w-arch .ttl{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.ok-w-arch .ttl b{font-size:34px;line-height:1;color:${css(PALETTE.gold)};white-space:nowrap}
-.ok-w-arch .ttl span{font-size:19px;line-height:1.1;color:${css(PALETTE.cream)};opacity:.8}
-.ok-w-chip{width:98px;height:104px;border-radius:18px;background:${rgba(0xffffff, 0.07)};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;flex:none}
-.ok-w-chip .n{font-size:17px;line-height:1.05;color:${css(PALETTE.cream)};white-space:nowrap}
-.ok-w-chip .l{font-size:19px;line-height:1.05;color:${css(PALETTE.gold)};white-space:nowrap}
-.ok-w-chip .l.max{color:${css(PALETTE.heal)}}
-.ok-w-dot{position:absolute;right:-6px;top:-10px;min-width:36px;height:36px;border-radius:18px;background:${css(PALETTE.danger)};border:4px solid ${css(INK)};color:#fff;font-size:21px;line-height:28px;text-align:center;pointer-events:none;animation:okw-pulse 1.1s ease-in-out infinite}
+.ok-w-card{position:relative;border-radius:14px;background:${PLANK_BG};box-shadow:${boardShadow(8)};color:${CREAM};pointer-events:auto;cursor:pointer;touch-action:none;transition:transform .11s ease-out}
+.ok-w-card.down{transform:translateY(5px)}
+.ok-w-card.on{box-shadow:0 0 0 5px ${GOLD_TEXT},0 0 0 7px #7c450a,${boardShadow(8)}}
+.ok-w-arch{height:116px;display:flex;align-items:center;padding:0 14px 0 8px;gap:8px;flex:none}
+.ok-w-arch .ttl{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.ok-w-arch .ttl b{font-weight:inherit;font-size:38px;line-height:1;white-space:nowrap;${CARVED}}
+.ok-w-arch .ttl span{font-size:22px;line-height:1.05;color:${CREAM_DIM}}
+.ok-w-chip{width:96px;height:94px;border-radius:9px;background:${SLOT_BG};box-shadow:${SLOT_SHADOW};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;flex:none}
+.ok-w-chip .n{font-size:21px;line-height:1;color:${CREAM_DIM};white-space:nowrap}
+.ok-w-chip .l{font-size:23px;line-height:1;color:${GOLD_TEXT};white-space:nowrap}
+.ok-w-chip .l.max{color:${GOOD}}
+.ok-w-dot{position:absolute;right:-10px;top:-12px;animation:okw-pulse 1.8s ease-in-out infinite}
 .ok-w-grid{display:grid;grid-template-columns:repeat(3,1fr);column-gap:14px;flex:none}
-.ok-w-wc{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:16px}
+.ok-w-wc{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:13px}
+.ok-w-wc::before{content:'';position:absolute;left:10px;right:10px;top:10px;bottom:80px;border-radius:7px;background:${CLOTH_BG};box-shadow:inset 0 4px 9px rgba(4,6,34,.6),0 1px 0 rgba(255,226,178,.3);${HEM};outline-offset:-7px}
 .ok-w-wc>canvas.ic{position:absolute;left:50%;margin-left:-75px;pointer-events:none}
-.ok-w-wc.lock{background:${rgba(mix(INK, 0x000000, 0.25), 0.84)};box-shadow:inset 0 0 0 3px rgba(255,255,255,.05)}
-.ok-w-wc.lock::before{content:'';position:absolute;inset:5px;border-radius:19px;border:4px dashed rgba(255,243,214,.38);pointer-events:none}
-.ok-w-wc.lock.on::before{border-color:${rgba(PALETTE.gold, 0.9)}}
-.ok-w-new{position:absolute;right:-8px;top:-12px;height:34px;padding:0 12px;border-radius:17px;background:${css(PALETTE.danger)};border:4px solid ${css(INK)};color:#fff;font-size:19px;line-height:26px;white-space:nowrap;pointer-events:none;transform:rotate(8deg)}
-.ok-w-lv{position:absolute;left:10px;top:10px;height:30px;padding:0 11px;border-radius:15px;background:${css(INK)};color:${css(PALETTE.gold)};font-size:20px;line-height:30px;white-space:nowrap}
-.ok-w-eq{position:absolute;right:8px;top:8px}
-.ok-w-name{font-size:24px;line-height:1;color:${css(PALETTE.cream)};white-space:nowrap;margin-bottom:8px}
-.ok-w-bar{position:relative;width:170px;height:28px;border-radius:14px;background:${css(INK)};box-shadow:inset 0 0 0 2px rgba(255,255,255,.14);overflow:hidden;flex:none}
-.ok-w-bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:14px;background:linear-gradient(180deg,${css(mix(SHARD, 0xffffff, 0.35))},${css(SHARD)})}
-.ok-w-bar.full>i{background:linear-gradient(180deg,${css(mix(PALETTE.heal, 0xffffff, 0.35))},${css(mix(PALETTE.heal, 0x1f9a52, 0.4))})}
-.ok-w-bar.max>i{background:linear-gradient(180deg,${css(mix(PALETTE.gold, 0xffffff, 0.35))},${css(PALETTE.gold)})}
-.ok-w-bar>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px;font-size:19px;line-height:1;color:#fff;text-shadow:0 2px 0 ${css(INK)},0 0 3px ${css(INK)}}
-.ok-w-hint{font-size:19px;line-height:1.05;color:${css(PALETTE.cream)};opacity:.85;white-space:nowrap;height:28px;display:flex;align-items:center;gap:5px}
-.ok-w-go{position:absolute;left:50%;bottom:-17px;height:34px;padding:0 14px;transform:translateX(-50%);border-radius:17px;background:${css(PALETTE.heal)};border:4px solid ${css(INK)};color:${css(INK)};font-size:20px;line-height:26px;white-space:nowrap;pointer-events:none;animation:okw-go 1s ease-in-out infinite}
-@keyframes okw-go{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.1)}}
-@keyframes okw-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
-.ok-w-det{flex:1;min-height:0;cursor:default;padding:14px 20px 18px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+.ok-w-wc.lock::before{filter:saturate(.5) brightness(.62)}
+.ok-w-wc.lock .ok-w-name{color:${CREAM_DIM}}
+.ok-w-new{position:absolute;right:-8px;top:-14px;min-width:70px;height:52px;padding:0 10px;font-size:21px;transform:rotate(8deg)}
+.ok-w-lv{position:absolute;left:14px;top:4px;height:32px;padding:0 10px;border-radius:0 0 7px 7px;background:${GOLD_BG};box-shadow:0 3px 0 #8a4f0c;color:${ON_GOLD};font-size:23px;line-height:29px;white-space:nowrap}
+.ok-w-eq{position:absolute;right:-8px;top:-10px}
+.ok-w-name{position:relative;font-size:28px;line-height:1;white-space:nowrap;margin-bottom:8px;${CARVED}}
+.ok-w-bar{position:relative;width:178px;height:30px;border-radius:8px;background:${SLOT_BG};box-shadow:${SLOT_SHADOW};overflow:hidden;flex:none}
+.ok-w-bar>i{position:absolute;left:3px;top:3px;bottom:3px;border-radius:5px;background:linear-gradient(180deg,#7f9cf0,#3f5fc0 60%,#2f4aa0)}
+.ok-w-bar.full>i{background:linear-gradient(180deg,#86d47a,#3d8c47)}
+.ok-w-bar.max>i{background:${GOLD_BG}}
+.ok-w-bar>span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px;font-size:24px;line-height:1;color:#fff;text-shadow:0 2px 0 #14080a,0 0 4px #14080a}
+.ok-w-bar b{font-weight:inherit}
+.ok-w-hint{font-size:24px;line-height:1;color:${CREAM_DIM};white-space:nowrap;height:30px;display:flex;align-items:center;gap:5px}
+.ok-w-go{position:absolute;right:-9px;bottom:44px;animation:okw-pulse 1.8s ease-in-out infinite}
+.ok-w-go>svg{transform:rotate(90deg)}
+@keyframes okw-pulse{0%,60%,100%{transform:none}72%{transform:scale(1.16) rotate(-6deg)}84%{transform:scale(1.04) rotate(4deg)}}
+.ok-w-det{flex:1;min-height:0;cursor:default;padding:16px 24px 24px;display:flex;flex-direction:column;justify-content:space-between;gap:7px;background:${BOARD_BG}}
+.ok-w-det.down{transform:none}
 .ok-w-det>*{position:relative}
-.ok-w-head{display:flex;align-items:center;gap:14px;flex:none}
-.ok-w-stamp{position:absolute;right:14px;top:-26px;height:56px;padding:0 22px;border-radius:28px;background:linear-gradient(180deg,#ffe27a,#ffc93c 60%,#f7a823);border:5px solid ${css(INK)};color:${css(INK)};font-size:31px;line-height:44px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 0 ${rgba(INK, 0.45)};will-change:transform,opacity}
-.ok-w-plate{width:92px;height:92px;border-radius:24px;flex:none;position:relative;box-shadow:inset 0 0 0 4px ${rgba(INK, 0.5)},inset 0 -8px 0 rgba(0,0,0,.18)}
+.ok-w-head{display:flex;align-items:center;gap:18px;flex:none;padding:0 12px}
+.ok-w-stamp{position:absolute;right:14px;top:-30px;height:62px;padding:0 26px 4px;border-radius:10px;background:${GOLD_BG};box-shadow:${goldShadow(6)};color:${ON_GOLD};font-size:36px;line-height:58px;white-space:nowrap;pointer-events:none;will-change:transform,opacity}
+.ok-w-plate{width:92px;height:92px;border-radius:10px;flex:none;position:relative;background:${CLOTH_BG};box-shadow:inset 0 4px 9px rgba(4,6,34,.6),0 1px 0 rgba(255,226,178,.3);${HEM};outline-offset:-7px}
+.ok-w-plate.lock{filter:saturate(.5) brightness(.7)}
 .ok-w-plate>canvas{position:absolute;left:-14px;top:-14px}
-.ok-w-head .t{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-.ok-w-big{font-size:38px;line-height:1;color:${css(PALETTE.gold)};white-space:nowrap;-webkit-text-stroke:8px ${css(INK)};paint-order:stroke fill}
-.ok-w-sub{font-size:21px;line-height:1;color:${css(PALETTE.cream)};white-space:nowrap;display:flex;align-items:center;gap:8px}
-.ok-w-tag{height:28px;padding:0 10px;border-radius:14px;background:${css(PALETTE.heal)};color:${css(INK)};font-size:18px;line-height:28px}
-.ok-w-desc{font-size:21px;line-height:1.2;color:${css(PALETTE.cream)};opacity:.9;flex:none}
-.ok-w-stats{display:flex;flex-direction:column;gap:6px;flex:none}
-.ok-w-stat{display:flex;align-items:center;gap:10px;height:22px}
-.ok-w-stat b{width:118px;font-size:19px;color:${css(PALETTE.cream)};opacity:.85;white-space:nowrap;flex:none}
-.ok-w-stat .tr{position:relative;flex:1;height:16px;border-radius:8px;background:${css(INK)};box-shadow:inset 0 0 0 2px rgba(255,255,255,.1);overflow:hidden}
-.ok-w-stat .tr>i{position:absolute;left:0;top:0;bottom:0;border-radius:8px}
-.ok-w-stat .tr>i.nx{background:${rgba(PALETTE.heal, 0.55)}}
-.ok-w-stat span{width:72px;text-align:right;font-size:19px;color:#fff;white-space:nowrap;flex:none}
-.ok-w-perks{display:flex;flex-wrap:wrap;gap:6px;flex:none}
-.ok-w-trait{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 12px;border-radius:14px;background:${rgba(PALETTE.focus, 0.14)};box-shadow:inset 0 0 0 2px ${rgba(PALETTE.focus, 0.6)};color:${css(PALETTE.focus)};font-size:19px;line-height:1.15;flex:none}
-.ok-w-trait b{flex:none;height:26px;padding:0 9px;border-radius:13px;background:${css(PALETTE.focus)};color:${css(INK)};font-size:16px;line-height:26px;white-space:nowrap}
-.ok-w-sts{display:flex;flex-wrap:wrap;gap:6px;flex:none}
-.ok-w-st{height:30px;padding:0 10px;border-radius:12px;font-size:17px;line-height:30px;white-space:nowrap;background:${rgba(0xffffff, 0.08)};color:${css(PALETTE.cream)}}
-.ok-w-st span{color:#fff;margin-left:6px}
-.ok-w-st.hi{background:${rgba(PALETTE.heal, 0.16)};color:${css(PALETTE.heal)}}
-.ok-w-st.hi span{color:${css(PALETTE.heal)}}
-.ok-w-st.lo{opacity:.6}
-.ok-w-perk{height:32px;padding:0 10px;border-radius:12px;font-size:18px;line-height:32px;white-space:nowrap;background:${rgba(0xffffff, 0.07)};color:${css(PALETTE.locked)}}
-.ok-w-perk.got{background:${rgba(PALETTE.gold, 0.22)};color:${css(PALETTE.gold)}}
-.ok-w-perk.nx{background:${rgba(PALETTE.heal, 0.16)};color:${css(PALETTE.heal)};box-shadow:inset 0 0 0 2px ${rgba(PALETTE.heal, 0.7)}}
-.ok-w-gain{font-size:20px;line-height:1.15;color:${css(PALETTE.heal)};flex:none}
-.ok-w-gain.dim{color:${css(PALETTE.cream)};opacity:.75}
-.ok-w-row{display:flex;gap:12px;flex:none}
-.ok-w-btn{position:relative;height:88px;border-radius:30px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px 4px;white-space:nowrap;pointer-events:auto;cursor:pointer;touch-action:none;transition:transform .09s ease-out,opacity .15s;box-shadow:0 8px 0 ${rgba(INK, 0.55)}}
-.ok-w-btn::after{content:'';position:absolute;left:10px;right:10px;top:8px;height:34%;background:rgba(255,255,255,.18);border-radius:18px;pointer-events:none}
-.ok-w-btn.p{background:#ffc93c;color:${css(INK)}}
-.ok-w-btn.s{background:#6b4ca8;color:#fff}
-.ok-w-btn.down{transform:scale(.94)}
-.ok-w-btn.off{opacity:1;cursor:default;background:#cfc8dc;color:#3a3150;box-shadow:0 5px 0 rgba(30,22,48,.45)}
-.ok-w-btn.off::after{display:none}
-.ok-w-btn.sel{opacity:1;background:${rgba(PALETTE.heal, 0.14)};color:${css(PALETTE.heal)};box-shadow:inset 0 0 0 4px ${rgba(PALETTE.heal, 0.8)}}
-.ok-w-btn.sel::after{display:none}
-.ok-w-btn.rdy{overflow:hidden}
-.ok-w-btn.rdy::before{content:'';position:absolute;top:-10px;bottom:-10px;left:0;width:70px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.7),rgba(255,255,255,0));transform:translateX(-120px) skewX(-18deg);animation:okw-shine 2.8s ease-in-out .5s infinite;pointer-events:none}
-@keyframes okw-shine{0%,58%{transform:translateX(-120px) skewX(-18deg)}86%,100%{transform:translateX(560px) skewX(-18deg)}}
+.ok-w-head .t{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.ok-w-big{font-size:46px;line-height:1;color:${GOLD_TEXT};white-space:nowrap;${CARVED}}
+.ok-w-sub{font-size:26px;line-height:1;white-space:nowrap;display:flex;align-items:center;gap:8px;${CARVED}}
+.ok-w-desc{font-size:24px;line-height:1.1;color:#f1dfba;flex:none;${CARVED}}
+.ok-w-stats{display:flex;flex-direction:column;gap:7px;flex:none}
+.ok-w-stat{display:flex;align-items:center;gap:12px;height:25px}
+.ok-w-stat b{font-weight:inherit;width:132px;font-size:25px;line-height:1;color:${CREAM};white-space:nowrap;flex:none;${CARVED}}
+.ok-w-stat .tr{position:relative;flex:1;height:20px;border-radius:6px;background:${SLOT_BG};box-shadow:${SLOT_SHADOW};overflow:hidden}
+.ok-w-stat .tr>i{position:absolute;left:3px;top:3px;bottom:3px;border-radius:4px;background:${GOLD_BG}}
+.ok-w-stat .tr>i.nx{background:linear-gradient(180deg,#86d47a,#3d8c47)}
+.ok-w-stat span{width:76px;text-align:right;font-size:25px;line-height:1;white-space:nowrap;flex:none;${CARVED}}
+.ok-w-trait{display:flex;align-items:center;gap:12px;min-height:44px;padding:7px 14px;border-radius:9px;background:${SLOT_BG};box-shadow:${SLOT_SHADOW};font-size:24px;line-height:1.08;flex:none}
+.ok-w-trait b{font-weight:inherit;flex:none;color:${GOLD_TEXT}}
+.ok-w-sts,.ok-w-perks{display:flex;flex-wrap:wrap;gap:4px 18px;flex:none;font-size:23px;line-height:1.1;color:${CREAM_DIM};${CARVED}}
+.ok-w-st{white-space:nowrap}
+.ok-w-st span{color:${CREAM};margin-left:6px}
+.ok-w-st.hi span{color:${GOOD}}
+.ok-w-st.lo span{color:#ffa89c}
+.ok-w-perk{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.ok-w-perk>em{font-style:normal;display:grid;place-items:center;min-width:40px;height:28px;padding:0 6px;border-radius:6px;background:${SLOT_BG};box-shadow:${SLOT_SHADOW};text-shadow:none;font-size:21px}
+.ok-w-perk.got{color:${CREAM}}
+.ok-w-perk.got>em{background:${GOLD_BG};color:${ON_GOLD};box-shadow:0 2px 0 #8a4f0c}
+.ok-w-perk.nx{color:${GOOD}}
+.ok-w-gain{font-size:25px;line-height:1.1;color:${GOOD};flex:none;${CARVED}}
+.ok-w-gain.dim{color:#f1dfba}
+.ok-w-row{display:flex;gap:16px;flex:none}
+.ok-w-btn{position:relative;height:80px;border-radius:15px;display:flex;align-items:center;justify-content:center;gap:12px;padding:0 14px 4px;white-space:nowrap;line-height:1;pointer-events:auto;cursor:pointer;touch-action:none;min-width:0}
+.ok-w-btn.off,.ok-w-btn.sel{cursor:default}
+.ok-w-btn .in{display:flex;align-items:center;gap:14px;flex:none}
+.ok-w-btn .cost{display:flex;align-items:center;gap:10px;font-size:33px}
 .ok-w-btn .c{display:flex;align-items:center;gap:3px}
-.ok-w-up{display:flex;align-items:center;gap:12px;height:62px;flex:none}
-.ok-w-up .ic{width:58px;height:58px;border-radius:29px;background:${css(PALETTE.cream)};flex:none;position:relative;box-shadow:0 0 0 4px ${css(INK)}}
-.ok-w-up .ic>canvas{position:absolute;left:-6px;top:-6px}
+.ok-w-btn .c.no{color:#a3121f}
+.ok-w-btn.off .c.no{color:#ff9c92}
+.ok-w-up{display:flex;align-items:center;gap:14px;height:70px;flex:none}
+.ok-w-up .ic{width:62px;height:62px;border-radius:9px;background:${CLOTH_BG};flex:none;position:relative;box-shadow:inset 0 3px 7px rgba(4,6,34,.6),0 1px 0 rgba(255,226,178,.3)}
+.ok-w-up .ic>canvas{position:absolute;left:-4px;top:-4px}
 .ok-w-up .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.ok-w-up .tx b{font-size:23px;line-height:1;color:${css(PALETTE.cream)};white-space:nowrap}
-.ok-w-up .tx span{font-size:18px;line-height:1;color:#fff;opacity:.8;white-space:nowrap}
-.ok-w-pips{display:flex;gap:3px;height:12px;margin-top:2px}
-.ok-w-pips>i{flex:1;max-width:22px;border-radius:4px;background:${css(PALETTE.pipOff)}}
-.ok-w-pips>i.on{background:${css(PALETTE.gold)}}
-.ok-w-up .ok-w-btn{height:62px;min-width:136px;border-radius:24px;font-size:26px;padding:0 12px 3px}
-.ok-w-up .mx{min-width:136px;text-align:center;font-size:26px;color:${css(PALETTE.heal)}}
+.ok-w-up .tx b{font-weight:inherit;font-size:28px;line-height:1;white-space:nowrap;${CARVED}}
+.ok-w-up .tx span{font-size:23px;line-height:1;color:#f1dfba;white-space:nowrap}
+.ok-w-pips{display:flex;gap:4px;height:12px;margin-top:2px}
+.ok-w-pips>i{flex:1;max-width:24px;border-radius:3px;background:#22120a;box-shadow:0 1px 0 rgba(255,226,178,.3)}
+.ok-w-pips>i.on{background:${GOLD_BG}}
+.ok-w-up .ok-w-btn{height:62px;width:148px;border-radius:12px;font-size:31px;padding:0 10px 3px}
+.ok-w-up .mx{width:148px;text-align:center;font-size:29px;color:${GOOD};${CARVED}}
 .ok-w-calm .ok-w-go,.ok-w-calm .ok-w-dot{animation:none}
-.ok-w-calm .ok-w-btn.rdy::before{display:none}
 `;
 
 let styled = false;
@@ -174,7 +174,7 @@ const dmgBar = (v: number): number => Math.max(0.06, Math.sqrt(v / (2.4 * levelD
 /** The signature line of a weapon (en/tr `trait.*`), with its number. */
 export function traitText(id: WeaponId, t: Ui['t']): string {
   const tr = traitStats(id, 0);
-  const n = { twin: tr.twinEvery, headhunter: TRAIT.crossbowHead.toFixed(1), skewer: WEAPONS[id].pierce, return: 0, daze: tr.daze.toFixed(1), blaze: 0 }[WEAPONS[id].trait];
+  const n = { twin: tr.twinEvery, headhunter: upTo(TRAIT.crossbowHead, 2), skewer: WEAPONS[id].pierce, return: 0, daze: upTo(tr.daze, 1), blaze: 0 }[WEAPONS[id].trait];
   return t(`trait.${WEAPONS[id].trait}`, { n });
 }
 
@@ -194,9 +194,9 @@ export function statChips(id: WeaponId, level: number, t: Ui['t']): { name: stri
   const out: { name: string; value: string; tone: '' | 'hi' | 'lo' }[] = [];
   if (p.pierce > 0) out.push({ name: t('weapons.stat.pierce'), value: `${p.pierce}`, tone: 'hi' });
   if (p.bounces > 0) out.push({ name: t('weapons.stat.bounce'), value: `${p.bounces}`, tone: 'hi' });
-  out.push({ name: t('weapons.stat.push'), value: `×${d.impulseMul.toFixed(1)}`, tone: tone(d.impulseMul, 1) });
-  out.push({ name: t('weapons.stat.head'), value: `×${d.headMul.toFixed(2)}`, tone: tone(d.headMul, 1) });
-  out.push({ name: t('weapons.stat.wind'), value: `×${d.windMul.toFixed(1)}`, tone: tone(d.windMul, 1, false) });
+  out.push({ name: t('weapons.stat.push'), value: `×${upTo(d.impulseMul, 1)}`, tone: tone(d.impulseMul, 1) });
+  out.push({ name: t('weapons.stat.head'), value: `×${upTo(d.headMul, 2)}`, tone: tone(d.headMul, 1) });
+  out.push({ name: t('weapons.stat.wind'), value: `×${upTo(d.windMul, 1)}`, tone: tone(d.windMul, 1, false) });
   if (d.trait === 'return' || d.trait === 'blaze') out.push({ name: t('weapons.stat.area'), value: t(d.trait === 'return' ? 'weapons.area.both' : 'weapons.area.burst'), tone: 'hi' });
   return out;
 }
@@ -225,14 +225,13 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
 
   const scrim = el('div', 'ok-s-scrim', pane);
   scrim.dataset.ui = '1';
-  scrim.style.background = rgba(INK, 0.62);
   const y0 = top + 132;
   const y1 = bot - TAB_BAR_H - 22;
   const avail = y1 - y0;
   // the detail card keeps at least DET_MIN; the archer card and the grid take the rest (taller on tall phones)
-  const DET_MIN = 556;
-  const cardH = Math.round(Math.max(168, Math.min(214, (avail - 124 - DET_MIN - 2 * 14 - 18) / 2)));
-  const gap = Math.max(14, Math.min(26, Math.round((avail - 124 - DET_MIN - 2 * cardH - 18) / 3)));
+  const DET_MIN = 540;
+  const cardH = Math.round(Math.max(164, Math.min(222, (avail - 116 - DET_MIN - 2 * 14 - 18) / 2)));
+  const gap = Math.max(14, Math.min(26, Math.round((avail - 116 - DET_MIN - 2 * cardH - 18) / 3)));
   const wrap = el('div', 'ok-w', pane);
   if (calm) wrap.classList.add('ok-w-calm');
   wrap.style.top = `${y0}px`;
@@ -280,20 +279,20 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
     archer.replaceChildren();
     archer.classList.toggle('on', focus === 'archer');
     const cos = cosmeticById(d.cosmetic);
-    iconCanvas(archer, 92, 104, (g) => drawHeadIcon(g.phaser, 46, 46, 30, cos, true));
+    iconCanvas(archer, 92, 104, (g) => drawHeadIcon(g.phaser, 46, 48, 30, cos, true));
     const ttl = el('div', 'ttl', archer);
-    fitText(el('b', '', ttl), t('archer.title'), 34, 150);
+    fitText(el('b', '', ttl), t('archer.title'), 38, 150);
     el('span', '', ttl).textContent = t('archer.sub');
     for (const id of UPGRADE_IDS) {
       const chip = el('div', 'ok-w-chip', archer);
-      iconCanvas(chip, 54, 54, (g) => g.at(27, 27, 0.66, 0.66, 0, () => drawUpgradeIcon(g.phaser, id, 0, 0)));
-      fitText(el('div', 'n', chip), t(`archer.short.${id}`), 17, 92);
+      iconCanvas(chip, 50, 48, (g) => g.at(25, 25, 0.6, 0.6, 0, () => drawUpgradeIcon(g.phaser, id, 0, 0)));
+      fitText(el('div', 'n', chip), t(`archer.short.${id}`), 21, 88);
       const lv = el('div', 'l', chip);
       const max = d.upgrades[id] >= UPGRADES[id].max;
       lv.classList.toggle('max', max);
       lv.textContent = max ? t('shop.max') : `${d.upgrades[id]}/${UPGRADES[id].max}`;
     }
-    if (UPGRADE_IDS.some((id) => affordable(d, id))) el('div', 'ok-w-dot', archer).textContent = '!';
+    if (UPGRADE_IDS.some((id) => affordable(d, id))) el('div', 'ok-w-dot ok-seal', archer).textContent = '!';
   }
 
   function renderCard(d: SaveData, id: WeaponId): void {
@@ -304,28 +303,27 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
     c.classList.toggle('lock', locked);
     c.classList.toggle('on', focus === id);
     // the icon fills the space over the name and the bar
-    const ih = cardH - 80;
-    const ic = iconCanvas(c, 150, ih, (g) => drawWeaponIcon(g, id, 75, ih / 2 + 2, Math.min(0.9, ih / 100), { level: w.level, silhouette: locked }), 'ic');
-    ic.style.top = '6px';
+    const ih = cardH - 84;
+    const ic = iconCanvas(c, 150, ih, (g) => drawWeaponIcon(g, id, 75, ih / 2 + 2, Math.min(0.86, ih / 108), { level: w.level, silhouette: locked }), 'ic');
+    ic.style.top = '10px';
     if (!locked) el('div', 'ok-w-lv', c).textContent = t('weapons.lv', { n: w.level });
     if (!locked && fresh.includes(id)) {
-      const nw = el('div', 'ok-w-new', c);
+      const nw = el('div', 'ok-w-new ok-seal', c);
       nw.dataset.testid = `weapon-new-${id}`;
       nw.textContent = t('chest.newTag');
     }
     if (!locked && d.arsenal.selected === id) {
-      const eq = iconCanvas(c, 36, 36, (g) => drawCheck(g, 18, 18));
-      eq.classList.add('ok-w-eq');
-      eq.style.position = 'absolute';
+      const eq = el('div', 'ok-w-eq ok-seal', c);
+      eq.innerHTML = svgIcon('check', 26);
     }
-    fitText(el('div', 'ok-w-name', c), t(`weapon.${id}`), 24, 190);
+    fitText(el('div', 'ok-w-name', c), t(`weapon.${id}`), 28, 186);
     if (locked) {
       if (id === 'sling') {
         shardBar(c, Math.min(w.shards, SLING_UNLOCK_SHARDS), SLING_UNLOCK_SHARDS, t('weapons.shardsOf', { n: Math.min(w.shards, SLING_UNLOCK_SHARDS), m: SLING_UNLOCK_SHARDS }));
       } else {
         const h = el('div', 'ok-w-hint', c);
         iconCanvas(h, 22, 26, (g) => drawLock(g, 11, 14, 0.8));
-        fitText(el('span', '', h), t('weapons.bossLock', { n: (WEAPONS[id].unlockBoss ?? 0) + 1 }), 19, 160);
+        fitText(el('span', '', h), t('weapons.bossLock', { n: (WEAPONS[id].unlockBoss ?? 0) + 1 }), 24, 158);
       }
       return;
     }
@@ -337,13 +335,17 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
     }
     const b = shardBar(c, w.shards, cost.shards, `${w.shards}/${cost.shards}`);
     b.classList.toggle('full', w.shards >= cost.shards);
-    if (canUpgrade(d, id)) el('div', 'ok-w-go', c).textContent = t('weapons.upgradable');
+    if (canUpgrade(d, id)) {
+      const go = el('div', 'ok-w-go ok-seal', c);
+      go.title = t('weapons.upgradable');
+      go.innerHTML = svgIcon('left', 26);
+    }
   }
 
   function shardBar(parent: HTMLElement, n: number, m: number, label: string): HTMLElement {
     const b = el('div', 'ok-w-bar', parent);
     const fill = el('i', '', b);
-    fill.style.width = `${Math.max(n > 0 ? 12 : 0, Math.min(1, n / Math.max(1, m)) * 100)}%`;
+    fill.style.width = `calc(${Math.max(n > 0 ? 12 : 0, Math.min(1, n / Math.max(1, m)) * 100)}% - 6px)`;
     const s = el('span', '', b);
     iconCanvas(s, 18, 22, (g) => drawShard(g, 9, 11, 0.7));
     el('b', '', s).textContent = label;
@@ -365,39 +367,36 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
     const locked = !w.owned;
     const lv = w.level;
     const head = el('div', 'ok-w-head', detail);
-    const plate = el('div', 'ok-w-plate', head);
-    const tint = WEAPON_TINT[id];
-    plate.style.background = `radial-gradient(circle at 34% 28%, ${css(mix(tint, 0xffffff, 0.45))}, ${css(tint)} 62%, ${css(mix(tint, INK, 0.3))})`;
-    if (locked) plate.style.filter = 'saturate(.25) brightness(.7)';
+    const plate = el('div', `ok-w-plate${locked ? ' lock' : ''}`, head);
     iconCanvas(plate, 120, 120, (g) => drawWeaponIcon(g, id, 60, 60, 0.78, { level: lv, silhouette: locked }));
     const tt = el('div', 't', head);
-    fitText(el('div', 'ok-w-big', tt), t(`weapon.${id}`), 38, 330);
+    fitText(el('div', 'ok-w-big', tt), t(`weapon.${id}`), 46, 440);
     const sub = el('div', 'ok-w-sub', tt);
     if (locked) {
       iconCanvas(sub, 22, 26, (g) => drawLock(g, 11, 14, 0.8));
       el('span', '', sub).textContent = t('weapons.locked');
     } else {
       el('span', '', sub).textContent = t('weapons.lvOf', { n: lv, m: WEAPON_MAX });
-      if (d.arsenal.selected === id) el('span', 'ok-w-tag', sub).textContent = t('weapons.selected');
     }
-    const desc = el('div', 'ok-w-desc', detail);
+    const desc = el('div', 'ok-w-desc', tt);
     desc.textContent = t(`weapon.desc.${id}`);
     // the signature: the one thing only this weapon does (sim/weapons.ts WeaponDef.trait)
     const trait = el('div', 'ok-w-trait', detail);
     trait.dataset.testid = 'weapon-trait';
-    el('b', '', trait).textContent = t('weapons.trait');
-    el('span', '', trait).textContent = traitText(id, t);
+    const [name, ...rest] = traitText(id, t).split(':');
+    el('b', '', trait).textContent = name!;
+    el('span', '', trait).textContent = rest.join(':').trim();
 
     // stats as bars: damage a hit, flight speed, shots a second (the next level's gain in green)
     const stats = el('div', 'ok-w-stats', detail);
     const cost = locked ? null : upgradeCost(lv);
     const perks = weaponPerks(id, lv);
     const hit = (l: number): number => hitOf(id, l);
-    dmgRow = stat(stats, t('weapons.stat.dmg'), dmgBar(hit(lv)), cost ? dmgBar(hit(lv + 1)) : 0, `×${hit(lv).toFixed(2)}`, tint);
-    stat(stats, t('weapons.stat.speed'), def.speedMul / 1.3, 0, `×${def.speedMul.toFixed(2)}`, tint);
+    dmgRow = stat(stats, t('weapons.stat.dmg'), dmgBar(hit(lv)), cost ? dmgBar(hit(lv + 1)) : 0, `×${dec(hit(lv), 2)}`);
+    stat(stats, t('weapons.stat.speed'), def.speedMul / 1.3, 0, `×${dec(def.speedMul, 2)}`);
     const rate = 1 / (def.reloadMul * perks.reloadMul);
     const rateNext = cost ? 1 / (def.reloadMul * weaponPerks(id, lv + 1).reloadMul) : 0;
-    stat(stats, t('weapons.stat.rate'), rate, rateNext > rate ? rateNext : 0, `×${rate.toFixed(2)}`, tint);
+    stat(stats, t('weapons.stat.rate'), rate, rateNext > rate ? rateNext : 0, `×${dec(rate, 2)}`);
 
     // the rest of the sheet as chips: what sets this weapon apart is lit, a weakness is dimmed
     const chips = el('div', 'ok-w-sts', detail);
@@ -417,7 +416,8 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
     const next = steps.find((s) => s.level > lv || locked);
     for (const s of steps) {
       const p = el('div', `ok-w-perk${!locked && s.level <= lv ? ' got' : s === next ? ' nx' : ''}`, pk);
-      p.textContent = `${t('weapons.lv', { n: s.level })} · ${s.text}`;
+      el('em', '', p).textContent = num(s.level);
+      p.append(s.text);
     }
 
     const gain = el('div', 'ok-w-gain', detail);
@@ -431,73 +431,86 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
       gain.textContent = t('weapons.maxed');
     } else {
       const pw = d.arsenal.selected === id ? Math.round(100 * weaponDamage(lv + 1)) - Math.round(100 * weaponDamage(lv)) : 0;
-      gain.textContent = t('weapons.next', { a: levelDamage(lv).toFixed(2), b: levelDamage(lv + 1).toFixed(2) }) + (pw > 0 ? t('weapons.nextPow', { n: pw }) : '');
+      gain.textContent = t('weapons.next', { a: dec(levelDamage(lv), 2), b: dec(levelDamage(lv + 1), 2) }) + (pw > 0 ? t('weapons.nextPow', { n: pw }) : '');
     }
 
     const row = el('div', 'ok-w-row', detail);
     if (locked && id === 'sling') {
       const b = shardBar(row, Math.min(w.shards, SLING_UNLOCK_SHARDS), SLING_UNLOCK_SHARDS, t('weapons.shardsOf', { n: Math.min(w.shards, SLING_UNLOCK_SHARDS), m: SLING_UNLOCK_SHARDS }));
-      b.style.cssText += ';width:100%;height:44px;border-radius:22px';
+      b.style.cssText += ';width:100%;height:52px;font-size:30px';
+      settle();
       return;
     }
-    if (locked) return;
+    if (locked) {
+      settle();
+      return;
+    }
     const selected = d.arsenal.selected === id;
     const sel = btn(row, 's', !selected, () => choose(id));
     sel.dataset.testid = 'weapon-select';
-    sel.style.width = '210px';
-    sel.style.fontSize = '36px';
-    sel.textContent = selected ? t('weapons.selected') : t('weapons.select');
+    sel.style.width = '216px';
+    if (selected) sel.innerHTML = svgIcon('check', 30);
+    fitText(el('span', '', sel), selected ? t('weapons.selected') : t('weapons.select'), selected ? 32 : 40, selected ? 140 : 180);
     sel.classList.toggle('sel', selected);
-    const up = btn(row, 'p', cost !== null && canUpgrade(d, id), () => upgrade(id));
+    sel.classList.toggle('done', selected);
+    const ready = cost !== null && canUpgrade(d, id);
+    const up = btn(row, 'p', ready, () => upgrade(id));
     up.dataset.testid = 'weapon-upgrade';
     up.style.flex = '1';
-    // ready to level up: a light keeps running across the button
-    if (cost !== null && canUpgrade(d, id)) up.classList.add('rdy');
+    // ready to level up: a light keeps running across the leaf
+    if (ready) shineLoop(up, 3200, 700);
     if (!cost) {
-      up.style.fontSize = '32px';
+      up.style.fontSize = '34px';
       up.textContent = t('weapons.maxBtn');
+      settle();
       return;
     }
-    const lbl = el('span', '', up);
-    lbl.style.fontSize = '34px';
+    // the label and its price on one face; a long price shrinks the face, never leaves the button
+    const inn = el('div', 'in', up);
+    const lbl = el('span', '', inn);
+    lbl.style.fontSize = '40px';
     lbl.textContent = t('weapons.upgrade');
-    const dot = el('span', '', up);
-    dot.style.cssText = 'font-size:30px;opacity:.6';
-    dot.textContent = '·';
-    const sc = el('span', 'c', up);
-    sc.style.cssText += `;font-size:28px;color:${w.shards >= cost.shards ? css(INK) : css(PALETTE.danger)}`;
-    el('span', '', sc).textContent = String(cost.shards);
-    iconCanvas(sc, 24, 30, (g) => drawShard(g, 12, 15, 0.95));
-    const cc = el('span', 'c', up);
-    cc.style.cssText += `;font-size:28px;margin-left:6px;color:${d.coins >= cost.coins ? css(INK) : css(PALETTE.danger)}`;
-    el('span', '', cc).textContent = String(cost.coins);
-    iconCanvas(cc, 34, 34, (g) => drawCoin(g.phaser, 17, 17, 12));
-    // a long cost in a narrow button: shrink the whole face
-    const wide = String(cost.coins).length + String(cost.shards).length;
-    if (wide > 6) up.style.zoom = String(Math.max(0.72, 1 - (wide - 6) * 0.06));
+    const price = el('span', 'cost', inn);
+    const sc = el('span', w.shards >= cost.shards ? 'c' : 'c no', price);
+    el('span', '', sc).textContent = num(cost.shards);
+    iconCanvas(sc, 26, 32, (g) => drawShard(g, 13, 16, 1));
+    const cc = el('span', d.coins >= cost.coins ? 'c' : 'c no', price);
+    el('span', '', cc).textContent = num(cost.coins);
+    iconCanvas(cc, 36, 36, (g) => drawCoin(g.phaser, 18, 18, 13));
+    const free = up.clientWidth - 32;
+    if (inn.offsetWidth > free) inn.style.transform = `scale(${(free / inn.offsetWidth).toFixed(3)})`;
+    settle();
+  }
+
+  /** A short screen: the least needed lines give way until the card holds the rest. */
+  function settle(): void {
+    for (const c of ['.ok-w-sts', '.ok-w-desc', '.ok-w-gain']) {
+      const e = detail.querySelector<HTMLElement>(c);
+      const last = detail.lastElementChild as HTMLElement;
+      if (e && last.offsetTop + last.offsetHeight > detail.clientHeight - 22) e.style.display = 'none';
+    }
   }
 
   function renderArcherDetail(d: SaveData): void {
     const head = el('div', 'ok-w-head', detail);
     const plate = el('div', 'ok-w-plate', head);
-    plate.style.background = `radial-gradient(circle at 34% 28%, ${css(mix(PALETTE.gold, 0xffffff, 0.45))}, ${css(PALETTE.gold)} 62%, ${css(mix(PALETTE.gold, INK, 0.3))})`;
     const cos = cosmeticById(d.cosmetic);
     iconCanvas(plate, 120, 120, (g) => drawHeadIcon(g.phaser, 60, 56, 30, cos, true));
     const tt = el('div', 't', head);
-    fitText(el('div', 'ok-w-big', tt), t('archer.title'), 38, 300);
+    fitText(el('div', 'ok-w-big', tt), t('archer.title'), 46, 280);
     el('div', 'ok-w-sub', tt).textContent = t('archer.sub');
     const looks = btn(head, 's', true, () => hooks.looks());
     looks.dataset.testid = 'archer-looks';
-    looks.style.cssText += ';height:70px;border-radius:24px;font-size:26px;flex:none';
-    looks.textContent = t('archer.looks');
+    looks.style.cssText += ';height:72px;width:190px;flex:none';
+    fitText(el('span', '', looks), t('archer.looks'), 32, 160);
     for (const id of UPGRADE_IDS) {
       const row = el('div', 'ok-w-up', detail);
       const ic = el('div', 'ic', row);
       iconCanvas(ic, 70, 70, (g) => g.at(35, 35, 0.74, 0.74, 0, () => drawUpgradeIcon(g.phaser, id, 0, 0)));
       const tx = el('div', 'tx', row);
-      fitText(el('b', '', tx), t(`up.${id}.name`), 23, 300);
+      fitText(el('b', '', tx), t(`up.${id}.name`), 28, 340);
       const pw = POWER_PER_UPGRADE[id];
-      fitText(el('span', '', tx), `${t(`up.${id}.desc`)} · ${t('archer.pow', { n: pw })}`, 18, 300);
+      fitText(el('span', '', tx), t('archer.line', { d: t(`up.${id}.desc`), n: pw }), 23, 340);
       const pips = el('div', 'ok-w-pips', tx);
       const max = UPGRADES[id].max;
       for (let i = 0; i < max; i++) el('i', i < d.upgrades[id] ? 'on' : '', pips);
@@ -506,36 +519,32 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
         el('div', 'mx', row).textContent = t('shop.max');
         continue;
       }
-      const b = btn(row, 'p', d.coins >= cost, () => buy(id));
+      const b = btn(row, 's', d.coins >= cost, () => buy(id));
       b.dataset.testid = `archer-buy-${id}`;
       const c = el('span', 'c', b);
-      el('span', '', c).textContent = String(cost);
+      el('span', '', c).textContent = num(cost);
       iconCanvas(c, 36, 36, (g) => drawCoin(g.phaser, 18, 18, 13));
     }
   }
 
-  function stat(parent: HTMLElement, name: string, v: number, next: number, value: string, tint: number): { fill: HTMLElement; value: HTMLElement } {
+  function stat(parent: HTMLElement, name: string, v: number, next: number, value: string): { fill: HTMLElement; value: HTMLElement } {
     const r = el('div', 'ok-w-stat', parent);
-    fitText(el('b', '', r), name, 19, 116);
+    fitText(el('b', '', r), name, 25, 130);
     const tr = el('div', 'tr', r);
     if (next > v) {
       const nx = el('i', 'nx', tr);
-      nx.style.width = `${Math.min(1, next) * 100}%`;
+      nx.style.width = `calc(${Math.min(1, next) * 100}% - 6px)`;
     }
     const f = el('i', '', tr);
-    f.style.width = `${Math.min(1, v) * 100}%`;
-    f.style.background = `linear-gradient(180deg, ${css(mix(tint, 0xffffff, 0.35))}, ${css(tint)})`;
+    f.style.width = `calc(${Math.min(1, v) * 100}% - 6px)`;
     const val = el('span', '', r);
     val.textContent = value;
     return { fill: f, value: val };
   }
 
   function btn(parent: HTMLElement, variant: 'p' | 's', enabled: boolean, fire: () => void): HTMLElement {
-    const b = el('div', `ok-w-btn ${variant}${enabled ? '' : ' off'}`, parent);
-    pressable(b, () => enabled, ui.unlock, () => {
-      if (!calm) b.animate([{ transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 180, easing: EASE.backOut });
-      fire();
-    });
+    const b = el('div', `ok-face ok-w-btn${variant === 'p' ? ' gold' : ''}${enabled ? '' : ' off'}`, parent);
+    pressable(b, () => enabled, ui.unlock, fire);
     return b;
   }
 
@@ -643,7 +652,7 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
       const a = hitOf(id, from);
       const b = hitOf(id, from + 1);
       growBar(dmgRow.fill, dmgBar(a) / dmgBar(b), 120, 620);
-      countTo(dmgRow.value, a, b, 700, (n) => `×${n.toFixed(2)}`);
+      countTo(dmgRow.value, a, b, 700, (n) => `×${dec(n, 2)}`);
       pop(dmgRow.value, 1.25, 700);
     }
     powerFlight(plate ?? card, before);
@@ -699,7 +708,7 @@ export function createWeaponsPane(ui: Ui, pane: HTMLElement, top: number, bot: n
 
   render();
   if (!quiet && !calm) {
-    [archer, ...cards.values(), detail].forEach((e, i) => e.animate([{ transform: 'scale(0.85)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 40 + i * 35, duration: 320, easing: EASE.backOut, fill: 'backwards' }));
+    hangAll([archer, ...cards.values(), detail], 20, 32);
   }
   return {
     destroy() {
@@ -1069,20 +1078,3 @@ function drawLock(g: Gfx, x: number, y: number, s: number): void {
   c.restore();
 }
 
-/** The selected weapon's tick: a green round badge. */
-function drawCheck(g: Gfx, x: number, y: number): void {
-  const c = g.ctx;
-  c.save();
-  c.translate(x, y);
-  shape(c, () => c.arc(0, 0, 14, 0, Math.PI * 2), PALETTE.heal, 4);
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  c.beginPath();
-  c.moveTo(-6, 0);
-  c.lineTo(-1.5, 5);
-  c.lineTo(7, -5);
-  c.lineWidth = 4;
-  c.strokeStyle = css(INK);
-  c.stroke();
-  c.restore();
-}

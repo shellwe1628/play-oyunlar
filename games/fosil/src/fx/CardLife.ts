@@ -1,3 +1,4 @@
+import type { Button } from '@oyun/core';
 import type Phaser from 'phaser';
 import { at, TIERS } from '../sim/data';
 import { cardLife } from './model';
@@ -48,4 +49,24 @@ export function addCardLife(scene: Phaser.Scene, card: Phaser.GameObjects.Contai
     sweep.remove();
     for (const o of owned) scene.tweens.killTweensOf(o);
   });
+}
+
+/** The main button is resin: every few seconds the light wanders through it. */
+export function amberLife(scene: Phaser.Scene, btn: Button, w: number, h: number): void {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const sheen = scene.add.image(0, -5, 'sheen').setScale(0.9, (h * 0.8) / 420).setRotation(0.3).setAlpha(0);
+  btn.put([sheen]);
+  const sweep = scene.tweens.addCounter({
+    from: 0,
+    to: 1,
+    duration: 900,
+    delay: 1400,
+    repeatDelay: 3400,
+    repeat: -1,
+    onUpdate: (tw) => {
+      const p = tw.getValue() ?? 0;
+      sheen.setX(-w / 2 + 40 + (w - 80) * p).setAlpha(0.75 * Math.sin(Math.PI * p));
+    },
+  });
+  btn.once('destroy', () => sweep.remove());
 }

@@ -134,6 +134,35 @@ export function wipeIn(scene: Phaser.Scene): void {
   scene.tweens.add({ targets: panel, x: w + RIM + 20, duration: WIPE_IN_MS, ease: 'Cubic.easeOut', onComplete: () => panel.destroy() });
 }
 
+/** The same burning sheet inside a scene: `mid` changes what is behind it while it covers everything. */
+export function burnOver(scene: Phaser.Scene, mid: () => void): void {
+  if (isCalm(scene)) {
+    const cam = scene.cameras.main;
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      mid();
+      cam.fadeIn(WIPE_OUT_MS, 0, 0, 0);
+    });
+    cam.fadeOut(WIPE_OUT_MS, 0, 0, 0);
+    return;
+  }
+  const w = getContext(scene.game).info.width;
+  const over = sheetPanel(scene, false).setX(-(w + 60 + RIM));
+  burner(scene, over, w + 60 + RIM * 0.55, WIPE_OUT_MS);
+  scene.tweens.add({
+    targets: over,
+    x: 0,
+    duration: WIPE_OUT_MS,
+    ease: 'Sine.easeIn',
+    onComplete: () => {
+      over.destroy();
+      const off = sheetPanel(scene, true);
+      mid();
+      burner(scene, off, -RIM * 0.55, WIPE_IN_MS);
+      scene.tweens.add({ targets: off, x: w + RIM + 20, duration: WIPE_IN_MS, ease: 'Cubic.easeOut', onComplete: () => off.destroy() });
+    },
+  });
+}
+
 /** Embers drifting up behind a menu, breathing on the beat. Fixed pool, typed-array state. */
 export class Motes {
   private readonly imgs: Phaser.GameObjects.Image[] = [];

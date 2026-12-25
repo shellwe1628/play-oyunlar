@@ -10,11 +10,13 @@ export interface MenuHead {
   purse: Purse | null;
 }
 
+const toTitle = (scene: OyunScene) => (): void => wipeTo(scene, SCENES.game, { phase: 'title' } satisfies GameStart);
+
 /** The top row every menu shares: back, the screen's name, and the gem purse where gems matter. */
-export function menuHead(scene: OyunScene, title: string, gems: number | null): MenuHead {
+export function menuHead(scene: OyunScene, title: string, gems: number | null, onBack: () => void = toTitle(scene)): MenuHead {
   const L = scene.layout;
   const y = L.top + 64;
-  const back = new IconTile(scene, L.left + 62, y, 'ic-back', () => wipeTo(scene, SCENES.game, { phase: 'title' } satisfies GameStart));
+  const back = new IconTile(scene, L.left + 62, y, 'ic-back', onBack);
   const purse = gems === null ? null : new Purse(scene, L.right - 26, y, gems);
   const x0 = L.left + 126;
   const x1 = purse ? L.right - 190 : L.right - 126;

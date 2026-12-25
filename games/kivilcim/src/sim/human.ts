@@ -20,13 +20,13 @@ export const NOISE_S = 0.04;
 const MAX_CORRECTION_S = 0.15;
 
 export interface Reference {
-  held: Uint8Array;
+  held: ArrayLike<number>;
   /** Planned x after j ticks (row j). */
-  x: Float64Array;
+  x: ArrayLike<number>;
   /** Planned direction during tick j. */
-  dir: Int8Array;
+  dir: ArrayLike<number>;
   /** Ticks at which the planned input changes. */
-  switches: number[];
+  switches: readonly number[];
 }
 
 /** Replay a plan and keep its line. */
@@ -64,34 +64,42 @@ export interface HumanResult {
 }
 
 /** The planned x at a (possibly fractional) tick of the plan. */
-function lineAt(x: Float64Array, j: number, fallback: number): number {
+function lineAt(x: ArrayLike<number>, j: number, fallback: number): number {
   const n = x.length - 1;
   if (j >= n) return x[n] ?? fallback;
   const i = Math.floor(j);
   return i === j ? x[i]! : x[i]! + (x[i + 1]! - x[i]!) * (j - i);
 }
 
-/** One attempt by the model. */
-export function humanAttempt(track: Track, ref: Reference, opts: HumanOptions): HumanResult {
-  const react = Math.round((opts.reactS ?? REACT_S) * TICK_HZ);
-  const noise = (opts.noiseS ?? NOISE_S) * TICK_HZ;
-  const maxCorr = MAX_CORRECTION_S * TICK_HZ;
-  const sim = new RunSim(track, opts.power ? { power: opts.power } : {});
-  const S = ref.switches;
-  const actual: number[] = [];
-  const planned: number[] = [];
-  const before: number[] = [];
-  let committed = 0;
-  let applied = 0;
-  let input = ref.held[0] === 1;
-  let powers = 0;
-  const n = ref.held.length;
-  while (sim.clock < n + 2 * TICK_HZ && sim.alive && !sim.finished) {
+/**
+ * The model's hand: asked before every tick of a run, it says whether the finger is down. The line
+ * may still be growing while it flies (bot.ts), as long as it is planned past the reaction time.
+ */
+export class HumanPilot {
+  private readonly react: number;
+  private readonly noise: number;
+  private readonly actual: number[] = [];
+  private readonly planned: number[] = [];
+  private readonly before: number[] = [];
+  private committed = 0;
+  private applied = 0;
+  private input: boolean | null = null;
+
+  constructor(private readonly ref: Reference, private readonly opts: Pick<HumanOptions, 'rng' | 'reactS' | 'noiseS'>) {
+    this.react = Math.round((opts.reactS ?? REACT_S) * TICK_HZ);
+    this.noise = (opts.noiseS ?? NOISE_S) * TICK_HZ;
+  }
+
+  held(sim: RunSim): boolean {
+    const { ref, actual, planned, before } = this;
+    this.input ??= ref.held[0] === 1;
+    const S = ref.switches;
+    const maxCorr = MAX_CORRECTION_S * TICK_HZ;
     // j: where the run is in the plan (the tick count, until slow time has run).
     const j = sim.clock;
     const k = sim.timeK;
-    while (committed < S.length && j >= S[committed]! - react * k) {
-      const s = S[committed]!;
+    while (this.committed < S.length && j >= S[this.committed]! - this.react * k) {
+      const s = S[this.committed]!;
       const v2 = (2 * sim.speed * DT) / k;
       // What the player sees now, plus what its already-committed switches will still do.
       let predicted = sim.x - lineAt(ref.x, j, sim.x);
@@ -106,18 +114,29 @@ export function humanAttempt(track: Track, ref: Reference, opts: HumanOptions): 
       const d0 = ref.dir[s - 1] ?? 1;
       let corr = (predicted * d0) / v2;
       corr = Math.max(-maxCorr, Math.min(maxCorr, corr));
-      const t = s - corr + opts.rng.range(-noise, noise) * k;
+      const t = s - corr + this.opts.rng.range(-this.noise, this.noise) * k;
       const prev = actual.length ? actual[actual.length - 1]! + 1 : 0;
       actual.push(Math.max(j, prev, Math.round(t)));
       planned.push(s);
       before.push(d0);
-      committed++;
+      this.committed++;
     }
-    while (applied < actual.length && actual[applied]! <= j) {
-      input = !input;
-      applied++;
+    while (this.applied < actual.length && actual[this.applied]! <= j) {
+      this.input = !this.input;
+      this.applied++;
     }
-    const ev = sim.step(input);
+    return this.input;
+  }
+}
+
+/** One attempt by the model. */
+export function humanAttempt(track: Track, ref: Reference, opts: HumanOptions): HumanResult {
+  const sim = new RunSim(track, opts.power ? { power: opts.power } : {});
+  const pilot = new HumanPilot(ref, opts);
+  let powers = 0;
+  const n = ref.held.length;
+  while (sim.clock < n + 2 * TICK_HZ && sim.alive && !sim.finished) {
+    const ev = sim.step(pilot.held(sim));
     if (ev.power) powers++;
     opts.onTick?.(sim.tick - 1, sim.x - lineAt(ref.x, sim.clock, sim.x));
   }

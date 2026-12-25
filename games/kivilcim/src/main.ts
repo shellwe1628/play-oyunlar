@@ -9,6 +9,7 @@ import { LevelsScene } from './scenes/LevelsScene';
 import { QuestsScene } from './scenes/QuestsScene';
 import { RanksScene } from './scenes/RanksScene';
 import { SkinsScene } from './scenes/SkinsScene';
+import { VersusScene } from './scenes/VersusScene';
 import { STRINGS } from './strings';
 import { HEAT, PALETTE, TEXTURES } from './textures';
 
@@ -22,7 +23,7 @@ void createGame({
   textures: TEXTURES,
   // The game scene is also the title screen: the logo sits over the live shaft and the first
   // press starts the run in the same frame. Quit from the pause menu lands on that title.
-  scenes: [GameScene, LevelsScene, SkinsScene, RanksScene, QuestsScene],
+  scenes: [GameScene, LevelsScene, SkinsScene, RanksScene, QuestsScene, VersusScene],
   start: SCENES.game,
   menu: SCENES.game,
   theme: {

@@ -84,6 +84,8 @@ export interface SaveData {
   week: WeekState;
   /** Ghost race switched on (the ghosts themselves are in their own store: src/ghosts.ts). */
   ghost: boolean;
+  /** Live races finished, and won (src/versus.ts). All that a live race leaves behind. */
+  versus: { played: number; won: number };
 }
 
 const blankLevel = (): LevelRecord => ({ best: 0, attempts: 0, gemMask: 0, done: false, stars: 0, bestDate: '' });
@@ -110,6 +112,7 @@ export function defaults(): SaveData {
     power: noPowers(),
     week: freshWeek(),
     ghost: true,
+    versus: { played: 0, won: 0 },
   };
 }
 
@@ -189,6 +192,9 @@ export function normalize(d: unknown): d is SaveData {
   s.week = sanitizeWeek(s.week);
   // Added with the ghost race: on unless it was switched off.
   s.ghost = s.ghost !== false;
+  const v = (s.versus ?? {}) as Partial<SaveData['versus']>;
+  const played = isNum(v.played) ? Math.max(0, Math.floor(v.played)) : 0;
+  s.versus = { played, won: isNum(v.won) ? Math.min(played, Math.max(0, Math.floor(v.won))) : 0 };
   return true;
 }
 

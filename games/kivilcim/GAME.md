@@ -91,6 +91,33 @@ strictly harder from level 1 to level 10; all three gems of every level are
 reachable on a finishing run; endless segments never produce an impossible join at
 any speed over a large seeded sample.
 
+## Live race
+
+Two sparks in the same shaft at the same moment, over the internet or against the computer; whoever
+gets higher takes the round, two rounds win (five at most, with ties). The race itself (server,
+referee, pairing, rooms, names) is `@oyun/core/table` and `racer`; its numbers are
+`RACES.kivilcim` in core.
+
+- **Fair by construction** (`src/sim/versus.ts`): both build the shaft from the round's seed,
+  straight (no view twists), without gems, with the same power-up levels. No continue, ad, record,
+  quest or gem comes from a race; the save keeps only `versus: { played, won }`. Whoever changes the
+  shaft, the kit or the sim raises `RACES.kivilcim.version`, so that old and new apps never meet.
+- **Lobby** (`src/scenes/VersusScene.ts`): draws the table's pages. Without a server address
+  (`VITE_OYUN_ONLINE`; web builds also take `?server=ws://…`) only the computer's page exists.
+- **In the shaft** (`src/scenes/duel.ts`, mode `versus` of the game scene): the race clock starts
+  every round, 3-2-1 after the two banners; a finger already down counts. The rival is a rose wisp
+  at its real height, drawn about a quarter of a second in the past from five samples a second
+  (`src/sim/foe.ts` finds the corner between two of them), under the hazards and fading beside the
+  player; off the screen it is a tag with its distance. Where one of the two crashes hangs a string
+  of flags: the line to pass. Whoever is out watches the other.
+- **No pause over the line.** The app in the background keeps its place in the shaft; back in it the
+  run waits for a finger, 2.5 s at most. Against the computer the pause menu stops the clock.
+  Giving up asks first, below the spark, while the climb goes on.
+- **The computer** (`src/sim/bot.ts`) flies the same shaft through the human model: it sees late and
+  lands its turns off the mark, more so on the easier levels, and so crashes where people do. Its
+  line is planned in slices of half a second of flight, ahead of time. Over 100 seeds the middle
+  height is about 135, 276, 430 and 1150 m.
+
 ## Test hook
 
 `state()`: mode, level, progress, alive, attempts, gems, speed, size, flipped.

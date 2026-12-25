@@ -597,6 +597,83 @@ export const TEXTURES: readonly TextureRecipe[] = [
     },
   },
   {
+    // The live race: two sparks climbing side by side.
+    key: 'ic-versus',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.lineStyle(7, 0xffffff, 1);
+      for (const s of [-1, 1]) {
+        const x = 36 + s * 17;
+        g.beginPath();
+        g.moveTo(x, 66);
+        g.lineTo(x - s * 9, 54);
+        g.lineTo(x + s * 5, 41);
+        g.lineTo(x, 32);
+        g.strokePath();
+      }
+      g.fillStyle(0xffffff, 1);
+      poly(g, star(19, 19, 15, 0.45, 4));
+      g.fillPath();
+      poly(g, star(53, 19, 15, 0.45, 4));
+      g.fillPath();
+    },
+  },
+  {
+    // Another name: a die.
+    key: 'ic-dice',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillRoundedRect(10, 10, 52, 52, 12);
+      g.fillStyle(PALETTE.ink, 1);
+      for (const [x, y] of [[24, 24], [48, 24], [36, 36], [24, 48], [48, 48]] as const) g.fillCircle(x, y, 5.5);
+    },
+  },
+  {
+    // The computer: a tin head with two eyes and an aerial.
+    key: 'ic-cpu',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillRoundedRect(10, 24, 52, 38, 10).fillRect(33, 10, 6, 16).fillCircle(36, 10, 7);
+      g.fillRect(3, 36, 5, 14).fillRect(64, 36, 5, 14);
+      g.fillStyle(PALETTE.ink, 1).fillCircle(25, 40, 6).fillCircle(47, 40, 6).fillRect(26, 51, 20, 5);
+    },
+  },
+  {
+    // A friend's room: two people.
+    key: 'ic-friends',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1).fillCircle(24, 24, 12).fillCircle(50, 28, 10);
+      g.fillRoundedRect(6, 40, 36, 22, { tl: 16, tr: 16, bl: 4, br: 4 }).fillRoundedRect(46, 42, 22, 20, { tl: 6, tr: 12, bl: 2, br: 4 });
+    },
+  },
+  {
+    // A room's key.
+    key: 'ic-key',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.lineStyle(9, 0xffffff, 1).strokeCircle(22, 26, 13);
+      g.lineBetween(31, 35, 62, 62).lineBetween(50, 52, 58, 43).lineBetween(41, 44, 47, 37);
+    },
+  },
+  {
+    // The code pad's delete key.
+    key: 'ic-del',
+    width: 72,
+    height: 72,
+    draw(g) {
+      g.fillStyle(0xffffff, 1);
+      poly(g, [[4, 36], [24, 14], [68, 14], [68, 58], [24, 58]]);
+      g.fillPath();
+      g.lineStyle(7, PALETTE.ink, 1).lineBetween(34, 26, 54, 46).lineBetween(54, 26, 34, 46);
+    },
+  },
+  {
     key: 'finger',
     width: 120,
     height: 120,

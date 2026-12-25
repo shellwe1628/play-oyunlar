@@ -6,7 +6,10 @@
  * The sim (src/sim) runs at a fixed 120 Hz; this scene feeds it the hold state, draws the
  * interpolated result and fires the juice. Test actions (web builds only, never in a store build):
  * hold, autopilot, start, tap, pause, home, continue, double, levels, skins, endless, daily, dive,
- * week, weekClaim, ghost, race, share, darePlay, dareLater.
+ * week, weekClaim, ghost, race, share, darePlay, dareLater, versus.
+ *
+ * A live race against another player or the computer (mode 'versus') is flown here too, as one more
+ * endless shaft; everything between the two players is in duel.ts.
  *
  * View twists (src/sim/twist.ts): the world layer sits in a `view` container that carries the
  * pose of the moment (flip, fold, lean, zoom); everything drawn at the spark goes through
@@ -20,7 +23,10 @@ import { dareToTell, dareWaiting, takeDare } from '../dares';
 import { HoldInput } from '../input/HoldInput';
 import { fixTouchCancel } from '../input/touchCancelFix';
 import { Backdrop } from '../render/Backdrop';
+import { medal } from '../render/duelArt';
 import { EdgeFx } from '../render/EdgeFx';
+import type { GhostFrame } from '../render/GhostView';
+import { launchCollar, launchTicks } from '../render/launchRing';
 import { World } from '../render/World';
 import { ensureWorldArt } from '../render/worldArt';
 import { ensureCanvasArt } from '../render/canvasArt';
@@ -39,6 +45,7 @@ import { WeekCard } from '../render/WeekCard';
 import { hue, Trail, TRAIL_LEN } from '../render/Trail';
 import { gameOnline, openOnline, PRIVACY_URL } from '../online';
 import { gameSave } from '../save';
+import { abandonVersus, versus } from '../versus';
 import { BEAT_PX, DT, MINI_R, SHAFT_W, SPARK_R, START_X } from '../sim/constants';
 import { calendarView, claimCalendar, WEEK_TRAIL } from '../sim/calendar';
 import { challengeOf, dareResult, isDareMode, type Dare } from '../sim/dare';
@@ -51,17 +58,20 @@ import { MECHANICS, type Mechanic } from '../sim/patterns';
 import { powerLevels, powerStats, SPARE_SHIELD_GEMS, type PowerKind } from '../sim/powers';
 import { endlessUnlocked, equipSkin, levelOpen, levelToPlay, recordDaily, recordDive, recordEndless, recordLevelRun, recordStats } from '../sim/progress';
 import { RunSim } from '../sim/run';
+import { VERSUS_POWER, versusTrack } from '../sim/versus';
 import { COLOR_SHIFT_STYLES, TIERS, TRAILS } from '../sim/skins';
 import { sdf, segmentAt, TWIST_KINDS, wallXAt, type GateKind, type Track, type TwistKind } from '../sim/track';
 import { lookahead, mirrored, NORMAL_POSE, poseAt, poseMatrix, project, SPARK_Y, twistCues, viewRange, type Mat, type Pose, type Pt, type TwistCue } from '../sim/twist';
 import { ENDLESS_THEMES, GATE_COLORS, HEAT, PALETTE, PALETTES, type Palette } from '../textures';
 import { bigText, fitText, IconTile, inkText, MenuCard, Press, TextPress, type MenuHit } from '../ui';
 import { Autopilot } from './autopilot';
+import { Duel } from './duel';
 import { SCENES, UNLOCKED_KEY } from './keys';
 import { Rivals, type Passed } from './rivals';
 import { TRIAL_KEY } from './SkinsScene';
+import type { VersusStart } from './VersusScene';
 
-export type Mode = 'level' | 'endless' | 'daily' | 'dive';
+export type Mode = 'level' | 'endless' | 'daily' | 'dive' | 'versus';
 type Phase = 'title' | 'ready' | 'playing' | 'resume' | 'dead' | 'finishing' | 'finished';
 
 export interface GameStart {
@@ -474,6 +484,10 @@ export class GameScene extends OyunScene {
   private dare: Dare | null = null;
   private dareCard: DareCard | null = null;
   private shareBtn!: Button;
+  /** The live race being flown (mode 'versus'). */
+  private duel: Duel | null = null;
+  private versusTile!: Press;
+  private versusSeal!: Phaser.GameObjects.Container;
   private titleAt = 0;
   private vibeBtn!: IconButton;
   private endlessTile!: MenuCard;
@@ -539,6 +553,7 @@ export class GameScene extends OyunScene {
     this.mode = data.mode ?? 'level';
     this.level = data.level ?? levelToPlay(save);
     this.phase = data.phase ?? 'title';
+    this.duel = null;
     this.pilot = STORE_BUILD ? null : new Autopilot();
     this.held = false;
     this.titleTiles = [];
@@ -688,6 +703,12 @@ export class GameScene extends OyunScene {
     this.buildDead();
     this.buildFinish();
     this.buildHint();
+    if (this.mode === 'versus') {
+      this.duel = this.openDuel();
+      // (Phaser hands a scene its last data again: the pause menu's way out leads to the title)
+      this.sys.settings.data = {};
+    } else abandonVersus(); // (left through the pause menu)
+    this.autoPause = this.duel?.pausable ?? true;
 
     fixTouchCancel(this.game);
     this.music = new Music(this.oyun.audio);
@@ -718,7 +739,7 @@ export class GameScene extends OyunScene {
       this.events.off(Phaser.Scenes.Events.PAUSE, onPause);
     });
 
-    this.loadTrack();
+    this.loadTrack(this.duel?.seed);
     this.applySkin();
     this.resetRun();
     this.showPhase(this.phase);
@@ -770,9 +791,10 @@ export class GameScene extends OyunScene {
     // Boss health (boss levels only), in place of the attempt line.
     const bossLabel = bigText(this, cx, top + 200, '', 24, HEAT.gold);
     this.boss = new Boss(this, L.cx, L.top + 470, bossLabel);
+    if (this.mode === 'versus') for (const o of [this.bar, this.barBest, this.flowPips, this.flowText]) o.setAlpha(0); // the two names stand there
     this.hud.add([tag, this.chip, this.bar, this.barBest, this.slotPing, this.pctText, this.attemptText, ...this.gemSlots, this.edgeText, this.gateText, this.gateSub, this.flipTag, this.cue, this.holdArrow, this.holdText, this.flowPips, this.flowText, this.boss.bar, bossLabel]);
     this.powerView = new PowerView(this, this.world, this.hud, cx, top + 178, (x, y) => bigText(this, x, y, '', 28));
-    this.pauseBtn = iconButton(this, L.right - 70, top + 70, 'pause', () => this.openPauseMenu());
+    this.pauseBtn = iconButton(this, L.right - 70, top + 70, this.mode === 'versus' && versus(this.oyun).net ? 'close' : 'pause', () => (this.duel?.net ? this.duel.askLeave() : this.openPauseMenu()));
     this.pauseBtn.setDepth(101);
   }
 
@@ -884,45 +906,14 @@ export class GameScene extends OyunScene {
     label.setX(tx + 44 + 18 + label.width / 2);
     play.add([this.playHalo, piece(this, 0, 0, pw, ph, 'hot'), tri, label, new FuseRing(this, 0, 0, pw + 40, ph + 40, 34)]);
 
-    this.ringA = artImage(this, L.cx, SPARK_Y, 'launch-ring', 300, 300, (g) => {
-      // a brass collar in three pieces, bolted at the joints
-      g.translate(150, 150);
-      for (let k = 0; k < 3; k++) {
-        const a0 = (k * 2 * Math.PI) / 3;
-        const a1 = a0 + 1.5;
-        for (const [w, col] of [
-          [20, 'rgba(8,0,16,0.55)'],
-          [14, rgba(HEAT.brassLo)],
-          [9, rgba(HEAT.brass)],
-          [3, rgba(HEAT.brassHi)],
-        ] as const) {
-          g.strokeStyle = col;
-          g.lineWidth = w;
-          g.beginPath();
-          g.arc(0, 0, 132 + (w === 3 ? 2 : 0), a0, a1);
-          g.stroke();
-        }
-        for (const a of [a0 + 0.07, a1 - 0.07]) {
-          g.fillStyle = rgba(HEAT.brassHi);
-          g.beginPath();
-          g.arc(Math.cos(a) * 132, Math.sin(a) * 132, 4.5, 0, Math.PI * 2);
-          g.fill();
-        }
-      }
-    });
-    this.ringB = artImage(this, L.cx, SPARK_Y, 'launch-ticks', 240, 240, (g) => {
-      g.translate(120, 120);
-      for (let k = 0; k < 48; k++) {
-        const long = k % 4 === 0;
-        g.strokeStyle = long ? rgba(HEAT.gold, 0.95) : rgba(HEAT.ember, 0.6);
-        g.lineWidth = long ? 4 : 2.5;
-        const a = (k * Math.PI) / 24;
-        g.beginPath();
-        g.moveTo(Math.cos(a) * (long ? 96 : 102), Math.sin(a) * (long ? 96 : 102));
-        g.lineTo(Math.cos(a) * 112, Math.sin(a) * 112);
-        g.stroke();
-      }
-    });
+    // Beside PLAY: the live race, a tin plate with the VS of its countdown on it.
+    const seal = medal(this, 0, -26).setScale(0.64);
+    this.versusTile = new Press(this, this.versusX, playY, 116, 168, 'lid', () => this.menuGo(() => this.leave(SCENES.versus, { fresh: true } satisfies VersusStart)));
+    this.versusTile.add([seal, fitText(inkText(this, 0, 56, this.t('versus.title'), 25, HEAT.gold), 100, 25)]);
+    this.versusSeal = seal;
+
+    this.ringA = launchCollar(this, L.cx, SPARK_Y);
+    this.ringB = launchTicks(this, L.cx, SPARK_Y);
 
     // ── The bench.
     const cw = Math.min(332, (L.width - 48) / 2);
@@ -963,7 +954,7 @@ export class GameScene extends OyunScene {
     this.titleCards = [levels, skins, this.endlessTile, this.diveTile, daily];
     deck.add(this.titleCards);
     // Order kept for the test hooks: levels, endless, daily, skins, ranks; dive joined last.
-    this.titleTiles = [levels, this.endlessTile, daily, skins, this.rankChip, this.diveTile];
+    this.titleTiles = [levels, this.endlessTile, daily, skins, this.rankChip, this.diveTile, this.versusTile];
     this.weekTile = new IconTile(this, L.left + 62, this.deckTop - 62, 'ic-gift', () => this.menuGo(() => this.openWeek()));
     this.weekMark = piece(this, 36, -36, 34, 34, 'hotlid');
     this.weekTile.add(this.weekMark);
@@ -971,7 +962,7 @@ export class GameScene extends OyunScene {
     this.ghostTile = new IconTile(this, L.left + 162, this.deckTop - 62, gameSave(this.oyun).data.ghost ? 'ic-ghost' : 'ic-ghost-off', () => this.menuGo(() => this.toggleGhost()));
     this.ghostTile.setDepth(201);
 
-    c.add([this.ringA, this.ringB, sign, this.titlePlate, play, deck, this.rankChip]);
+    c.add([this.ringA, this.ringB, sign, this.titlePlate, play, this.versusTile, deck, this.rankChip]);
     this.privacyLink = linkLabel(this, 0, this.deckTop - 34, this.t('core.privacy'), PRIVACY_URL, { size: 24, color: HEAT.text }).setDepth(201);
     this.privacyLink.setX(L.right - 20 - this.privacyLink.width / 2);
     // iOS store build: "Rate" (the App Store review page) over Privacy
@@ -1014,7 +1005,7 @@ export class GameScene extends OyunScene {
 
   /** The record run's shaft with its ghost, or a new shaft again. */
   private toggleRace(): void {
-    if (this.phase !== 'ready' || !this.rivals.record(this.mode)) return;
+    if (this.phase !== 'ready' || this.mode === 'versus' || !this.rivals.record(this.mode)) return;
     this.racing = !this.racing;
     this.loadTrack();
     this.resetRun();
@@ -1160,7 +1151,7 @@ export class GameScene extends OyunScene {
   }
 
   private get titleParts(): Phaser.GameObjects.GameObject[] {
-    return [this.logoGroup, this.logoGlow, this.rankChip, this.titlePlate, this.playBtn, this.ringA, this.ringB, this.deck, this.weekTile, this.ghostTile, ...this.titleCards];
+    return [this.logoGroup, this.logoGlow, this.rankChip, this.titlePlate, this.playBtn, this.versusTile, this.ringA, this.ringB, this.deck, this.weekTile, this.ghostTile, ...this.titleCards];
   }
 
   /** How far the spark has lit the logo, 0..1. */
@@ -1186,6 +1177,7 @@ export class GameScene extends OyunScene {
     this.deck.setY(0);
     for (const b of [this.weekTile, this.ghostTile]) b.setScale(1).setAlpha(1);
     for (const r of [this.ringA, this.ringB]) r.setScale(RING).setAlpha(1);
+    this.versusTile.setX(this.versusX).setScale(1);
     for (const card of this.titleCards) card.setScale(1).setAlpha(1);
     this.lightLogo(1);
     if (this.calm) return;
@@ -1218,6 +1210,8 @@ export class GameScene extends OyunScene {
     tw.add({ targets: this.titlePlate, alpha: 1, y: 0, duration: 240, delay: 200, ease: 'Cubic.easeOut' });
     this.playBtn.setScale(0.5).setAlpha(0);
     tw.add({ targets: this.playBtn, scale: 1, alpha: 1, duration: 300, delay: 140, ease: 'Back.easeOut' });
+    this.versusTile.setX(L.width + 90);
+    tw.add({ targets: this.versusTile, x: this.versusX, duration: 320, delay: 260, ease: 'Back.easeOut' });
     for (const r of [this.ringA, this.ringB]) {
       r.setScale(1.3).setAlpha(0);
       tw.add({ targets: r, scale: RING, alpha: 1, duration: 320, delay: 60, ease: 'Cubic.easeOut' });
@@ -1234,6 +1228,10 @@ export class GameScene extends OyunScene {
     });
   }
 
+  private get versusX(): number {
+    return this.layout.right - 64;
+  }
+
   /** Exit when a run (or a mode's ready screen) takes over: everything flies off, the ring blows out. */
   private exitTitle(): void {
     const L = this.layout;
@@ -1245,6 +1243,7 @@ export class GameScene extends OyunScene {
     tw.add({ targets: this.logoGroup, alpha: 0, duration: 220 });
     tw.add({ targets: this.rankChip, x: -260, duration: 220, ease: 'Cubic.easeIn' });
     tw.add({ targets: this.titlePlate, alpha: 0, duration: 120 });
+    tw.add({ targets: this.versusTile, x: L.width + 90, duration: 220, ease: 'Cubic.easeIn' });
     tw.add({ targets: this.playBtn, scale: 1.4, alpha: 0, duration: 200, ease: 'Cubic.easeOut' });
     tw.add({ targets: [this.ringA, this.ringB], scale: 1.6, alpha: 0, duration: 260, ease: 'Cubic.easeOut' });
     tw.add({
@@ -1270,6 +1269,7 @@ export class GameScene extends OyunScene {
     this.burnLoop(this.deckFuse, now / 14_000 + 0.3);
     const still = this.phase === 'title';
     if (still && !this.tweens.isTweening(this.playBtn)) this.playBtn.setScale(1 + 0.012 * Math.sin(now / 300) + 0.02 * pulse);
+    this.versusSeal.setScale(0.64 * (1 + 0.05 * pulse + 0.02 * Math.sin(now / 260)));
     this.playHalo.setAlpha(0.5 + 0.12 * Math.sin(now / 170) + 0.2 * pulse);
     this.ringA.setRotation(now * 0.0005);
     this.ringB.setRotation(-now * 0.0009);
@@ -1411,7 +1411,8 @@ export class GameScene extends OyunScene {
 
   // ───────────────────────────────────────────────────────────── track / skin
 
-  private loadTrack(): void {
+  /** `seed`: the shaft of a live race's round. */
+  private loadTrack(seed?: number): void {
     if (this.mode === 'level') {
       this.track = buildLevel(this.level);
       this.pal = PALETTES[levelInfo(this.level).theme]!;
@@ -1419,7 +1420,8 @@ export class GameScene extends OyunScene {
       if (this.mode === 'daily') {
         this.dailyDate = dailyKey(new Date());
         this.endlessSeed = dailySeed(this.dailyDate);
-      } else if (this.dare) this.endlessSeed = this.dare.seed;
+      } else if (this.mode === 'versus') this.endlessSeed = challengeSeed(seed ?? 0);
+      else if (this.dare) this.endlessSeed = this.dare.seed;
       else if (this.racing) this.endlessSeed = this.rivals.record(this.mode)?.seed ?? this.endlessSeed;
       // Every seed is one a challenge code can carry, so any run can be sent to a friend.
       else if (this.mode === 'dive') {
@@ -1463,12 +1465,13 @@ export class GameScene extends OyunScene {
     this.music.theme = this.mode === 'level' ? levelInfo(this.level).theme : 4;
     const save = gameSave(this.oyun).data;
     this.attempts = this.mode === 'level' ? save.levels[this.level - 1]!.attempts : 0;
-    const { mode, endlessSeed: seed } = this;
-    this.rivals.load({ mode, level: this.level, date: this.dailyDate, seed, track: this.track, dare: this.dare, longer: (n) => this.buildShaft(160 * (n + 1)) });
+    const { mode } = this;
+    if (mode !== 'versus') this.rivals.load({ mode, level: this.level, date: this.dailyDate, seed: this.endlessSeed, track: this.track, dare: this.dare, longer: (n) => this.buildShaft(160 * (n + 1)) });
   }
 
   /** The endless shaft of this seed so far. Powers hang in Endless and Dive, never in the daily. */
   private buildShaft(segments = this.endlessSegments): Track {
+    if (this.mode === 'versus') return versusTrack(this.endlessSeed).track;
     return buildEndless(this.endlessSeed, { segments, dive: this.mode === 'dive', powers: this.mode !== 'daily' }).track;
   }
 
@@ -1640,9 +1643,9 @@ export class GameScene extends OyunScene {
   }
 
   private resetRun(): void {
-    const power = isDareMode(this.mode) ? powerLevels(gameSave(this.oyun).data) : undefined;
+    const power = this.duel ? VERSUS_POWER : isDareMode(this.mode) ? powerLevels(gameSave(this.oyun).data) : undefined;
     this.sim = new RunSim(this.track, power ? { power } : {});
-    this.rivals.arm(this.recordHeight, power && { ...power });
+    if (!this.duel) this.rivals.arm(this.recordHeight, power && { ...power });
     this.passWords = null;
     this.powerView.reset();
     this.pilot?.newRun(this.mode);
@@ -1764,7 +1767,9 @@ export class GameScene extends OyunScene {
       this.enterTitle();
     } else if (from === 'title' && this.titleUi.visible) this.exitTitle();
     else this.titleUi.setVisible(false);
-    this.muteBtn.setVisible(p === 'title' || p === 'ready' || p === 'dead' || p === 'finished');
+    // a live race has its own countdown and cards in place of the ones between runs
+    const rest = !this.duel && (p === 'ready' || p === 'dead' || p === 'finished');
+    this.muteBtn.setVisible(p === 'title' || rest);
     this.privacyLink.setVisible(p === 'title');
     this.rateLink?.setVisible(p === 'title');
     this.onlineTile.setVisible(p === 'title');
@@ -1778,12 +1783,12 @@ export class GameScene extends OyunScene {
     }
     this.vibeBtn.setVisible(p === 'title');
     if (p !== 'title') this.questBadge.setVisible(false);
-    this.homeTile.setVisible(p === 'ready' || p === 'dead' || p === 'finished');
-    this.readyUi.setVisible(p === 'ready');
+    this.homeTile.setVisible(rest);
+    this.readyUi.setVisible(rest && p === 'ready');
     this.resumeUi.setVisible(p === 'resume');
-    this.deadUi.setVisible(p === 'dead');
+    this.deadUi.setVisible(rest && p === 'dead');
     this.finishUi.setVisible(p === 'finished');
-    this.hud.setVisible(p === 'playing' || p === 'finishing' || p === 'resume');
+    this.hud.setVisible(p === 'playing' || p === 'finishing' || p === 'resume' || (this.duel !== null && p === 'dead'));
     this.hudShade.setVisible(this.hud.visible);
     if (p === 'playing' && from !== 'resume' && from !== 'playing' && !this.calm) {
       // The HUD drops in as the run starts.
@@ -1796,12 +1801,12 @@ export class GameScene extends OyunScene {
     }
     void playingish;
     this.setLetterbox();
-    this.pauseBtn.setVisible(p === 'playing');
+    this.pauseBtn.setVisible(p === 'playing' || this.duel !== null);
     if (p !== 'playing') {
       this.tweens.killTweensOf(this.hint);
       this.hint.setAlpha(0);
     }
-    if (p === 'ready') {
+    if (p === 'ready' && !this.duel) {
       this.refreshReady();
       if (!this.calm) {
         // The mode's name drops in over the waiting shaft.
@@ -1956,7 +1961,7 @@ export class GameScene extends OyunScene {
         this.tweens.add({ targets: img, scale: 0.68, alpha: 1, delay: 200 + k * 90, duration: 180, ease: 'Cubic.easeIn' });
       }
     });
-    const race = !this.dare && this.rivals.record(this.mode) !== null;
+    const race = !this.dare && this.mode !== 'versus' && this.rivals.record(this.mode) !== null;
     this.raceBtn.setVisible(race).setText(this.t(this.racing ? 'ghost.newShaft' : 'ghost.race'));
     this.raceIcon.setTexture(this.racing ? 'ic-endless' : 'ic-ghost');
     this.raceBtn.setY(this.mode === 'dive' && this.twistOn ? L.bottom - 52 : L.bottom - 150);
@@ -1999,7 +2004,8 @@ export class GameScene extends OyunScene {
 
   private isUi(x: number, y: number): boolean {
     if (this.leaving || this.scene.isPaused() || !this.scene.isActive()) return true;
-    if (this.phase === 'playing') return this.pauseBtn.visible && Math.abs(x - this.pauseBtn.x) < 60 && Math.abs(y - this.pauseBtn.y) < 60;
+    if (this.duel?.isUi(x, y)) return true;
+    if (this.phase === 'playing' || this.duel) return this.pauseBtn.visible && Math.abs(x - this.pauseBtn.x) < 60 && Math.abs(y - this.pauseBtn.y) < 60;
     if (this.phase === 'title') {
       // the weekly sheet covers the title: every press is its own
       if (this.weekCard?.shown || this.dareCard?.shown) return true;
@@ -2041,6 +2047,8 @@ export class GameScene extends OyunScene {
     this.held = true;
     this.pressAt = time;
     this.oyun.audio.unlock();
+    // The clock of a live race starts its runs: before that a finger is only held ready.
+    if (this.duel && this.phase !== 'playing' && this.phase !== 'resume') return;
     switch (this.phase) {
       case 'playing':
         this.edges.push(true, time);
@@ -2087,14 +2095,85 @@ export class GameScene extends OyunScene {
     if (this.phase === 'playing') this.showPhase('resume');
   }
 
-  private continueAfterPause(time: number): void {
+  private continueAfterPause(time: number, held = true): void {
     this.edges.reset(false);
-    this.edges.push(true, time);
+    if (held) this.edges.push(true, time);
     this.lastFrameAt = time;
     this.acc = 0;
     this.showPhase('playing');
     this.music.start(this.sim.y);
     this.oyun.platform.gameplayStart();
+  }
+
+  /** Back in the app: a live race over the line went on meanwhile, this run waits for a finger. */
+  protected override onPlatformResume(): void {
+    if (this.duel?.net && this.phase === 'playing') {
+      this.oyun.platform.gameplayStop();
+      this.music.stop(false);
+      this.showPhase('resume');
+    }
+  }
+
+  // ───────────────────────────────────────────────────────────── live race
+
+  private openDuel(): Duel {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const scene = this;
+    return new Duel(
+      this,
+      {
+        get sim() {
+          return scene.sim;
+        },
+        get flying() {
+          return scene.phase === 'playing';
+        },
+        get waiting() {
+          return scene.phase === 'resume';
+        },
+        shaft: (seed) => {
+          this.loadTrack(seed);
+          this.resetRun();
+          this.showPhase('ready');
+        },
+        launch: (time) => this.startRun(time),
+        halt: () => {
+          this.finishAt = performance.now();
+          this.embers.emitting = false;
+          this.music.stop(false);
+          this.oyun.platform.gameplayStop();
+          this.showPhase('finishing');
+          this.ringBurst.setVisible(true).setPosition(this.sx, this.sy).setScale(0.15).setAlpha(0.9).setTint(PALETTE.gold);
+          this.tweens.add({ targets: this.ringBurst, scale: 1.5, alpha: 0, duration: 420, ease: 'Cubic.easeOut' });
+        },
+        carryOn: () => this.continueAfterPause(performance.now(), this.held),
+        hud: (on) => {
+          this.hud.setVisible(on);
+          this.hudShade.setVisible(on);
+        },
+        exitButton: (on) => {
+          this.pauseBtn.setVisible(on);
+          this.autoPause = this.duel?.pausable ?? true;
+        },
+        banner: (text, sub, color, size) => this.showBanner(text, sub, color, size),
+        cheer: () => {
+          this.confetti.setDepth(222);
+          this.confetti.explode(this.calm ? 20 : 90, this.layout.cx, this.layout.top + 160);
+        },
+        lobby: (hunt) => this.leave(SCENES.versus, { hunt } satisfies VersusStart),
+      },
+      this.shaft.under,
+      this.hud,
+    );
+  }
+
+  /** A banner that stays long enough for its second line to be read. */
+  private showBanner(text: string, sub: string, color: number, size?: number): void {
+    this.flashGateText(text, sub, color, size);
+    if (!sub) return;
+    this.tweens.killTweensOf([this.gateText, this.gateSub]);
+    this.gateText.setScale(1);
+    this.tweens.add({ targets: [this.gateText, this.gateSub], alpha: 0, delay: 1700, duration: 300 });
   }
 
   // ───────────────────────────────────────────────────────────── run lifecycle
@@ -2117,9 +2196,9 @@ export class GameScene extends OyunScene {
     this.prevX = this.rx = this.sim.x;
     this.prevY = this.ry = this.sim.y;
     const save = gameSave(this.oyun);
-    if (!save.data.played) save.update((d) => void (d.played = true));
+    if (!save.data.played && !this.duel) save.update((d) => void (d.played = true));
     // a friend's link can be the first thing ever played: the two words of help come along
-    this.hintShown = this.mode === 'level' ? this.level === 1 && this.attempts < 3 : this.dare !== null && !save.data.tutorial;
+    this.hintShown = this.mode === 'level' ? this.level === 1 && this.attempts < 3 : (this.dare !== null || this.duel !== null) && !save.data.tutorial;
     this.attempts += 1;
     this.runBest = this.mode === 'level' ? gameSave(this.oyun).data.levels[this.level - 1]!.best : -1;
     this.trialRun = this.trial >= 0;
@@ -2228,6 +2307,11 @@ export class GameScene extends OyunScene {
     this.flashA = this.calm ? 0.06 : 0.2;
     this.flash.setTint(mix(this.pal.edge, 0xffffff, 0.4));
     this.rimPulse(PALETTE.danger, 1);
+    // A live race leaves no record, and pays nothing.
+    if (this.duel) {
+      this.duel.crashed();
+      return;
+    }
     // Record the attempt now (the overlay reads it).
     const pct = Math.floor(sim.progress * 100);
     const save = gameSave(this.oyun);
@@ -2396,6 +2480,10 @@ export class GameScene extends OyunScene {
     // Death overlay slams in: the card slides, the number counts up, the bar fills. Purely
     // visual; the retry is accepted from RETRY_LOCK_MS whatever is still animating.
     this.showPhase('dead');
+    if (this.duel) {
+      this.duel.mourned();
+      return;
+    }
     this.deadRetry.setVisible(true);
     this.tweens.killTweensOf(this.deadUi);
     this.deadUi.setPosition(this.calm ? 0 : -80, 0).setAlpha(1);
@@ -2819,7 +2907,7 @@ export class GameScene extends OyunScene {
           ],
       { jitter: 0 },
     );
-    if (spare) {
+    if (spare && !this.duel) {
       this.runGems += SPARE_SHIELD_GEMS;
       this.juice.floatText(at.x, at.y - 40, `+${SPARE_SHIELD_GEMS}`, { color: PALETTE.gem, size: 44 });
     } else this.callout(this.t(`power.${kind}`), PALETTE.gold);
@@ -2985,6 +3073,7 @@ export class GameScene extends OyunScene {
     const realDt = Math.min(0.2, delta / 1000);
     const now = t0;
 
+    this.duel?.frame(now, realTimeDelta(now - this.lastFrameAt, this.frameCapMs) / 1000);
     if (this.phase === 'playing') {
       // Real elapsed time for every player (Phaser's smoothed delta clamps to 16.7 ms while the
       // window is unfocused and for 120 frames after load/refocus), capped against hitches.
@@ -2999,15 +3088,18 @@ export class GameScene extends OyunScene {
       }
       if (this.phase !== 'playing') this.acc = 0;
       this.updateCues();
-      this.updateRivalWords(now);
+      if (!this.duel) this.updateRivalWords(now);
     } else {
       this.lastFrameAt = now;
     }
+    this.duel?.after(now, realDt);
     this.updateDares(now);
 
     const sim = this.sim;
     const alpha = this.phase === 'playing' ? Math.min(1, this.acc / DT_MS) : 1;
-    if (this.phase === 'finishing' || this.phase === 'finished') {
+    if (this.duel && this.phase === 'finishing') {
+      // the round was won in full flight: the spark hangs where it is
+    } else if (this.phase === 'finishing' || this.phase === 'finished') {
       // Slow-motion coast through the ring.
       const k = Math.max(0.12, 1 - (now - this.finishAt) / FINISH_SLOWMO_MS);
       // Straight up the middle of the outro corridor, easing to a crawl.
@@ -3022,6 +3114,7 @@ export class GameScene extends OyunScene {
       this.ry = this.prevY + (sim.y - this.prevY) * alpha;
     }
     if (this.phase === 'dead' && !this.shattered && now - this.deathAt >= FREEZE_MS) this.shatter();
+    if (this.duel && this.phase === 'dead' && this.shattered && now - this.deathAt > 420) this.ry = this.duel.watch(this.ry, realDt);
 
     // Beat pulse: from the height the music is at (minus output latency).
     const speed = sim.speed;
@@ -3095,7 +3188,9 @@ export class GameScene extends OyunScene {
     this.twistView.update(this.ry, this.range.below, this.range.above, pulse, now);
     if (this.fx) {
       const live = this.phase === 'playing' || this.phase === 'resume';
-      this.rivals.update({ track: this.track, now, dt: realDt, x: this.rx, y: this.ry, t: drawT, upright: this.shaft.labelFlipY, live }, this.range.below, this.range.above);
+      const frame: GhostFrame = { track: this.track, now, dt: realDt, x: this.rx, y: this.ry, t: drawT, upright: this.shaft.labelFlipY, live };
+      if (this.duel) this.duel.draw(frame, this.range.below, this.range.above, (x, y) => this.toScreen(x, y));
+      else this.rivals.update(frame, this.range.below, this.range.above);
     }
     this.updateMilestones();
     this.updateTwists(now);
@@ -3239,7 +3334,7 @@ export class GameScene extends OyunScene {
     const px = sim.x;
     const py = sim.y;
     const pdir = sim.dir;
-    this.rivals.tick(held);
+    if (!this.duel) this.rivals.tick(held);
     const ev = sim.step(held);
     this.simHash = Math.imul(this.simHash ^ Math.round(sim.x * 1000) ^ (sim.tick << 8) ^ (sim.alive ? 0 : 0x55555), 16777619) >>> 0;
     this.prevX = px;
@@ -3256,7 +3351,7 @@ export class GameScene extends OyunScene {
     if (ev.gem >= 0) this.onGem(ev.gem, ev.pulled);
     if (!ev.died) {
       this.onProgress();
-      const past = ev.finished ? null : this.rivals.passed(sim, (x, y) => this.toScreen(x, y));
+      const past = ev.finished || this.duel ? null : this.rivals.passed(sim, (x, y) => this.toScreen(x, y));
       if (past) this.onPassed(past);
     }
     if (ev.nearMiss) this.onNearMiss();
@@ -3269,7 +3364,7 @@ export class GameScene extends OyunScene {
       this.prevY = this.ry = sim.y;
       this.finish();
     }
-    if (this.mode !== 'level') this.growEndless();
+    if (this.mode !== 'level' && !this.duel) this.growEndless();
   }
 
   /** Endless never ends: well before the spark nears the end, swap in a longer build. */
@@ -3316,7 +3411,7 @@ export class GameScene extends OyunScene {
       this.tutorialStep++;
       if (this.tutorialStep > 1) {
         this.tutorialStep = -1;
-        gameSave(this.oyun).update((d) => void (d.tutorial = true));
+        if (!this.duel) gameSave(this.oyun).update((d) => void (d.tutorial = true));
       }
     }
   }
@@ -3396,7 +3491,7 @@ export class GameScene extends OyunScene {
       this.barBest.setX(this.layout.cx - this.barW / 2 + this.barW * bestFrac).setVisible(bestFrac > 0 && bestFrac < 1);
     }
     if (force) {
-      this.chip.setText(level ? this.t('hud.level', { n: this.level }) : this.mode === 'daily' ? this.t('hud.daily') : this.mode === 'dive' ? this.t('hud.dive') : this.t('hud.endless'));
+      this.chip.setText(level ? this.t('hud.level', { n: this.level }) : this.mode === 'daily' ? this.t('hud.daily') : this.mode === 'dive' ? this.t('hud.dive') : this.duel ? this.t('duel.round', { n: this.duel.number }) : this.t('hud.endless'));
       fitText(this.chip, 112, 34);
       this.attemptText.setText(level ? this.t('hud.attempt', { n: Math.max(1, this.attempts) }) : '');
       for (const g of this.gemSlots) g.setVisible(level);
@@ -3507,6 +3602,8 @@ export class GameScene extends OyunScene {
       dare: this.dare ? { ...this.dare } : null,
       dareCard: this.dareCard?.shown ?? false,
       canShare: this.phase === 'dead' && this.shareBtn.visible,
+      duel: this.duel?.state() ?? null,
+      versusAt: { x: this.versusX, y: this.versusTile.y },
       badge: this.phase === 'dead' && this.deadBadge.visible ? this.deadBadge.text : '',
       week: { shown: this.weekCard?.shown ?? false, open: calendarView(save, localDay()).open },
     };
@@ -3528,7 +3625,9 @@ export class GameScene extends OyunScene {
         if (pilot.on) {
           if (this.mode === 'level') pilot.ensure(this.sim, this.track, this.mode);
           else pilot.drop();
-          if (this.phase === 'title' || this.phase === 'ready' || this.phase === 'resume') {
+          // (a live race's clock starts its runs itself)
+          const waits = this.phase === 'title' || this.phase === 'ready';
+          if ((waits && !this.duel) || this.phase === 'resume') {
             this.held = false;
             if (this.phase === 'resume') this.continueAfterPause(performance.now());
             else this.startRun(performance.now());
@@ -3557,6 +3656,7 @@ export class GameScene extends OyunScene {
       share: () => this.shareBtn.fire(),
       darePlay: () => this.dareCard?.pressPlay(),
       dareLater: () => this.dareCard?.pressLater(),
+      versus: () => this.versusTile.fire(),
     };
   }
 }

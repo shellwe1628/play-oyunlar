@@ -7,7 +7,6 @@
  * or behind the spark, never ahead of it.
  */
 import type Phaser from 'phaser';
-import type { GhostPath } from '../sim/ghost';
 import { sdf, type Track } from '../sim/track';
 import { HEAT } from '../textures';
 import { isCalm } from './calm';
@@ -22,11 +21,24 @@ const CLEAR = 78;
 const BURN_MS = 680;
 /** The wisp itself flares up and is gone in this part of it. */
 const FLARE = 0.32;
-const SMOKE = 0xd9cce2;
 const W = 46;
 const H = 54;
 /** Half the drawn width of the wisp. */
 const BODY = 18;
+
+/** What a ghost flies along: your own best run (sim/ghost.ts) or a rival's climb as it comes in (sim/foe.ts). */
+export interface GhostLine {
+  readonly endX: number;
+  readonly endY: number;
+  xAt(y: number): number;
+}
+
+/** The two of them: your own run in cold ash, a live rival in the rose of the friend's flags. */
+const LOOKS = {
+  own: { smoke: 0xd9cce2, rim: 'rgba(40,18,58,0.85)', cloth: ['#f3e9f2', '#c9b9d3', '#8b789c'], eyes: '#2a1238' },
+  rival: { smoke: 0xff9dbd, rim: 'rgba(52,8,34,0.95)', cloth: ['#fff0f4', '#ff9dbd', '#c43a72'], eyes: '#4a0c2c' },
+} as const;
+export type GhostLook = keyof typeof LOOKS;
 
 export interface GhostFrame {
   track: Track;
@@ -40,6 +52,8 @@ export interface GhostFrame {
   upright: number;
   /** A run is on (the ghost fades in and out with it). */
   live: boolean;
+  /** Height of the ghost (px) where it has one of its own; without it, it flies beside the player. */
+  at?: number;
 }
 
 export class GhostView {
@@ -58,10 +72,11 @@ export class GhostView {
     private readonly scene: Phaser.Scene,
     /** Container in world px (height h sits at -h), under the hazards. */
     under: Phaser.GameObjects.Container,
+    private readonly look: GhostLook = 'own',
   ) {
     this.calm = isCalm(scene);
     this.smoke = scene.add.graphics();
-    this.head = artImage(scene, 0, 0, 'ghost-wisp', W, H, drawWisp, 6).setVisible(false);
+    this.head = artImage(scene, 0, 0, `ghost-wisp:${look}`, W, H, (c) => drawWisp(c, look), 6).setVisible(false);
     this.rest = this.head.scaleX;
     under.add([this.smoke, this.head]);
   }
@@ -84,7 +99,7 @@ export class GhostView {
     sparksOf(this.scene).burst(sx, sy, close ? 12 : 30, { speed: close ? 420 : 640, life: 0.62, gravity: 420, size: close ? 0.9 : 1.2 });
   }
 
-  update(path: GhostPath | null, f: GhostFrame): void {
+  update(path: GhostLine | null, f: GhostFrame): void {
     const g = this.smoke;
     g.clear();
     this.alpha = 0;
@@ -94,9 +109,9 @@ export class GhostView {
       return;
     }
     this.shown = Math.min(1, Math.max(0, this.shown + (f.live ? f.dt * 4 : -f.dt * 5)));
-    const y = Math.min(f.y, path.endY);
+    const y = Math.min(f.at ?? f.y, path.endY);
     const x = path.xAt(y);
-    this.gap = Math.abs(x - f.x);
+    this.gap = f.at === undefined ? Math.abs(x - f.x) : Math.hypot(x - f.x, y - f.y);
     if (burning >= 0) {
       const u = burning / FLARE;
       this.head.setVisible(u < 1);
@@ -126,19 +141,19 @@ export class GhostView {
   }
 
   /** Puffs hang at fixed heights, so they stand still in the shaft as the spark climbs on. */
-  private trail(g: Phaser.GameObjects.Graphics, path: GhostPath, y: number, a: number): void {
+  private trail(g: Phaser.GameObjects.Graphics, path: GhostLine, y: number, a: number): void {
     if (a <= 0.02) return;
     const top = Math.floor((y - 16) / STEP);
     for (let k = 0; k < PUFFS; k++) {
       const py = (top - k) * STEP;
       if (py < 40) return;
       const u = (y - py) / (PUFFS * STEP);
-      if (u < 1) g.fillStyle(SMOKE, 0.6 * (1 - u) * a).fillCircle(path.xAt(py), -py, 5 + 5 * u);
+      if (u < 1) g.fillStyle(LOOKS[this.look].smoke, 0.6 * (1 - u) * a).fillCircle(path.xAt(py), -py, 5 + 5 * u);
     }
   }
 
   /** The smoke burns: a front runs down it from the head, gold where it has just caught. */
-  private burn(g: Phaser.GameObjects.Graphics, path: GhostPath, y: number, t: number): void {
+  private burn(g: Phaser.GameObjects.Graphics, path: GhostLine, y: number, t: number): void {
     const top = Math.floor((y - 4) / STEP);
     for (let k = 0; k < PUFFS; k++) {
       const py = (top - k) * STEP;
@@ -147,7 +162,7 @@ export class GhostView {
       const since = t * 1.5 - u;
       const x = path.xAt(py);
       if (since < 0) {
-        g.fillStyle(SMOKE, 0.5 * (1 - u)).fillCircle(x, -py, 5 + 5 * u);
+        g.fillStyle(LOOKS[this.look].smoke, 0.5 * (1 - u)).fillCircle(x, -py, 5 + 5 * u);
         continue;
       }
       const left = 1 - since / 0.5;
@@ -159,7 +174,8 @@ export class GhostView {
 }
 
 /** The wisp: a hooded puff with a torn hem and two eyes, darker at the rim so it reads on any shaft. */
-function drawWisp(c: CanvasRenderingContext2D): void {
+export function drawWisp(c: CanvasRenderingContext2D, look: GhostLook): void {
+  const { rim, cloth, eyes } = LOOKS[look];
   const cx = W / 2;
   const body = (d: number): void => {
     const r = BODY - d;
@@ -173,16 +189,14 @@ function drawWisp(c: CanvasRenderingContext2D): void {
     c.closePath();
   };
   body(0);
-  c.fillStyle = 'rgba(40,18,58,0.85)';
+  c.fillStyle = rim;
   c.fill();
   body(3);
   const g = c.createLinearGradient(0, 6, 0, 50);
-  g.addColorStop(0, '#f3e9f2');
-  g.addColorStop(0.5, '#c9b9d3');
-  g.addColorStop(1, '#8b789c');
+  cloth.forEach((col, i) => g.addColorStop(i / 2, col));
   c.fillStyle = g;
   c.fill();
-  c.fillStyle = '#2a1238';
+  c.fillStyle = eyes;
   for (const x of [cx - 6.5, cx + 6.5]) {
     c.beginPath();
     c.ellipse(x, 23, 3.6, 5, 0, 0, Math.PI * 2);

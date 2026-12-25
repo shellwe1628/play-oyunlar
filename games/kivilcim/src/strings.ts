@@ -1,4 +1,5 @@
 import { defineStrings } from '@oyun/core/pure';
+import { VERSUS_TEXT } from './strings.versus';
 
 /**
  * Every player-visible text. English is the source; Turkish must have the same keys
@@ -6,6 +7,7 @@ import { defineStrings } from '@oyun/core/pure';
  */
 export const STRINGS = defineStrings({
   en: {
+    ...VERSUS_TEXT.en,
     'title.logo': 'SPARKRISE',
     'title.tagline': 'Hold → right, let go ← left',
     'title.tap': 'TAP TO PLAY',
@@ -331,6 +333,7 @@ export const STRINGS = defineStrings({
     'dare.waits': 'A challenge is waiting on the title screen',
   },
   tr: {
+    ...VERSUS_TEXT.tr,
     'title.logo': 'KIVILCIM',
     'title.tagline': 'Bas → sağa, bırak ← sola',
     'title.tap': 'OYNAMAK İÇİN DOKUN',

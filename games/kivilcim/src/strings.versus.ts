@@ -1,0 +1,56 @@
+import { VERSUS_STRINGS } from '@oyun/core/table';
+
+/** Texts of the live race: the words every game's race has (@oyun/core/table), and this climb's own. */
+const en = {
+  ...VERSUS_STRINGS.en,
+  'duel.rule': 'Two of you climb the same shaft at the same moment.\nWhoever gets higher takes the round, two rounds win.',
+  'duel.record': 'Races: {n}, won: {w}',
+  'duel.hostSub': 'Get a code and send it',
+  'duel.joinSub': 'Your friend sent you one',
+  'duel.shareText': 'Race me live in Sparkrise! In the live race, tap “With a friend” and enter my room code: {code}',
+  'duel.waited': '{n} s',
+  'duel.round': 'ROUND {n}',
+  'duel.go': 'CLIMB!',
+  'duel.mark': 'YOU',
+  'duel.even': 'EVEN',
+  'duel.passed': 'YOU ARE IN FRONT!',
+  'duel.overtaken': 'YOUR RIVAL IS IN FRONT!',
+  'duel.foeOut': 'YOUR RIVAL CRASHED!',
+  'duel.foeOutHint': 'Pass {n} m to take the round',
+  'duel.youOut': 'YOU CRASHED AT {n} m',
+  'duel.youOutHint': 'Your rival has to pass it',
+  'duel.roundWon': 'ROUND WON!',
+  'duel.roundLost': 'ROUND LOST',
+  'duel.roundDraw': 'DEAD HEAT!',
+  'duel.won': 'YOU WIN!',
+  'duel.lost': 'NOT THIS TIME',
+  'duel.draw': 'A DRAW!',
+};
+
+const tr: Record<keyof typeof en, string> = {
+  ...VERSUS_STRINGS.tr,
+  'duel.rule': 'İkiniz de aynı kuyuya aynı anda tırmanırsınız.\nDaha yükseğe çıkan raundu, iki raunt alan yarışı kazanır.',
+  'duel.record': '{n} yarış, {w} galibiyet',
+  'duel.hostSub': 'Kodu al, arkadaşına gönder',
+  'duel.joinSub': 'Arkadaşın kod gönderdiyse',
+  'duel.shareText': 'Kıvılcım’da benimle canlı yarış! Canlı yarışta “Arkadaşınla” düğmesine bas ve oda kodumu gir: {code}',
+  'duel.waited': '{n} sn',
+  'duel.round': '{n}. RAUNT',
+  'duel.go': 'TIRMAN!',
+  'duel.mark': 'SEN',
+  'duel.even': 'BAŞA BAŞ',
+  'duel.passed': 'ÖNE GEÇTİN!',
+  'duel.overtaken': 'RAKİBİN ÖNE GEÇTİ!',
+  'duel.foeOut': 'RAKİBİN ÇARPTI!',
+  'duel.foeOutHint': 'Raundu almak için {n} m’yi geç',
+  'duel.youOut': '{n} m’DE ÇARPTIN',
+  'duel.youOutHint': 'Rakibinin burayı geçmesi gerek',
+  'duel.roundWon': 'RAUNT SENİN!',
+  'duel.roundLost': 'RAUNT RAKİBİN',
+  'duel.roundDraw': 'RAUNT BERABERE',
+  'duel.won': 'KAZANDIN!',
+  'duel.lost': 'BU SEFER OLMADI',
+  'duel.draw': 'BERABERE!',
+};
+
+export const VERSUS_TEXT = { en, tr };

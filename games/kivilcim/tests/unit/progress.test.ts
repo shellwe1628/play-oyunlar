@@ -231,4 +231,20 @@ describe('game save', () => {
     const s = createSaveStore(saveOptions(storage, 'test'));
     expect(s.data.daily.streak).toBe(0);
   });
+
+  it('a save from before the live race starts that record at nothing, and a broken one is repaired', () => {
+    const read = (versus: unknown): SaveData['versus'] => {
+      const d: Record<string, unknown> = { ...fresh(), gems: 12, versus };
+      if (versus === undefined) delete d.versus;
+      const s = createSaveStore(saveOptions(memoryStorage({ 'oyun:test:save': JSON.stringify({ v: 3, data: d }) }), 'test'));
+      expect(s.data.gems).toBe(12); // nothing else is lost over it
+      return s.data.versus;
+    };
+    expect(read(undefined)).toEqual({ played: 0, won: 0 });
+    expect(read({ played: 9, won: 4 })).toEqual({ played: 9, won: 4 });
+    expect(read({ played: 3, won: 8 })).toEqual({ played: 3, won: 3 });
+    expect(read({ played: -2, won: 'x' })).toEqual({ played: 0, won: 0 });
+    expect(read(7)).toEqual({ played: 0, won: 0 });
+    expect(read(null)).toEqual({ played: 0, won: 0 });
+  });
 });
